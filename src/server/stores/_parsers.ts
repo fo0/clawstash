@@ -11,7 +11,27 @@
  * db.ts, version-store.ts, and search-store.ts.
  */
 
-import type { StashListItem } from '../db-types';
+import type { StashFile, StashListItem } from '../db-types';
+import { toFileEncoding } from '../file-encoding';
+
+/**
+ * Map a raw `stash_files` row (`SELECT *`) to the API shape: the integer
+ * `attachment` column becomes a boolean, an unknown `encoding` falls back to
+ * `utf8` (#802).
+ */
+export function rowToStashFile(row: Record<string, unknown>): StashFile {
+  return {
+    id: row.id as string,
+    stash_id: row.stash_id as string,
+    filename: row.filename as string,
+    content: (row.content as string) ?? '',
+    language: (row.language as string) || '',
+    sort_order: (row.sort_order as number) ?? 0,
+    attachment: row.attachment === 1 || row.attachment === true,
+    encoding: toFileEncoding(row.encoding),
+    updated_at: (row.updated_at as string) || '',
+  };
+}
 
 /**
  * Map a raw `stashes` row to the common list-item shape (without `files` /

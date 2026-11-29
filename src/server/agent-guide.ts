@@ -107,7 +107,7 @@ export function formatLimitsMarkdown(): string {
       ? 'unlimited (`STASH_VERSION_LIMIT=0`)'
       : `${l.version_history_limit} snapshots per stash (oldest pruned on the next update; \`STASH_VERSION_LIMIT\`)`;
   return `- Stash: \`name\` ≤ ${l.name_max_chars} chars · \`description\` ≤ ${l.description_max_chars.toLocaleString('en-US')} chars · ${l.tags_max} tags × ${l.tag_max_chars} chars · metadata ≤ ${l.metadata_max_keys} keys, ${l.metadata_max_depth} levels deep
-- Files: 1–${l.files_per_stash_max} per stash · filename ≤ ${l.filename_max_chars} chars, unique within the stash · content ≤ ${l.file_content_max_chars.toLocaleString('en-US')} characters per file (${formatBytes(l.file_content_max_chars)} of ASCII — the limit and every reported \`size\` count characters, not UTF-8 bytes), text only (no binaries)
+- Files: 1–${l.files_per_stash_max} per stash · filename ≤ ${l.filename_max_chars} chars, unique within the stash · content ≤ ${l.file_content_max_chars.toLocaleString('en-US')} characters per file (${formatBytes(l.file_content_max_chars)} of ASCII — the limit and a text file's reported \`size\` count characters, not UTF-8 bytes) · binary files go in as base64 (\`encoding: "base64"\`), where the limit applies to the base64 text (≈ ${(l.file_content_max_chars * 3) / 4 / (1024 * 1024)} MB of binary) and \`size\` reports the decoded bytes
 - Paging: list default ${l.list_default_limit}, search default ${l.search_default_limit}, hard maximum ${l.page_limit_max} per page — use \`total\` to decide whether another page exists
 - Version history: ${history}`;
 }
@@ -155,7 +155,7 @@ export const AGENT_PURPOSE_LINE =
 
 /** The decision rule: what belongs in a stash and what does not. */
 export const AGENT_WHEN_TO_USE_MD = `**Store** information that must outlive the conversation or is too large to keep in context: background notes and ideas, project history (decisions, completed steps, old todo lists), reference material (specs, prompts, configs, snippets), anything the user may want to see in the web GUI.
-**Do not store** secrets or credentials, whole code repositories, large binaries, or data you need in the next few turns anyway. Keep operational agent memory (MEMORY.md, daily notes) where it is — stash what should be findable later, not what drives the current turn.`;
+**Do not store** secrets or credentials, whole code repositories, large binaries (small ones such as screenshots or PDFs are fine as base64 attachments), or data you need in the next few turns anyway. Keep operational agent memory (MEMORY.md, daily notes) where it is — stash what should be findable later, not what drives the current turn.`;
 
 /** The read/write workflow, phrased for MCP tools with the REST twins in brackets. */
 export const AGENT_WORKFLOW_MD = `1. **Orient** — call \`get_server_info\` once per session (REST: \`GET /api/version\`, \`POST /api/tokens/validate\`): it returns your scopes, which tools you may call, the size limits and the instance's endpoints.
@@ -171,6 +171,7 @@ export const AGENT_CONVENTIONS_MD = `- **name**: short and specific, the way a h
 - **tags**: lowercase kebab-case, 2–6 per stash. Reuse existing tags (\`list_tags\`) before inventing one; combine one project/topic tag with one type tag such as \`notes\`, \`config\`, \`reference\`, \`decision\`, \`todo\`, \`log\`.
 - **metadata**: structured facts, not prose — e.g. \`{"agent": "openclaw", "project": "auth-service", "purpose": "handover", "source": "meeting 2026-09-01"}\`. Keys stay stable across stashes so they can be filtered later.
 - **files**: real filenames with extensions (\`plan.md\`, \`docker-compose.yml\`) — the extension drives syntax highlighting and language stats. Prose goes in Markdown. One topic per stash; several related files in one stash beat several one-file stashes.
+- **binary files**: send the bytes as standard base64 with \`encoding: "base64"\` (\`diagram.png\`, \`report.pdf\`) — stored as an attachment, downloadable via \`GET /api/stashes/{id}/files/{filename}/raw\`, never rendered; only its filename is searchable. \`attachment: true\` keeps a text file from being rendered. Each file's \`updated_at\` is server-managed: it changes only when that file changes.
 - **Say what you did**: after storing, tell the user the stash name and ID so they can open it in the GUI at \`/stash/{id}\`.`;
 
 /** How failures surface and how to react. */
@@ -201,6 +202,8 @@ Start with get_server_info: it returns your scopes, the tools you may call, size
 Workflow: search_stashes / list_stashes find (summaries only) → read_stash inspects (file list + sizes) → read_stash_file reads one file → create_stash stores → update_stash changes in place (files/tags/metadata are replaced wholesale — read first, send the full list) → archive_stash instead of delete_stash when unsure.
 
 Conventions: specific human-readable name; 1–3 sentence searchable description; 2–6 lowercase kebab-case tags, reuse existing ones (list_tags); metadata = structured facts (agent, project, purpose); real filenames with extensions; one topic per stash; tell the user the stash name and ID after storing.
+
+Files: binary file → encoding: "base64" (stored as a download-only attachment, not searchable); attachment: true keeps a text file from being rendered; per-file updated_at is server-managed.
 
 Errors come back as results with isError: true and a text starting "Error:" — a scope error means the token lacks read/write (mcp alone only opens the transport); ask for a token with read, write and mcp instead of retrying. Call refresh_tools only after a failed call or an upgrade, not routinely. check_version reports updates; suggest the upgrade to the user, never perform it.
 

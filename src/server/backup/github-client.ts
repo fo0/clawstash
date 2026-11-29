@@ -75,6 +75,12 @@ export interface TreeEntry {
   /** null = delete this path from the base tree. */
   sha?: string | null;
   content?: string;
+  /**
+   * How `content` is encoded. `base64` content is the file's bytes (#802):
+   * it always goes through the blob endpoint so the repo stores the real
+   * bytes, never the base64 text. Default `utf8`.
+   */
+  encoding?: 'utf8' | 'base64';
 }
 
 export interface CommitAuthor {
@@ -247,9 +253,19 @@ export class GitHubClient {
     return { paths, truncated: data.truncated };
   }
 
-  async createBlob(owner: string, repo: string, content: string): Promise<string> {
+  /**
+   * Upload a blob. Text is UTF-8 encoded; `base64` content already is the
+   * file's bytes in base64 and is passed through (re-encoded canonically, so
+   * GitHub never sees whitespace or missing padding).
+   */
+  async createBlob(
+    owner: string,
+    repo: string,
+    content: string,
+    encoding: 'utf8' | 'base64' = 'utf8',
+  ): Promise<string> {
     const data = (await this.request('POST', repoPath(owner, repo, '/git/blobs'), {
-      content: Buffer.from(content, 'utf8').toString('base64'),
+      content: Buffer.from(content, encoding).toString('base64'),
       encoding: 'base64',
     })) as { sha: string };
     return data.sha;
@@ -272,11 +288,14 @@ export class GitHubClient {
         tree.push({ path: entry.path, mode: '100644', type: 'blob', sha: null });
       } else if (
         entry.content !== undefined &&
-        (entry.content.length === 0 || entry.content.length > INLINE_CONTENT_MAX_CHARS)
+        (entry.encoding === 'base64' ||
+          entry.content.length === 0 ||
+          entry.content.length > INLINE_CONTENT_MAX_CHARS)
       ) {
         // Empty files also go through the blob endpoint — the tree API
-        // treats an inline empty `content` inconsistently.
-        const sha = await this.createBlob(owner, repo, entry.content);
+        // treats an inline empty `content` inconsistently. Binary (base64)
+        // files must: inline tree `content` is stored as UTF-8 text.
+        const sha = await this.createBlob(owner, repo, entry.content, entry.encoding);
         tree.push({ path: entry.path, mode: '100644', type: 'blob', sha });
       } else if (entry.content !== undefined) {
         tree.push({ path: entry.path, mode: '100644', type: 'blob', content: entry.content });

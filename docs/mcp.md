@@ -106,6 +106,20 @@ The MCP tools are designed to minimize token consumption for AI agents:
 
 Write operations (`create_stash`, `update_stash`) return confirmation summaries, not echoed content.
 
+### Binary files and attachments
+
+Each file in `create_stash` / `update_stash` takes two optional fields besides `filename`, `content` and `language`:
+
+- `encoding`: `"utf8"` (default, text) or `"base64"` — the standard base64 of arbitrary bytes (images, PDFs, archives). Padding is optional, spaces and line breaks are ignored; anything else outside the base64 alphabet is rejected as a tool error (`Content is not valid base64 …`). The 10 MB content limit applies to the base64 text (≈ 7.5 MB of bytes).
+- `attachment`: `true` shows the file as a plain attachment (name, size, download) instead of rendering it. Always `true` for base64 files.
+
+Every file returned by the read tools (`read_stash`, `read_stash_file`, `list_stashes`, `search_stashes`, and the write confirmations) also carries `attachment`, `encoding` and `updated_at` — the server-managed time of that file's last change. Resending a file unchanged in `update_stash` keeps its `updated_at`.
+
+- `size` / `total_size` count decoded bytes for base64 files, characters for text.
+- `read_stash(include_content=true)` lists base64 files **without** `content` (no bulk base64 in the context); `read_stash_file` returns the base64 text — decode it before use.
+- Search never matches base64 content; filenames stay searchable.
+- To download the bytes directly, use REST `GET /api/stashes/{id}/files/{filename}/raw`.
+
 ### Recommended Workflow
 
 1. **Browse** — `list_stashes` to see what's available

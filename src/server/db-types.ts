@@ -5,6 +5,10 @@
 //
 // These declarations are pure type artifacts — no runtime behaviour.
 
+import type { FileEncoding } from './file-encoding';
+
+export type { FileEncoding } from './file-encoding';
+
 export interface StashFile {
   id: string;
   stash_id: string;
@@ -12,6 +16,20 @@ export interface StashFile {
   content: string;
   language: string;
   sort_order: number;
+  /** Shown as a plain file, never rendered. Always true when `encoding` is base64 (#802). */
+  attachment: boolean;
+  encoding: FileEncoding;
+  /** Last change to this file (filename, content, language, attachment or encoding); server-managed. */
+  updated_at: string;
+}
+
+/** A file as sent on create / update. */
+export interface StashFileInput {
+  filename: string;
+  content: string;
+  language?: string;
+  attachment?: boolean;
+  encoding?: FileEncoding;
 }
 
 export interface Stash {
@@ -33,6 +51,8 @@ export interface StashVersionFile {
   content: string;
   language: string;
   sort_order: number;
+  attachment: boolean;
+  encoding: FileEncoding;
 }
 
 export interface StashVersion {
@@ -60,10 +80,14 @@ export interface StashVersionListItem {
   total_size: number;
 }
 
+/** File summary in list / meta responses. `size` is the decoded byte size for base64 files. */
 export interface StashFileInfo {
   filename: string;
   language: string;
   size: number;
+  attachment: boolean;
+  encoding: FileEncoding;
+  updated_at: string;
 }
 
 export interface StashListItem {
@@ -142,7 +166,7 @@ export interface CreateStashInput {
   description?: string;
   tags?: string[];
   metadata?: Record<string, unknown>;
-  files: { filename: string; content: string; language?: string }[];
+  files: StashFileInput[];
 }
 
 export interface UpdateStashInput {
@@ -150,7 +174,7 @@ export interface UpdateStashInput {
   description?: string;
   tags?: string[];
   metadata?: Record<string, unknown>;
-  files?: { filename: string; content: string; language?: string }[];
+  files?: StashFileInput[];
   // When set alongside content fields, the archive flag flip is applied
   // inside the SAME transaction as the content update, so a thrown content
   // update cannot leave the archive flag flipped (or vice-versa). When set

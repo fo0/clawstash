@@ -50,8 +50,11 @@ stashes/
     │                           # metadata, version, archived, timestamps, file list
     └── files/
         ├── notes.md            # raw file contents, byte-for-byte
-        └── config.yaml
+        ├── config.yaml
+        └── shot.png            # base64 files are written as their decoded bytes
 ```
+
+`stash.json` lists each file with `filename`, `language`, `sort_order`, `size`, `attachment` and `encoding`; for a base64 file `size` is the decoded byte count, and the file under `files/` is the binary itself (uploaded as a Git blob), not its base64 text.
 
 Commits are one per logical change with messages like `stash: create My Notes`, `stash: update My Notes`, `stash: delete My Notes`. The commit author is configurable.
 
@@ -63,7 +66,7 @@ Commits are one per logical change with messages like `stash: create My Notes`, 
 | **On change** | A debounced sync runs ~10 seconds after the last create / update / delete, so bursts coalesce into one run.     |
 | **Manual**    | "Back up all now" in Settings, "Back up now" per stash in the viewer, or `POST /api/backup/sync` (write scope). |
 
-Change detection is a SHA-256 content hash per stash — a sync with no changes performs **zero** GitHub API calls. A no-op update (same content, bumped version) does not produce a commit.
+Change detection is a SHA-256 content hash per stash — a sync with no changes performs **zero** GitHub API calls. A no-op update (same content, bumped version) does not produce a commit. Flipping a file's `attachment` flag or `encoding` counts as a change; per-file `updated_at` does not. Plain text files hash exactly as before those fields existed, so an upgrade does not re-push every stash.
 
 > The stdio MCP server (`npm run mcp`) runs in a separate process without the mutation hook; its changes are picked up by the web process's next scheduled or manual sync.
 
