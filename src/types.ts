@@ -1,3 +1,9 @@
+/**
+ * How a file's `content` is stored. `utf8` is plain text; `base64` is the
+ * standard base64 encoding of arbitrary bytes (images, PDFs, archives, …).
+ */
+export type FileEncoding = 'utf8' | 'base64';
+
 export interface StashFile {
   id: string;
   stash_id: string;
@@ -5,6 +11,33 @@ export interface StashFile {
   content: string;
   language: string;
   sort_order: number;
+  /**
+   * Shown as a plain file (name, size, download) instead of being rendered or
+   * syntax-highlighted. Always `true` when `encoding` is `base64`.
+   */
+  attachment: boolean;
+  encoding: FileEncoding;
+  /** ISO timestamp of the last change to this file's content (server-managed). */
+  updated_at: string;
+}
+
+/** A file as sent on create / update. */
+export interface StashFileInput {
+  filename: string;
+  content: string;
+  language?: string;
+  attachment?: boolean;
+  encoding?: FileEncoding;
+}
+
+/** File summary in list / meta responses. `size` is the decoded byte size for base64 files. */
+export interface StashFileInfo {
+  filename: string;
+  language: string;
+  size: number;
+  attachment: boolean;
+  encoding: FileEncoding;
+  updated_at: string;
 }
 
 export interface Stash {
@@ -32,7 +65,7 @@ export interface StashListItem {
   created_at: string;
   updated_at: string;
   total_size: number;
-  files: { filename: string; language: string; size: number }[];
+  files: StashFileInfo[];
 }
 
 export interface StashListResponse {
@@ -45,7 +78,7 @@ export interface CreateStashInput {
   description?: string;
   tags?: string[];
   metadata?: Record<string, unknown>;
-  files: { filename: string; content: string; language?: string }[];
+  files: StashFileInput[];
 }
 
 export interface UpdateStashInput {
@@ -53,7 +86,7 @@ export interface UpdateStashInput {
   description?: string;
   tags?: string[];
   metadata?: Record<string, unknown>;
-  files?: { filename: string; content: string; language?: string }[];
+  files?: StashFileInput[];
 }
 
 export interface AccessLogEntry {
