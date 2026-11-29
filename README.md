@@ -18,9 +18,33 @@ AI agents lose context between sessions. ClawStash gives them a persistent memor
 - **GitHub backup** — mirror all stashes into a GitHub repo (scheduled, on change, or manual) with "Sign in with GitHub" or a PAT — see [docs/backup.md](docs/backup.md)
 - **Mermaid diagrams** — `.mmd` files and inline ` ```mermaid ` blocks in Markdown render as diagrams (lazy-loaded, no bundle bloat)
 - **One-click code copy** — every fenced code block in rendered Markdown gets a copy button (keyboard reachable, always visible on touch)
+- **HTML preview copy buttons** — [opt-in controls](#html-preview-copy-buttons) copy plain text from the report without enabling scripts
 - **Maximize a file** — blow any one file of a stash (HTML preview, Mermaid diagram, Markdown, code) up to fill the screen; the Restore button or a backdrop click restores it, Esc too once focus is outside the HTML preview
 - **Web GUI included** — dark-themed dashboard to browse, search, and manage stashes manually, with a resizable sidebar that remembers its width
 - **Update notice** — the footer says when a newer commit is on `main` and links to the commits since your build
+
+## HTML preview copy buttons
+
+Save the report as an HTML **text** file and open its rendered preview. To offer direct copy with a manual fallback, use ordinary HTML:
+
+```html
+<button type="button" data-clawstash-copy="pré:note.1" disabled>
+  <span data-clawstash-copy-label>Copy example</span>
+</button>
+<span role="status" data-clawstash-copy-status="pré:note.1"></span>
+<p data-clawstash-copy-fallback="pré:note.1">Open “Read text” to copy it manually.</p>
+<details>
+  <summary>Read text</summary>
+  <pre id="pré:note.1">Example text to copy.</pre>
+</details>
+```
+
+- **Button and target.** A genuine pointer or keyboard activation of an HTML `<button type="button">` opts in only if it has `data-clawstash-copy="ID"`. `ID` is a nonempty, case-sensitive HTML ID without ASCII whitespace. It is matched literally (including Unicode and punctuation) to exactly one element in this preview document, and that element must be an HTML `<pre>` with non-whitespace text. Do not add a selector or fragment prefix. Only the target's `textContent`, including its spaces and line breaks, is copied; never its markup. The `<details>` can stay closed.
+- **Availability.** The viewer enables only valid opted-in buttons that have no other disabled or inert state. Start them with `disabled` so a reader without this support doesn't get a dead control. An invalid or unmarked button is left as authored; script-generated clicks do not copy.
+- **Feedback.** Optional `data-clawstash-copy-status="ID"` goes on a plain-text `<span>`, `<small>` or `<p>` outside the button and `<pre>`. Use `role="status"` to announce the outcome. If there is no matching status, a single plain-text `<span data-clawstash-copy-label>` inside the button briefly shows the result and then gets its original text back. With a separate status the button label stays unchanged.
+- **Manual hint.** Optional `data-clawstash-copy-fallback="ID"` goes on a plain-text `<span>`, `<small>` or `<p>` outside the button and `<pre>`. Use an empty value for a report-wide hint. The viewer hides it with `hidden` when the corresponding button (any valid button for a report-wide hint) is enabled, and shows it again if the copy fails. Leave the hint visible in the source and don't override `[hidden]` in report CSS.
+
+ClawStash writes in the parent app: it tries the browser's Async Clipboard API where available (normally HTTPS) and falls back to legacy text copying on plain HTTP or if the first write is refused. If neither write succeeds, the optional feedback reports the failure inline and the reader can copy manually. Copying never opens the details, displays a dialog, navigates or reads the clipboard. Report scripts remain disabled; the preview sandbox and Content Security Policy are unchanged.
 
 ## Get Started
 
@@ -167,6 +191,19 @@ it, `docs-format.yml` (Prettier on `**.md`) and GitHub's CodeQL analysis run on 
 chain before every push, so a red step locally is caught before it is a red check.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for code-style rules and the PR workflow.
+
+### Browser acceptance for HTML preview copy
+
+On Linux, use a fresh checkout without `.env` files, Node.js 26, OpenSSL and a full Chromium binary such as Chrome for Testing (not `chrome-headless-shell`, which can refuse the Async Clipboard API). After `npm ci` and `npm run build`, point the test at Chromium and a scratch install of `playwright-core` (not a project dependency):
+
+```bash
+tools=$(mktemp -d)
+npm install --prefix "$tools" --no-save --no-package-lock playwright-core@1.65.1
+PLAYWRIGHT_MODULE="$tools/node_modules/playwright-core/index.mjs" \
+  CHROMIUM_PATH=/path/to/chromium node scripts/verify-html-preview-copy.mjs
+```
+
+The script starts its own loopback-only app with a disposable database, a generic report and a per-run HTTPS test certificate. It checks actual keyboard paste after real activations on both insecure HTTP and secure HTTPS, without granting clipboard-read permissions. It closes the browser and servers and removes the disposable database and certificate on exit.
 
 ## License
 

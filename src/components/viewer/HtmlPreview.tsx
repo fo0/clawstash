@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { bindHtmlPreviewCopy } from './html-preview-copy';
 
 /** Floor for the preview while its document has not reported a height yet. */
 export const HTML_PREVIEW_MIN_HEIGHT = 200;
@@ -38,6 +39,7 @@ export default function HtmlPreview({ srcDoc, title, maximized }: Props) {
   const [height, setHeight] = useState<number | null>(null);
   const heightRef = useRef<number | null>(null);
   const observerRef = useRef<ResizeObserver | null>(null);
+  const unbindCopyRef = useRef<(() => void) | null>(null);
   const growsRef = useRef<number[]>([]);
 
   const measure = useCallback(() => {
@@ -71,9 +73,19 @@ export default function HtmlPreview({ srcDoc, title, maximized }: Props) {
   const handleLoad = useCallback(() => {
     observerRef.current?.disconnect();
     observerRef.current = null;
+    unbindCopyRef.current?.();
+    unbindCopyRef.current = null;
+    const frame = iframeRef.current;
+    const doc = frame?.contentDocument;
+    if (frame && doc?.URL.split('#', 1)[0] === 'about:srcdoc') {
+      unbindCopyRef.current = bindHtmlPreviewCopy(
+        doc,
+        () => frame.isConnected && frame.contentDocument === doc && frame.srcdoc === srcDoc,
+      );
+    }
     growsRef.current = [];
     measure();
-    const body = iframeRef.current?.contentDocument?.body;
+    const body = doc?.body;
     if (body && typeof ResizeObserver === 'function') {
       // Late layout changes: web fonts, images without dimensions, and the
       // reflow when the viewer's width changes.
@@ -81,9 +93,15 @@ export default function HtmlPreview({ srcDoc, title, maximized }: Props) {
       observer.observe(body);
       observerRef.current = observer;
     }
-  }, [measure]);
+  }, [measure, srcDoc]);
 
-  useEffect(() => () => observerRef.current?.disconnect(), []);
+  useEffect(
+    () => () => {
+      observerRef.current?.disconnect();
+      unbindCopyRef.current?.();
+    },
+    [],
+  );
 
   return (
     <iframe
