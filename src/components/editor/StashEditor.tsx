@@ -5,7 +5,7 @@ import { DELETE_CONFIRM_TIMEOUT_MS } from '../../utils/constants';
 import { formatBytes, formatRelativeTime } from '../../utils/format';
 import { clearDraft, loadDraft, saveDraft, type EditorDraft } from '../../utils/editor-draft';
 import { MAX_IMPORT_FILES, readImportedFiles } from '../../utils/file-import';
-import { fileDataSize, readFileForStash } from '../../utils/binary';
+import { fileDataSize, readFileForStash, toBinaryFile, toTextFile } from '../../utils/binary';
 import { moveItem } from '../../utils/array-move';
 import {
   LANGUAGE_NAME_SUGGESTIONS,
@@ -597,6 +597,37 @@ export default function StashEditor({ stash, template, onSave, onCancel, onDirty
         i === index ? { ...f, attachment: f.encoding === 'base64' || attachment } : f,
       ),
     );
+  };
+
+  /**
+   * Flip a row between text and binary (#805). Unticking "Binary" decodes the
+   * stored bytes (UTF-8, UTF-16 with BOM, or Windows-1252 for a known text
+   * extension) and turns the row into a plain text file, so an HTML upload
+   * that was detected as binary renders again; bytes that are not text stay
+   * as they are. Ticking it stores the text's UTF-8 bytes as base64, which
+   * makes the row an attachment.
+   */
+  const setFileBinary = (index: number, binary: boolean) => {
+    const current = files[index];
+    if (!current || (current.encoding === 'base64') === binary) return;
+    const label = current.filename.trim() || `File ${index + 1}`;
+    const converted = binary ? toBinaryFile(current) : toTextFile(current);
+    if (!converted) {
+      setImportSkipped([`${label} — does not look like text, kept as binary.`]);
+      return;
+    }
+    if (converted.content.length > MAX_FILE_CONTENT_LENGTH) {
+      setImportSkipped([
+        `${label} — ${formatBytes(converted.content.length)} as base64, over the ${formatBytes(MAX_FILE_CONTENT_LENGTH)} per-file limit.`,
+      ]);
+      return;
+    }
+    markDirty();
+    setImportSkipped([]);
+    // Only replace the row this conversion was computed from: a row that
+    // changed in between (an edit or a pending "Replace file…" landing first)
+    // keeps its newer state.
+    setFiles((prev) => prev.map((f, i) => (i === index && f === current ? converted : f)));
   };
 
   /**
@@ -1232,18 +1263,20 @@ export default function StashEditor({ stash, template, onSave, onCancel, onDirty
           )}
 
           {/* Silently dropping a picked file would look like the import simply
-              did nothing — name every file that did not make it, and why. */}
+              did nothing — name every file that did not make it, and why. The
+              Binary toggle reports a refused conversion here as well, so the
+              heading stays neutral. */}
           {importSkipped.length > 0 && (
             <div className="editor-import-skipped" role="status" aria-live="polite">
               <div className="editor-import-skipped-head">
                 <span>
-                  {importSkipped.length} file{importSkipped.length !== 1 ? 's' : ''} not imported
+                  {importSkipped.length} file warning{importSkipped.length !== 1 ? 's' : ''}
                 </span>
                 <button
                   type="button"
                   className="btn btn-sm btn-ghost"
                   onClick={() => setImportSkipped([])}
-                  aria-label="Dismiss import warnings"
+                  aria-label="Dismiss file warnings"
                 >
                   Dismiss
                 </button>
@@ -1343,6 +1376,22 @@ export default function StashEditor({ stash, template, onSave, onCancel, onDirty
                       aria-label={`File ${index + 1} attachment`}
                     />
                     Attachment
+                  </label>
+                  <label
+                    className="editor-file-attachment"
+                    title={
+                      isBinary
+                        ? 'Binary — stored as base64. Untick to decode the bytes as text (UTF-8, UTF-16 or Windows-1252).'
+                        : 'Binary — store the raw bytes as base64 instead of text'
+                    }
+                  >
+                    <input
+                      type="checkbox"
+                      checked={isBinary}
+                      onChange={(e) => setFileBinary(index, e.target.checked)}
+                      aria-label={`File ${index + 1} binary`}
+                    />
+                    Binary
                   </label>
                   {/* Reordering: the stash's file order is what the viewer and
                       every bundle render, so it is worth an affordance of its
