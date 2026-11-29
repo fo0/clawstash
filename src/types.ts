@@ -254,6 +254,9 @@ export interface StashVersionFile {
   content: string;
   language: string;
   sort_order: number;
+  /** Absent on servers older than the attachment feature (#802). */
+  attachment?: boolean;
+  encoding?: FileEncoding;
 }
 
 export interface StashVersion {
