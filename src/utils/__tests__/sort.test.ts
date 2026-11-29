@@ -119,7 +119,16 @@ describe('sortStashes', () => {
     const noName = makeStash({
       id: 'z',
       name: '',
-      files: [{ filename: 'aaa.txt', language: 'text', size: 1 }],
+      files: [
+        {
+          filename: 'aaa.txt',
+          language: 'text',
+          size: 1,
+          attachment: false,
+          encoding: 'utf8',
+          updated_at: '2026-01-01T00:00:00.000Z',
+        },
+      ],
     });
     const withName = makeStash({ id: 'y', name: 'zzz' });
     expect(sortStashes([withName, noName], 'name').map((s) => s.id)).toEqual(['z', 'y']);

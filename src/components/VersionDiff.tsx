@@ -1,7 +1,12 @@
 import { useCallback, useMemo, useState } from 'react';
 import type { StashVersion } from '../types';
 import type { DiffLine, FileDiff } from './version-diff-utils';
-import { buildUnifiedDiff, computeFileDiffs, foldDiffLines } from './version-diff-utils';
+import {
+  buildUnifiedDiff,
+  computeFileDiffs,
+  describeBinaryChange,
+  foldDiffLines,
+} from './version-diff-utils';
 import { useClipboard } from '../hooks/useClipboard';
 import { CopyIcon, CheckIcon, XIcon } from './shared/icons';
 
@@ -296,23 +301,32 @@ export default function VersionDiff({ v1, v2 }: Props) {
               <span>{fd.filename}</span>
               {/* Per-file counts, so a folded file still says how much it
                   changed — the summary bar only carries the totals. */}
-              <span className="diff-file-stats">
-                <span className="diff-stat-add" title={`${counts.additions} lines added`}>
-                  +{counts.additions}
-                  <span className="sr-only"> lines added</span>
+              {fd.binary ? (
+                <span className="diff-file-stats diff-file-binary-tag">binary</span>
+              ) : (
+                <span className="diff-file-stats">
+                  <span className="diff-stat-add" title={`${counts.additions} lines added`}>
+                    +{counts.additions}
+                    <span className="sr-only"> lines added</span>
+                  </span>
+                  <span className="diff-stat-remove" title={`${counts.deletions} lines removed`}>
+                    -{counts.deletions}
+                    <span className="sr-only"> lines removed</span>
+                  </span>
                 </span>
-                <span className="diff-stat-remove" title={`${counts.deletions} lines removed`}>
-                  -{counts.deletions}
-                  <span className="sr-only"> lines removed</span>
-                </span>
-              </span>
+              )}
             </div>
             {/* Focusable scroll container: `.diff-table-wrapper` is
                 `overflow-x: auto` and long code lines push past its width, so
                 without a tabindex keyboard-only users cannot scroll it
                 (WCAG 2.1.1). Unmounted rather than hidden while collapsed, so
                 a folded file costs neither layout nor a tab stop. */}
-            {!isCollapsed && (
+            {!isCollapsed && fd.binary && (
+              <div className="diff-binary" id={bodyId}>
+                {describeBinaryChange(fd)}
+              </div>
+            )}
+            {!isCollapsed && !fd.binary && (
               <div
                 className="diff-table-wrapper"
                 id={bodyId}

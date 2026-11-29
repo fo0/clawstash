@@ -7,6 +7,7 @@ import type {
   ListStashesOptions,
 } from '../db-types';
 import { safeParseTags, clampPagination, rowToStashListItem } from './_parsers';
+import { fileInfoColumnsSql, indexableContent, rowToFileInfo } from '../file-encoding';
 
 // FTS5 snippet markers — Unicode private-use characters that cannot
 // appear in legitimate user content. Used internally so we can detect a
@@ -89,14 +90,19 @@ export class SearchStore {
     if (!stash) return;
 
     const files = this.db
-      .prepare('SELECT filename, content FROM stash_files WHERE stash_id = ? ORDER BY sort_order')
+      .prepare(
+        'SELECT filename, content, encoding FROM stash_files WHERE stash_id = ? ORDER BY sort_order',
+      )
       .all(stashId) as {
       filename: string;
       content: string;
+      encoding: string;
     }[];
 
+    // Filenames of every file stay searchable; base64 bytes are not text and
+    // never reach the index (#802).
     const filenames = files.map((f) => f.filename).join(' ');
-    const fileContent = files.map((f) => f.content).join('\n');
+    const fileContent = indexableContent(files);
     const tags = safeParseTags(stash.tags).join(' ');
 
     this.db
@@ -133,24 +139,27 @@ export class SearchStore {
       // of one query per stash (former N+1 pattern). Closes BACKLOG #21.
       const fileRows = this.db
         .prepare(
-          'SELECT stash_id, filename, content FROM stash_files ORDER BY stash_id, sort_order',
+          'SELECT stash_id, filename, content, encoding FROM stash_files ORDER BY stash_id, sort_order',
         )
-        .all() as { stash_id: string; filename: string; content: string }[];
+        .all() as { stash_id: string; filename: string; content: string; encoding: string }[];
 
-      const filesByStash = new Map<string, { filename: string; content: string }[]>();
-      for (const { stash_id, filename, content } of fileRows) {
+      const filesByStash = new Map<
+        string,
+        { filename: string; content: string; encoding: string }[]
+      >();
+      for (const { stash_id, filename, content, encoding } of fileRows) {
         let list = filesByStash.get(stash_id);
         if (!list) {
           list = [];
           filesByStash.set(stash_id, list);
         }
-        list.push({ filename, content });
+        list.push({ filename, content, encoding });
       }
 
       for (const s of stashes) {
         const files = filesByStash.get(s.id) ?? [];
         const filenames = files.map((f) => f.filename).join(' ');
-        const fileContent = files.map((f) => f.content).join('\n');
+        const fileContent = indexableContent(files);
         const tags = safeParseTags(s.tags).join(' ');
         insertFts.run(s.id, s.name, s.description, tags, filenames, fileContent);
       }
@@ -308,16 +317,17 @@ export class SearchStore {
 
       const fileRows = this.db
         .prepare(
-          `SELECT stash_id, filename, language, LENGTH(content) as size FROM stash_files WHERE stash_id IN (${placeholders}) ORDER BY stash_id, sort_order`,
+          `SELECT stash_id, ${fileInfoColumnsSql()} FROM stash_files WHERE stash_id IN (${placeholders}) ORDER BY stash_id, sort_order`,
         )
-        .all(...ids) as (StashFileInfo & { stash_id: string })[];
-      for (const { stash_id, filename, language, size } of fileRows) {
-        let list = filesByStash.get(stash_id);
+        .all(...ids) as Record<string, unknown>[];
+      for (const row of fileRows) {
+        const stashId = row.stash_id as string;
+        let list = filesByStash.get(stashId);
         if (!list) {
           list = [];
-          filesByStash.set(stash_id, list);
+          filesByStash.set(stashId, list);
         }
-        list.push({ filename, language, size });
+        list.push(rowToFileInfo(row));
       }
     }
 

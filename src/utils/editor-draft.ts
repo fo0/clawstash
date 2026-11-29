@@ -19,6 +19,8 @@
 // on read, and silent on quota errors. Pure (no React) so it can be
 // unit-tested directly.
 
+import type { FileEncoding } from '../types';
+
 /** localStorage key prefix. The suffix is the stash id, or `new`. */
 const KEY_PREFIX = 'clawstash_editor_draft:';
 
@@ -30,6 +32,8 @@ const KEY_PREFIX = 'clawstash_editor_draft:';
  * user their layout, sort order or favorites.
  */
 export const MAX_DRAFT_CHARS = 512 * 1024;
+// Base64 attachments go through the same cap: a picked image is often larger
+// than the whole draft budget, and then the edit simply is not mirrored.
 
 /**
  * Drafts older than this are ignored on read (and dropped). A forgotten draft
@@ -42,6 +46,12 @@ export interface DraftFile {
   filename: string;
   content: string;
   language: string;
+  /**
+   * Optional so a draft written before attachments existed still restores
+   * (as a plain `utf8` text file).
+   */
+  attachment?: boolean;
+  encoding?: FileEncoding;
 }
 
 export interface DraftMetadataEntry {
@@ -80,7 +90,9 @@ function isDraftFile(value: unknown): value is DraftFile {
   return (
     typeof f.filename === 'string' &&
     typeof f.content === 'string' &&
-    typeof f.language === 'string'
+    typeof f.language === 'string' &&
+    (f.attachment === undefined || typeof f.attachment === 'boolean') &&
+    (f.encoding === undefined || f.encoding === 'utf8' || f.encoding === 'base64')
   );
 }
 

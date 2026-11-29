@@ -20,6 +20,20 @@ describe('buildAllFilesText', () => {
   it('returns an empty string for a stash with no files', () => {
     expect(buildAllFilesText([])).toBe('');
   });
+
+  it('lists a base64 file by size instead of pasting its encoding', () => {
+    expect(
+      buildAllFilesText([
+        { filename: 'a.txt', content: 'one', encoding: 'utf8' },
+        { filename: 'logo.png', content: btoa('12345'), encoding: 'base64' },
+        { filename: 'one.bin', content: btoa('x'), encoding: 'base64' },
+      ]),
+    ).toBe(
+      '// === a.txt ===\none\n\n' +
+        '// === logo.png ===\n[binary file, 5 bytes — not included]\n\n' +
+        '// === one.bin ===\n[binary file, 1 byte — not included]',
+    );
+  });
 });
 
 describe('bundleFilename', () => {

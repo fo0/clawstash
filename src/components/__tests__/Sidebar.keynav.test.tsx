@@ -28,7 +28,16 @@ function stash(n: number): StashListItem {
     // Descending so the default 'updated' sort keeps the render order stable.
     updated_at: `2026-01-0${9 - n}T00:00:00.000Z`,
     total_size: 1,
-    files: [{ filename: `file-${n}.txt`, language: 'text', size: 1 }],
+    files: [
+      {
+        filename: `file-${n}.txt`,
+        language: 'text',
+        size: 1,
+        attachment: false,
+        encoding: 'utf8',
+        updated_at: '2026-01-01T00:00:00.000Z',
+      },
+    ],
   };
 }
 

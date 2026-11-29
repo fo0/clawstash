@@ -265,6 +265,14 @@ Moved from `CLAUDE.md -> Key Patterns` (context budget, v1.56.0).
 - Feedback (`data-copy-state="copied|failed"` + title swap) is written straight to the DOM -- the button is not React-owned and the state is transient (`COPY_TOAST_DURATION_MS`). Status is announced through an `aria-live` region that lives OUTSIDE the memoised blob, so status updates cannot re-apply it.
 - UX contract: hidden at rest, revealed on block hover / `:focus-visible` / while showing feedback; permanently visible under `@media (hover: none)`; `.code-block > pre` reserves `padding-right` so the button never covers code, including at max horizontal scroll. Empty fences get no button.
 
+## File Attachments & Encoding (#802, src/server/file-encoding.ts, src/utils/binary.ts)
+
+- Per stash file: `attachment` (UI shows a file card, never renders), `encoding` (`utf8` | `base64`; base64 forces `attachment`), server-managed `updated_at` (kept when filename, content, language, attachment and encoding are unchanged on update). Version files carry `attachment` + `encoding`. Columns come from migration 12, not `INITIAL_SCHEMA_SQL`.
+- Server rules live in `file-encoding.ts` only: base64 check + canonical form (whitespace stripped, padded), decoded size (JS + SQL), input normalisation, what FTS may index (never base64 content), raw-route content types (SVG/unknown → `application/octet-stream`, always `Content-Disposition: attachment` for base64). `size` / `total_size` = decoded bytes for base64.
+- Backup hash includes `attachment` / `encoding` only when they differ from the defaults, so pre-#802 stashes hash unchanged and do not re-sync.
+- Client: `src/utils/binary.ts` (decode, size, `readFileForStash`, `downloadStashFile`) is shared by viewer, editor and version views — every file download goes through `downloadStashFile`.
+- HTML preview (`src/components/viewer/HtmlPreview.tsx`): `sandbox="allow-same-origin"` **without** `allow-scripts` so the parent can measure the framed page's height; never add `allow-scripts` next to it. A grow guard stops observing after repeated growth (`min-height: 100vh` pages).
+
 ## Language Utility (src/languages.ts)
 
 - Maps file extensions to PrismJS grammar keys (65+ extensions, 30+ languages)

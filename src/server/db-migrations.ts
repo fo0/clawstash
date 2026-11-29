@@ -338,6 +338,57 @@ export const MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    version: 12,
+    name: 'add_stash_file_attachment_encoding_updated_at',
+    up: (db) => {
+      // Per-file attachment flag, content encoding and change timestamp (#802).
+      // `encoding` is 'utf8' (text) or 'base64' (arbitrary bytes); a base64
+      // file is always an attachment. Existing rows are text files that are
+      // rendered as before.
+      const fileColumns = new Set(
+        (db.prepare('PRAGMA table_info(stash_files)').all() as { name: string }[]).map(
+          (c) => c.name,
+        ),
+      );
+      if (!fileColumns.has('attachment')) {
+        db.exec('ALTER TABLE stash_files ADD COLUMN attachment INTEGER NOT NULL DEFAULT 0');
+      }
+      if (!fileColumns.has('encoding')) {
+        db.exec(
+          "ALTER TABLE stash_files ADD COLUMN encoding TEXT NOT NULL DEFAULT 'utf8' CHECK(encoding IN ('utf8', 'base64'))",
+        );
+      }
+      if (!fileColumns.has('updated_at')) {
+        db.exec("ALTER TABLE stash_files ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''");
+      }
+      // Best known value for an existing file: the last change of its stash.
+      const backfilled = db
+        .prepare(
+          `UPDATE stash_files
+           SET updated_at = COALESCE((SELECT s.updated_at FROM stashes s WHERE s.id = stash_files.stash_id), '')
+           WHERE updated_at = ''`,
+        )
+        .run().changes;
+
+      const versionFileColumns = new Set(
+        (db.prepare('PRAGMA table_info(stash_version_files)').all() as { name: string }[]).map(
+          (c) => c.name,
+        ),
+      );
+      if (!versionFileColumns.has('attachment')) {
+        db.exec('ALTER TABLE stash_version_files ADD COLUMN attachment INTEGER NOT NULL DEFAULT 0');
+      }
+      if (!versionFileColumns.has('encoding')) {
+        db.exec(
+          "ALTER TABLE stash_version_files ADD COLUMN encoding TEXT NOT NULL DEFAULT 'utf8' CHECK(encoding IN ('utf8', 'base64'))",
+        );
+      }
+      if (backfilled > 0) {
+        console.error(`[DB] Backfilled updated_at for ${backfilled} stash file(s)`);
+      }
+    },
+  },
 ];
 
 /**

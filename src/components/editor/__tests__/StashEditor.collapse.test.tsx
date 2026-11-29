@@ -37,6 +37,9 @@ const STASH: Stash = {
       content: '# Deploy\nstep one',
       language: 'markdown',
       sort_order: 0,
+      attachment: false,
+      encoding: 'utf8',
+      updated_at: '2026-01-02T00:00:00.000Z',
     },
     {
       id: 'f2',
@@ -45,6 +48,9 @@ const STASH: Stash = {
       content: '# Rollback',
       language: 'markdown',
       sort_order: 1,
+      attachment: false,
+      encoding: 'utf8',
+      updated_at: '2026-01-02T00:00:00.000Z',
     },
   ],
 };

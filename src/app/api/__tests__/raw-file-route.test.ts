@@ -48,4 +48,52 @@ describe('GET /api/stashes/:id/files/:filename/raw', () => {
       `inline; filename="__.md"; filename*=UTF-8''${encodeURIComponent('日本.md')}`,
     );
   });
+
+  it('serves a base64 file as its decoded bytes, as a download (#802)', async () => {
+    const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0x10]);
+    const stash = getDb().createStash({
+      files: [{ filename: 'shot.png', content: bytes.toString('base64'), encoding: 'base64' }],
+    });
+    const res = await get(stash.id, 'shot.png');
+    expect(res.status).toBe(200);
+    expect(Buffer.from(await res.arrayBuffer()).equals(bytes)).toBe(true);
+    expect(res.headers.get('Content-Type')).toBe('image/png');
+    expect(res.headers.get('Content-Length')).toBe(String(bytes.length));
+    expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(res.headers.get('Content-Disposition')).toBe(
+      `attachment; filename="shot.png"; filename*=UTF-8''shot.png`,
+    );
+  });
+
+  it('never serves a stored SVG or unknown type as an active document', async () => {
+    const stash = getDb().createStash({
+      files: [
+        {
+          filename: 'logo.svg',
+          content: Buffer.from('<svg onload="alert(1)"/>').toString('base64'),
+          encoding: 'base64',
+        },
+        {
+          filename: 'page.html',
+          content: Buffer.from('<p>').toString('base64'),
+          encoding: 'base64',
+        },
+      ],
+    });
+    for (const name of ['logo.svg', 'page.html']) {
+      const res = await get(stash.id, name);
+      expect(res.headers.get('Content-Type')).toBe('application/octet-stream');
+      expect(res.headers.get('Content-Disposition')).toMatch(/^attachment;/);
+    }
+  });
+
+  it('keeps serving a text attachment inline as UTF-8 text', async () => {
+    const stash = getDb().createStash({
+      files: [{ filename: 'notes.md', content: '# raw', attachment: true }],
+    });
+    const res = await get(stash.id, 'notes.md');
+    expect(await res.text()).toBe('# raw');
+    expect(res.headers.get('Content-Type')).toBe('text/plain; charset=utf-8');
+    expect(res.headers.get('Content-Disposition')).toMatch(/^inline;/);
+  });
 });
