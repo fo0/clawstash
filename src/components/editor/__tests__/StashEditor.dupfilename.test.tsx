@@ -34,8 +34,28 @@ const STASH: Stash = {
   created_at: '2026-01-01T00:00:00.000Z',
   updated_at: '2026-01-02T00:00:00.000Z',
   files: [
-    { id: 'f1', stash_id: 'abc', filename: 'a.md', content: 'A', language: '', sort_order: 0 },
-    { id: 'f2', stash_id: 'abc', filename: 'b.md', content: 'B', language: '', sort_order: 1 },
+    {
+      id: 'f1',
+      stash_id: 'abc',
+      filename: 'a.md',
+      content: 'A',
+      language: '',
+      sort_order: 0,
+      attachment: false,
+      encoding: 'utf8',
+      updated_at: '2026-01-02T00:00:00.000Z',
+    },
+    {
+      id: 'f2',
+      stash_id: 'abc',
+      filename: 'b.md',
+      content: 'B',
+      language: '',
+      sort_order: 1,
+      attachment: false,
+      encoding: 'utf8',
+      updated_at: '2026-01-02T00:00:00.000Z',
+    },
   ],
 };
 

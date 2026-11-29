@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import type { Stash, TagInfo, FileInput } from '../../types';
+import type { Stash, TagInfo, FileInput, FileEncoding } from '../../types';
 import { api } from '../../api';
 import { DELETE_CONFIRM_TIMEOUT_MS } from '../../utils/constants';
 import { formatBytes, formatRelativeTime } from '../../utils/format';
 import { clearDraft, loadDraft, saveDraft, type EditorDraft } from '../../utils/editor-draft';
 import { MAX_IMPORT_FILES, readImportedFiles } from '../../utils/file-import';
+import { fileDataSize, readFileForStash } from '../../utils/binary';
 import { moveItem } from '../../utils/array-move';
 import {
   LANGUAGE_NAME_SUGGESTIONS,
@@ -12,6 +13,7 @@ import {
   getLanguageDisplayName,
 } from '../../languages';
 import FileCodeEditor from './FileCodeEditor';
+import AttachmentCard from './AttachmentCard';
 import TagCombobox from './TagCombobox';
 import type { TagComboboxHandle } from './TagCombobox';
 import MetadataEditor, { metadataToEntries, entriesToMetadata } from './MetadataEditor';
@@ -93,11 +95,49 @@ function setEditorWrapPreference(enabled: boolean): void {
 }
 
 /**
+ * A file row: the create/update input plus the two flags the editor must carry
+ * through load → edit → save, drafts and duplicates. `base64` rows are always
+ * attachments (the server forces that as well).
+ */
+interface EditorFile extends FileInput {
+  attachment: boolean;
+  encoding: FileEncoding;
+}
+
+/** The empty row a new stash — or an emptied draft — starts with. */
+function blankFile(): EditorFile {
+  return { filename: '', content: '', language: '', attachment: false, encoding: 'utf8' };
+}
+
+/**
+ * Normalise a file from the server or a draft into a row. Older servers and
+ * pre-attachment drafts carry neither flag, so both default to a text file.
+ */
+function toEditorFile(f: {
+  filename: string;
+  content: string;
+  language: string;
+  attachment?: boolean;
+  encoding?: FileEncoding;
+}): EditorFile {
+  const encoding: FileEncoding = f.encoding === 'base64' ? 'base64' : 'utf8';
+  return {
+    filename: f.filename,
+    content: f.content,
+    language: f.language,
+    attachment: encoding === 'base64' || f.attachment === true,
+    encoding,
+  };
+}
+
+/**
  * One-line summary of a file whose editor is folded away: size and line count,
  * or just "empty" — "empty · 1 line" would be a contradiction. Size is measured
  * in string length, the same measure the save-time oversize check uses.
  */
-function describeFileContent(content: string): string {
+function describeFileContent(file: EditorFile): string {
+  const { content } = file;
+  if (file.encoding === 'base64') return `binary · ${formatBytes(fileDataSize(file))}`;
   if (!content) return 'empty';
   const lines = content.split('\n').length;
   return `${formatBytes(content.length)} · ${lines} line${lines !== 1 ? 's' : ''}`;
@@ -137,14 +177,8 @@ export default function StashEditor({ stash, template, onSave, onCancel, onDirty
   const [metadataEntries, setMetadataEntries] = useState<MetadataEntry[]>(
     source && Object.keys(source.metadata).length > 0 ? metadataToEntries(source.metadata) : [],
   );
-  const [files, setFiles] = useState<FileInput[]>(
-    source
-      ? source.files.map((f) => ({
-          filename: f.filename,
-          content: f.content,
-          language: f.language,
-        }))
-      : [{ filename: '', content: '', language: '' }],
+  const [files, setFiles] = useState<EditorFile[]>(
+    source ? source.files.map(toEditorFile) : [blankFile()],
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -173,6 +207,11 @@ export default function StashEditor({ stash, template, onSave, onCancel, onDirty
   const [dragActive, setDragActive] = useState(false);
   const [importSkipped, setImportSkipped] = useState<string[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // "Attach file" picker, and the one behind every base64 card's "Replace
+  // file…" — the latter remembers which row (by stable id) it is replacing.
+  const attachInputRef = useRef<HTMLInputElement>(null);
+  const replaceInputRef = useRef<HTMLInputElement>(null);
+  const replaceTargetId = useRef<number | null>(null);
   const dragDepth = useRef(0);
   const [availableTags, setAvailableTags] = useState<TagInfo[]>([]);
   const [availableMetaKeys, setAvailableMetaKeys] = useState<string[]>([]);
@@ -264,6 +303,8 @@ export default function StashEditor({ stash, template, onSave, onCancel, onDirty
           filename: f.filename,
           content: f.content,
           language: f.language,
+          attachment: f.attachment,
+          encoding: f.encoding,
         })),
       });
     }, DRAFT_AUTOSAVE_DEBOUNCE_MS);
@@ -280,7 +321,7 @@ export default function StashEditor({ stash, template, onSave, onCancel, onDirty
   const fileIdsInitialized = useRef(false);
   if (!fileIdsInitialized.current) {
     fileIdsInitialized.current = true;
-    const initialFiles = source ? source.files : [{ filename: '', content: '', language: '' }];
+    const initialFiles = source ? source.files : [blankFile()];
     fileIds.current = initialFiles.map(() => fileIdCounter.current++);
   }
 
@@ -293,10 +334,8 @@ export default function StashEditor({ stash, template, onSave, onCancel, onDirty
     setMetadataEntries(recoveredDraft.metadata.map((e) => ({ key: e.key, value: e.value })));
     // An empty file list would leave the form with no editor at all — fall
     // back to the same blank row a fresh new-stash form starts with.
-    const restoredFiles: FileInput[] =
-      recoveredDraft.files.length > 0
-        ? recoveredDraft.files.map((f) => ({ ...f }))
-        : [{ filename: '', content: '', language: '' }];
+    const restoredFiles: EditorFile[] =
+      recoveredDraft.files.length > 0 ? recoveredDraft.files.map(toEditorFile) : [blankFile()];
     setFiles(restoredFiles);
     // Fresh ids so every file editor remounts with the restored content
     // instead of reusing the row that happened to sit at the same index.
@@ -406,14 +445,18 @@ export default function StashEditor({ stash, template, onSave, onCancel, onDirty
    *
    * A single untouched blank row is replaced rather than kept above the
    * import: it is the form's starting state, not something the user typed.
+   *
+   * Binary files arrive as base64 attachment rows. `attachment` ("Attach
+   * file") marks text files as attachments too.
    */
-  const importFiles = async (selected: File[]) => {
+  const importFiles = async (selected: File[], attachment = false) => {
     if (selected.length === 0 || importing) return;
     setImporting(true);
     try {
       const { files: imported, skipped } = await readImportedFiles(
         selected,
         MAX_FILE_CONTENT_LENGTH,
+        { attachment },
       );
       const blankStart =
         files.length === 1 && !files[0].filename.trim() && !files[0].content.trim();
@@ -474,7 +517,7 @@ export default function StashEditor({ stash, template, onSave, onCancel, onDirty
     if (filesAtLimit) return;
     markDirty();
     const newId = fileIdCounter.current++;
-    setFiles([...files, { filename: '', content: '', language: '' }]);
+    setFiles([...files, blankFile()]);
     fileIds.current.push(newId);
     // Move focus into the new file's filename input. Besides being the
     // natural next step, this also keeps focus off the Add File button —
@@ -544,6 +587,61 @@ export default function StashEditor({ stash, template, onSave, onCancel, onDirty
       const opposite = document.getElementById(`stash-file-move-${-delta}-${movedId}`);
       if (opposite instanceof HTMLButtonElement) opposite.focus();
     });
+  };
+
+  /** Flip a row's attachment flag. A base64 row stays an attachment. */
+  const setFileAttachment = (index: number, attachment: boolean) => {
+    markDirty();
+    setFiles((prev) =>
+      prev.map((f, i) =>
+        i === index ? { ...f, attachment: f.encoding === 'base64' || attachment } : f,
+      ),
+    );
+  };
+
+  /**
+   * "Replace file…" on a base64 card: new bytes under the same filename (raw
+   * links and the version history keep pointing at this name; the user can
+   * still rename it). Picking a text file turns the row back into an
+   * editable text attachment.
+   */
+  const replaceFileData = async (picked: File | undefined) => {
+    const targetId = replaceTargetId.current;
+    replaceTargetId.current = null;
+    if (!picked || targetId === null) return;
+    const label = picked.name;
+    const limit = formatBytes(MAX_FILE_CONTENT_LENGTH);
+    if (picked.size > MAX_FILE_CONTENT_LENGTH * 3) {
+      setImportSkipped([
+        `${label} — ${formatBytes(picked.size)}, over the ${limit} per-file limit.`,
+      ]);
+      return;
+    }
+    let read: { content: string; encoding: FileEncoding };
+    try {
+      read = await readFileForStash(picked);
+    } catch {
+      setImportSkipped([`${label} — could not be read.`]);
+      return;
+    }
+    if (read.content.length > MAX_FILE_CONTENT_LENGTH) {
+      setImportSkipped([
+        `${label} — ${formatBytes(read.content.length)} as stored, over the ${limit} per-file limit.`,
+      ]);
+      return;
+    }
+    // Looked up by id at the end: the row may have moved while the file was read.
+    const index = fileIds.current.indexOf(targetId);
+    if (index === -1) return;
+    markDirty();
+    setImportSkipped([]);
+    setFiles((prev) =>
+      prev.map((f, i) =>
+        i === index
+          ? { ...f, content: read.content, encoding: read.encoding, attachment: true }
+          : f,
+      ),
+    );
   };
 
   const updateFile = useCallback((index: number, field: keyof FileInput, value: string) => {
@@ -623,11 +721,15 @@ export default function StashEditor({ stash, template, onSave, onCancel, onDirty
     }
     // Oversize content: without this a multi-MB payload is uploaded only to
     // come back as a raw Zod path string. Name the file and its size instead.
+    // A base64 row counts its encoded length — that is what the server caps.
     const oversized = validFiles.find((f) => f.content.length > MAX_FILE_CONTENT_LENGTH);
     if (oversized) {
       failSave(
-        `File "${oversized.filename.trim()}" is ${formatBytes(oversized.content.length)} — over the ` +
-          `${formatBytes(MAX_FILE_CONTENT_LENGTH)} per-file limit. Split it into several files.`,
+        oversized.encoding === 'base64'
+          ? `File "${oversized.filename.trim()}" is ${formatBytes(oversized.content.length)} as ` +
+              `base64 — over the ${formatBytes(MAX_FILE_CONTENT_LENGTH)} per-file limit.`
+          : `File "${oversized.filename.trim()}" is ${formatBytes(oversized.content.length)} — over the ` +
+              `${formatBytes(MAX_FILE_CONTENT_LENGTH)} per-file limit. Split it into several files.`,
       );
       return;
     }
@@ -650,7 +752,10 @@ export default function StashEditor({ stash, template, onSave, onCancel, onDirty
           // file lookups.
           filename: f.filename.trim(),
           content: f.content,
-          language: f.language || undefined,
+          // Binary rows have no language — the field is hidden for them.
+          language: f.encoding === 'base64' ? undefined : f.language || undefined,
+          attachment: f.attachment,
+          encoding: f.encoding,
         })),
       };
 
@@ -1044,6 +1149,54 @@ export default function StashEditor({ stash, template, onSave, onCancel, onDirty
                 </svg>
                 {importing ? 'Importing…' : 'Import Files'}
               </button>
+              <input
+                ref={attachInputRef}
+                type="file"
+                multiple
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const picked = Array.from(e.target.files ?? []);
+                  e.target.value = '';
+                  void importFiles(picked, true);
+                }}
+              />
+              <input
+                ref={replaceInputRef}
+                type="file"
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const picked = e.target.files?.[0];
+                  e.target.value = '';
+                  void replaceFileData(picked);
+                }}
+              />
+              <button
+                type="button"
+                className="btn btn-sm btn-ghost"
+                onClick={() => attachInputRef.current?.click()}
+                disabled={importing || filesAtLimit}
+                aria-busy={importing || undefined}
+                title={
+                  filesAtLimit
+                    ? `A stash holds at most ${MAX_FILES} files — remove one to attach another`
+                    : 'Attach files of any type — shown as a file to download, never rendered'
+                }
+              >
+                <svg
+                  aria-hidden="true"
+                  width="12"
+                  height="12"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M10.5 4.5 5.2 9.8a1.5 1.5 0 0 0 2.1 2.1l5.6-5.6a3 3 0 0 0-4.2-4.2L3.1 7.7a4.5 4.5 0 0 0 6.4 6.4l4.2-4.2" />
+                </svg>
+                Attach File
+              </button>
               <button
                 className="btn btn-sm btn-secondary"
                 onClick={addFile}
@@ -1108,6 +1261,7 @@ export default function StashEditor({ stash, template, onSave, onCancel, onDirty
             const trimmedName = file.filename.trim();
             const duplicateName = duplicateFilenames.has(trimmedName) ? trimmedName : null;
             const nameWarningId = `stash-file-name-warning-${fileId}`;
+            const isBinary = file.encoding === 'base64';
             return (
               <div
                 key={fileId}
@@ -1154,21 +1308,40 @@ export default function StashEditor({ stash, template, onSave, onCancel, onDirty
                     aria-describedby={duplicateName ? nameWarningId : undefined}
                     title="Filename with extension (e.g. config.yml, main.py). The language is auto-detected from the extension."
                   />
-                  <input
-                    type="text"
-                    value={file.language}
-                    onChange={(e) => updateFile(index, 'language', e.target.value)}
-                    // Say what "auto" will pick for this filename, so leaving
-                    // the field blank is a choice made knowingly.
-                    placeholder={autoLanguagePlaceholder(file.filename)}
-                    list={LANGUAGE_DATALIST_ID}
-                    className="form-input file-lang-input"
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    aria-label={`File ${index + 1} language`}
-                    title="Programming language. Leave blank to auto-detect from the file extension."
-                  />
+                  {!isBinary && (
+                    <input
+                      type="text"
+                      value={file.language}
+                      onChange={(e) => updateFile(index, 'language', e.target.value)}
+                      // Say what "auto" will pick for this filename, so leaving
+                      // the field blank is a choice made knowingly.
+                      placeholder={autoLanguagePlaceholder(file.filename)}
+                      list={LANGUAGE_DATALIST_ID}
+                      className="form-input file-lang-input"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      aria-label={`File ${index + 1} language`}
+                      title="Programming language. Leave blank to auto-detect from the file extension."
+                    />
+                  )}
+                  <label
+                    className="editor-file-attachment"
+                    title={
+                      isBinary
+                        ? 'Binary files are always attachments'
+                        : "Attachment — show as file, don't render"
+                    }
+                  >
+                    <input
+                      type="checkbox"
+                      checked={file.attachment}
+                      disabled={isBinary}
+                      onChange={(e) => setFileAttachment(index, e.target.checked)}
+                      aria-label={`File ${index + 1} attachment`}
+                    />
+                    Attachment
+                  </label>
                   {/* Reordering: the stash's file order is what the viewer and
                       every bundle render, so it is worth an affordance of its
                       own rather than cut-and-paste between rows. Two buttons
@@ -1279,8 +1452,21 @@ export default function StashEditor({ stash, template, onSave, onCancel, onDirty
                     title={`Expand ${fileLabel}`}
                     aria-label={`Expand ${fileLabel}`}
                   >
-                    {describeFileContent(file.content)}
+                    {describeFileContent(file)}
                   </button>
+                ) : isBinary ? (
+                  // Base64 is not text anyone edits — a card with the size and
+                  // the two things one does with a binary file instead.
+                  <AttachmentCard
+                    id={`stash-file-editor-${fileId}`}
+                    file={file}
+                    label={fileLabel}
+                    disabled={importing}
+                    onReplace={() => {
+                      replaceTargetId.current = fileId;
+                      replaceInputRef.current?.click();
+                    }}
+                  />
                 ) : (
                   <div className="code-editor-wrapper" id={`stash-file-editor-${fileId}`}>
                     <FileCodeEditor

@@ -1,0 +1,85 @@
+/* === Editor: attachments (#802) ===
+   Per-file "Attachment" switch in the file row header, and the compact card
+   that replaces the code editor for a base64 (binary) file. Kept out of
+   app.css so the editor and viewer work for #802 do not collide. */
+
+.editor-file-attachment {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.editor-file-attachment input {
+  margin: 0;
+  cursor: inherit;
+}
+
+.editor-file-attachment:has(input:disabled) {
+  cursor: default;
+  opacity: 0.7;
+}
+
+/* One line: icon, size, actions on the right. */
+.editor-attachment-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  background: var(--bg-primary);
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.editor-attachment-icon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.editor-attachment-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editor-attachment-size {
+  font-variant-numeric: tabular-nums;
+}
+
+.editor-attachment-actions {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: auto;
+}
+
+@media (max-width: 640px) {
+  .editor-attachment-card {
+    flex-wrap: wrap;
+  }
+}
+
+/* === Version diff: binary files (#802) ===
+   A binary file gets one line with its size instead of a line diff. */
+.diff-binary {
+  padding: 10px 16px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.diff-file-binary-tag {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* === Version detail: binary files (#802) === */
+.version-file-binary {
+  padding: 10px 16px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
