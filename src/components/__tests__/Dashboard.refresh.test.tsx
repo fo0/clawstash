@@ -21,7 +21,16 @@ function stash(id: string): StashListItem {
     created_at: '2026-01-01T00:00:00.000Z',
     updated_at: '2026-01-01T00:00:00.000Z',
     total_size: 10,
-    files: [{ filename: `${id}.txt`, language: 'text', size: 10 }],
+    files: [
+      {
+        filename: `${id}.txt`,
+        language: 'text',
+        size: 10,
+        attachment: false,
+        encoding: 'utf8',
+        updated_at: '2026-01-01T00:00:00.000Z',
+      },
+    ],
   };
 }
 

@@ -6,6 +6,7 @@ import { buildStashUrl } from '../utils/stash-url';
 import { isModifiedClick } from '../utils/link-click';
 import RelativeTime from './shared/RelativeTime';
 import { StarIcon } from './shared/icons';
+import { isAttachmentFile } from '../utils/attachment';
 
 interface Props {
   stash: StashListItem;
@@ -24,7 +25,9 @@ const MAX_VISIBLE_TAGS = 6;
 function getUniqueLanguages(stash: StashListItem): string[] {
   const langs = new Set<string>();
   for (const f of stash.files) {
-    if (f.language) langs.add(f.language);
+    // An attachment is shown as a plain file, not as code — its language
+    // (if the server recorded one) would only add a misleading chip.
+    if (f.language && !isAttachmentFile(f)) langs.add(f.language);
   }
   return Array.from(langs);
 }
@@ -119,7 +122,11 @@ export default function StashCard({
           // (see validation.ts FileSchema / DB unique constraint), so they
           // are a stable React key. Using the array index instead would
           // break diffing when files are added / reordered in the editor.
-          <div key={file.filename} className="stash-card-file" title={file.filename}>
+          <div
+            key={file.filename}
+            className="stash-card-file"
+            title={isAttachmentFile(file) ? `${file.filename} (attachment)` : file.filename}
+          >
             <svg
               aria-hidden="true"
               width="12"

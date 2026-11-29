@@ -28,6 +28,9 @@ function file(n: number, content: string): StashFile {
     content,
     language: 'text',
     sort_order: n,
+    attachment: false,
+    encoding: 'utf8',
+    updated_at: '2026-01-01T00:00:00.000Z',
   };
 }
 

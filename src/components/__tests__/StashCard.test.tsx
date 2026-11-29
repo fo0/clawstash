@@ -17,7 +17,16 @@ const STASH: StashListItem = {
   created_at: '2026-01-01T00:00:00.000Z',
   updated_at: '2026-01-01T00:00:00.000Z',
   total_size: 1,
-  files: [{ filename: 'a.txt', language: 'text', size: 1 }],
+  files: [
+    {
+      filename: 'a.txt',
+      language: 'text',
+      size: 1,
+      attachment: false,
+      encoding: 'utf8',
+      updated_at: '2026-01-01T00:00:00.000Z',
+    },
+  ],
 };
 
 function renderCard(onClick = vi.fn()) {

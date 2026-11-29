@@ -4,6 +4,7 @@ import { api } from '../api';
 import { formatBytes, formatExportTimestamp, pluralize } from '../utils/format';
 import ApiManager from './api/ApiManager';
 import BackupSection from './settings/BackupSection';
+import AutoCollapseCard from './settings/AutoCollapseCard';
 import Spinner from './shared/Spinner';
 
 // --- Welcome Section ---
@@ -392,6 +393,8 @@ function GeneralSection({ layout, onLayoutChange }: GeneralSectionProps) {
           </button>
         </div>
       </div>
+
+      <AutoCollapseCard />
     </div>
   );
 }

@@ -5,10 +5,15 @@
 // alternative is clicking Download once per file, so the format lives here
 // instead of inside the copy handler, and both surfaces read it from one place.
 
+import { base64DecodedSize } from './binary';
+import type { FileEncoding } from '../types';
+
 /** The minimum a file needs to appear in a bundle. */
 interface BundleFile {
   filename: string;
   content: string;
+  /** `base64` files are listed by name and size only — their bytes are not text. */
+  encoding?: FileEncoding;
 }
 
 /** Longest slug taken from a stash name before it is cut (extension excluded). */
@@ -20,7 +25,18 @@ const MAX_SLUG_LENGTH = 60;
  * so the clipboard and the downloaded file cannot drift apart.
  */
 export function buildAllFilesText(files: readonly BundleFile[]): string {
-  return files.map((f) => `// === ${f.filename} ===\n${f.content}`).join('\n\n');
+  return files.map((f) => `// === ${f.filename} ===\n${bundleBody(f)}`).join('\n\n');
+}
+
+/**
+ * A file's part of the bundle: its text, or a one-line placeholder for a
+ * base64 file — pasting kilobytes of base64 into a text bundle helps no one,
+ * and the file itself is one Download click away.
+ */
+function bundleBody(file: BundleFile): string {
+  if (file.encoding !== 'base64') return file.content;
+  const bytes = base64DecodedSize(file.content);
+  return `[binary file, ${bytes} ${bytes === 1 ? 'byte' : 'bytes'} — not included]`;
 }
 
 /**
