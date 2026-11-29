@@ -1385,9 +1385,7 @@ export class ClawStashDB {
     // agrees with what the cards and the viewer already report instead of
     // introducing a second definition.
     const totalBytes = (
-      this.db
-        .prepare(`SELECT COALESCE(SUM(${fileSizeSql()}), 0) as c FROM stash_files`)
-        .get() as {
+      this.db.prepare(`SELECT COALESCE(SUM(${fileSizeSql()}), 0) as c FROM stash_files`).get() as {
         c: number;
       }
     ).c;
