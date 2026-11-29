@@ -243,4 +243,93 @@ describe('StashEditor attachments', () => {
       encoding: 'base64',
     });
   });
+  it('unticks Binary to turn a base64 HTML file back into a rendered text file (#805)', async () => {
+    const onSave = vi.fn();
+    // "<p>Grüße</p>" in Windows-1252: not valid UTF-8, so it was stored as base64.
+    const legacy = btoa('<p>Gr\xfc\xdfe</p>');
+    const stash: Stash = {
+      ...STASH,
+      files: [
+        STASH.files[0],
+        file({
+          id: 'f2',
+          filename: 'page.html',
+          content: legacy,
+          sort_order: 1,
+          attachment: true,
+          encoding: 'base64',
+        }),
+      ],
+    };
+    const { container } = render(<StashEditor stash={stash} onSave={onSave} onCancel={vi.fn()} />);
+    const html = row(container, 'page.html');
+    const binary = within(html).getByRole('checkbox', {
+      name: 'File 2 binary',
+    }) as HTMLInputElement;
+    expect(binary.checked).toBe(true);
+    fireEvent.click(binary);
+
+    const after = row(container, 'page.html');
+    expect(after.querySelector('.editor-attachment-card')).toBeNull();
+    expect((after.querySelector('textarea') as HTMLTextAreaElement).value).toBe('<p>Grüße</p>');
+    const attachment = within(after).getByRole('checkbox', {
+      name: 'File 2 attachment',
+    }) as HTMLInputElement;
+    expect(attachment.checked).toBe(false);
+    expect(attachment.disabled).toBe(false);
+
+    pressSave();
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith('abc'));
+    expect(savedBody('PATCH').files[1]).toEqual({
+      filename: 'page.html',
+      content: '<p>Grüße</p>',
+      attachment: false,
+      encoding: 'utf8',
+    });
+  });
+
+  it('keeps a base64 file binary when its bytes are not text', () => {
+    const { container } = render(<StashEditor stash={STASH} onSave={vi.fn()} onCancel={vi.fn()} />);
+    fireEvent.click(
+      within(row(container, 'logo.png')).getByRole('checkbox', { name: 'File 2 binary' }),
+    );
+
+    expect(screen.getByText('1 file warning')).toBeTruthy();
+    expect(screen.getByText('logo.png — does not look like text, kept as binary.')).toBeTruthy();
+    const still = row(container, 'logo.png');
+    expect(still.querySelector('.editor-attachment-card')).not.toBeNull();
+    expect(
+      (within(still).getByRole('checkbox', { name: 'File 2 binary' }) as HTMLInputElement).checked,
+    ).toBe(true);
+    expect(screen.queryByText('Unsaved changes')).toBeNull();
+  });
+
+  it('ticks Binary to store a text file as base64 UTF-8 bytes', async () => {
+    const onSave = vi.fn();
+    const { container } = render(<StashEditor stash={STASH} onSave={onSave} onCancel={vi.fn()} />);
+    const text = row(container, 'notes.md');
+    const binary = within(text).getByRole('checkbox', {
+      name: 'File 1 binary',
+    }) as HTMLInputElement;
+    expect(binary.checked).toBe(false);
+    fireEvent.click(binary);
+
+    const after = row(container, 'notes.md');
+    expect(after.querySelector('.editor-attachment-card')).not.toBeNull();
+    const attachment = within(after).getByRole('checkbox', {
+      name: 'File 1 attachment',
+    }) as HTMLInputElement;
+    expect(attachment.checked).toBe(true);
+    expect(attachment.disabled).toBe(true);
+
+    pressSave();
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith('abc'));
+    expect(savedBody('PATCH').files[0]).toEqual({
+      filename: 'notes.md',
+      content: btoa('# Notes'),
+      language: 'markdown',
+      attachment: true,
+      encoding: 'base64',
+    });
+  });
 });

@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Fixed
+
+- Uploading an HTML (or other text) file in the web GUI no longer turns it into a base64 attachment when it is not plain UTF-8 (#805). A UTF-8 or UTF-16 byte-order mark (Windows / PowerShell) now decides the encoding, and a file with a known text extension (`html`, `xml`, `md`, `csv`, `json`, …) that is not valid UTF-8 and holds no NUL byte is read as Windows-1252, so German umlauts survive. The editor gained a per-file "Binary" checkbox next to "Attachment": unticking it decodes a base64 file back into text (it renders again; bytes that are not text stay binary with a note), ticking it stores a text file's UTF-8 bytes as base64.
+
 ## [2.0.0] - 2026-11-29
 
 ### Security
