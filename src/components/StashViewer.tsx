@@ -29,6 +29,14 @@ import { useCodeBlockCopy } from '../hooks/useCodeBlockCopy';
 import { useMaximizedFile } from '../hooks/useMaximizedFile';
 import { DELETE_CONFIRM_TIMEOUT_MS } from '../utils/constants';
 import { downloadTextFile } from '../utils/download';
+import { downloadStashFile, fileDataSize } from '../utils/binary';
+import { isAttachmentFile, isBinaryFile } from '../utils/attachment';
+import {
+  autoCollapsedFileIds,
+  carryCollapsedFileIds,
+  getAutoCollapseLines,
+} from '../utils/auto-collapse';
+import { buildHtmlPreview } from '../utils/html-preview';
 import {
   ACCESS_SOURCES,
   countBySource,
@@ -48,6 +56,9 @@ import MermaidDiagram from './MermaidDiagram';
 import MarkdownBody from './MarkdownBody';
 import Spinner from './shared/Spinner';
 import StashBackupControls from './StashBackupControls';
+import AttachmentCard from './viewer/AttachmentCard';
+import FileUpdatedAt from './viewer/FileUpdatedAt';
+import HtmlPreview from './viewer/HtmlPreview';
 
 interface Props {
   stash: Stash;
@@ -227,6 +238,9 @@ function setTabPreference(tab: ViewerTab): void {
  * using content-based detection as fallback.
  */
 function resolveEffectiveLanguage(file: StashFile): string {
+  // Attachments are never highlighted or rendered — and scanning a large
+  // base64 blob for language hints would be wasted work.
+  if (isAttachmentFile(file)) return 'text';
   const fromMeta = resolvePrismLanguage(file.language, file.filename);
   if (fromMeta !== 'text') return fromMeta;
   return detectLanguageFromContent(file.content);
@@ -427,17 +441,6 @@ function extractHeadings(html: string): TocHeading[] {
   return headings;
 }
 
-/**
- * Build sandboxed HTML document string for HTML preview.
- */
-function buildHtmlPreview(content: string): string {
-  // Wrap in a full document if it's just a fragment
-  if (!/^<!DOCTYPE|^<html/i.test(content.trim())) {
-    return `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{background:#0d1117;color:#e6edf3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;padding:16px;margin:0;line-height:1.5}a{color:#58a6ff}img{max-width:100%}</style></head><body>${content}</body></html>`;
-  }
-  return content;
-}
-
 /** Renders copy/check/error icon + label based on clipboard state. */
 function CopyButtonContent({
   copied,
@@ -567,7 +570,16 @@ export default function StashViewer({
   const [wrapLines, setWrapLines] = useState(getWrapPreference);
   const [lineNumbers, setLineNumbers] = useState(getLineNumbersPreference);
   const [tocExpanded, setTocExpanded] = useState(getTocPreference);
-  const [collapsedFiles, setCollapsedFiles] = useState<Set<string>>(new Set());
+  // Files longer than the "auto-collapse" setting start collapsed (Settings →
+  // General, per browser). Re-applied per stash in the reset effect below.
+  const [collapsedFiles, setCollapsedFiles] = useState<Set<string>>(() =>
+    autoCollapsedFileIds(stash.files, getAutoCollapseLines()),
+  );
+  // The stash and file list the collapse state was last derived from — the
+  // reset effect skips its first run, which would only repeat the lazy
+  // initial state.
+  const collapseStashIdRef = useRef(stash.id);
+  const collapseFilesRef = useRef(stash.files);
   // One file at a time can be blown up to fill the viewport (Content tab only).
   const { maximizedFileId, maximizedRef, toggleMaximized, closeMaximized } = useMaximizedFile(
     stash.id,
@@ -651,10 +663,10 @@ export default function StashViewer({
   const highlightedContent = useMemo(
     () =>
       new Map(
-        stash.files.map((f) => [
-          f.id,
-          highlightCode(f.content, resolvedLanguages.get(f.id) || 'text'),
-        ]),
+        stash.files
+          // Attachments show a file card, never their content.
+          .filter((f) => !isAttachmentFile(f))
+          .map((f) => [f.id, highlightCode(f.content, resolvedLanguages.get(f.id) || 'text')]),
       ),
     [stash.files, resolvedLanguages],
   );
@@ -833,12 +845,12 @@ export default function StashViewer({
     [toggleFileCollapsed, maximizedFileId],
   );
 
-  // Collapse state is per stash; the component instance is reused across
-  // stash switches (no remount), so reset explicitly. Also reset the scroll
+  // The component instance is reused across stash switches (no remount), so
+  // per-stash state is reset explicitly (the collapse state in the effect
+  // after this one). Also reset the scroll
   // container — otherwise navigating from deep inside a long stash leaves
   // the reader mid-page in the next one.
   useEffect(() => {
-    setCollapsedFiles(new Set());
     // Disarm a pending delete confirmation — the armed "Confirm Delete?"
     // button would otherwise survive the switch and delete the NEW stash.
     setShowDeleteConfirm(false);
@@ -860,6 +872,25 @@ export default function StashViewer({
     setLogLoadedLimit(ACCESS_LOG_PAGE_SIZE);
     document.querySelector('.main-content')?.scrollTo(0, 0);
   }, [stash.id]);
+
+  // Collapse state is per stash: another stash starts from the auto-collapse
+  // setting (re-read here, so a change in Settings applies to the next stash
+  // opened). A new `files` array for the SAME stash — a restore, a refresh
+  // after another client's update — keeps the user's collapse choices; the
+  // refs tell the two apart. Every update re-inserts the file rows under new
+  // ids, so the choices are carried over by filename, not by id.
+  useEffect(() => {
+    const prevFiles = collapseFilesRef.current;
+    collapseFilesRef.current = stash.files;
+    const threshold = getAutoCollapseLines();
+    if (collapseStashIdRef.current !== stash.id) {
+      collapseStashIdRef.current = stash.id;
+      setCollapsedFiles(autoCollapsedFileIds(stash.files, threshold));
+      return;
+    }
+    if (prevFiles === stash.files) return;
+    setCollapsedFiles((prev) => carryCollapsedFileIds(prev, prevFiles, stash.files, threshold));
+  }, [stash.id, stash.files]);
 
   const scrollToId = useCallback(
     (e: React.MouseEvent<HTMLAnchorElement>, id: string, fileIndex: number) => {
@@ -997,6 +1028,7 @@ export default function StashViewer({
    * one download.
    */
   const downloadAllFiles = () => {
+    // Base64 files appear as a one-line placeholder (see `buildAllFilesText`).
     downloadTextFile(bundleFilename(stash), buildAllFilesText(stash.files));
   };
 
@@ -1042,7 +1074,7 @@ export default function StashViewer({
   // already shows this via `total_size`, but the full Stash payload carries
   // only file content, so recompute it here for the Details table.
   const totalBytes = useMemo(
-    () => stash.files.reduce((sum, f) => sum + new TextEncoder().encode(f.content).length, 0),
+    () => stash.files.reduce((sum, f) => sum + fileDataSize(f), 0),
     [stash.files],
   );
 
@@ -1624,17 +1656,22 @@ export default function StashViewer({
           )}
           {stash.files.map((file, fileIndex) => {
             const lang = resolvedLanguages.get(file.id) || 'text';
-            const renderable = isRenderableLanguage(lang);
+            // An attachment shows a file card: no preview, wrap, line
+            // numbers or maximize; Copy only while its content is text.
+            const attachment = isAttachmentFile(file);
+            const binary = isBinaryFile(file);
+            const renderable = !attachment && isRenderableLanguage(lang);
             const showRendered =
               renderable && (renderOverrides[file.id] ?? renderDefaultRef.current);
-            const langLabel =
-              file.language || (lang !== 'text' ? `auto:${getLanguageDisplayName(lang)}` : '');
+            const langLabel = attachment
+              ? ''
+              : file.language || (lang !== 'text' ? `auto:${getLanguageDisplayName(lang)}` : '');
 
             const collapsed = collapsedFiles.has(file.id);
             // Maximizing is a view over the same box (no remount, no portal),
             // so a collapsed file shows its content while maximized without
             // losing its collapsed state.
-            const maximized = file.id === maximizedFileId;
+            const maximized = !attachment && file.id === maximizedFileId;
             const showContent = !collapsed || maximized;
             // Raw code and rendered Markdown scroll as one with the maximized
             // box, which holds focus on open — so PageDown / arrows / Space
@@ -1684,6 +1721,7 @@ export default function StashViewer({
                     <span className="file-name" title={file.filename}>
                       {file.filename}
                     </span>
+                    <FileUpdatedAt updatedAt={file.updated_at} />
                   </div>
                   <div className="file-actions">
                     {langLabel && (
@@ -1711,7 +1749,7 @@ export default function StashViewer({
                         {showRendered ? 'Raw' : 'Preview'}
                       </button>
                     )}
-                    {!showRendered && (
+                    {!showRendered && !attachment && (
                       <button
                         className={`btn btn-sm btn-ghost wrap-toggle ${wrapLines ? 'wrap-active' : ''}`}
                         onClick={toggleWrapLines}
@@ -1735,7 +1773,7 @@ export default function StashViewer({
                         Wrap
                       </button>
                     )}
-                    {!showRendered && (
+                    {!showRendered && !attachment && (
                       <button
                         className={`btn btn-sm btn-ghost line-numbers-toggle ${lineNumbers ? 'line-numbers-active' : ''}`}
                         onClick={toggleLineNumbers}
@@ -1755,57 +1793,67 @@ export default function StashViewer({
                         Lines
                       </button>
                     )}
-                    <button
-                      className="btn btn-sm btn-ghost"
-                      onClick={() => fileClipboard.copy(file.id, file.content)}
-                      title={
-                        fileClipboard.isCopied(file.id)
-                          ? 'Copied!'
-                          : fileClipboard.isFailed(file.id)
-                            ? 'Copy failed'
-                            : 'Copy file content to clipboard'
-                      }
-                    >
-                      <CopyButtonContent
-                        copied={fileClipboard.isCopied(file.id)}
-                        failed={fileClipboard.isFailed(file.id)}
-                      />
-                      {/* Every row's button reads just "Copy", so the name
+                    {!binary && (
+                      <button
+                        className="btn btn-sm btn-ghost"
+                        onClick={() => fileClipboard.copy(file.id, file.content)}
+                        title={
+                          fileClipboard.isCopied(file.id)
+                            ? 'Copied!'
+                            : fileClipboard.isFailed(file.id)
+                              ? 'Copy failed'
+                              : 'Copy file content to clipboard'
+                        }
+                      >
+                        <CopyButtonContent
+                          copied={fileClipboard.isCopied(file.id)}
+                          failed={fileClipboard.isFailed(file.id)}
+                        />
+                        {/* Every row's button reads just "Copy", so the name
                           alone did not say which file it copies (its
                           Download neighbour names the file). A hidden suffix
                           rather than an aria-label keeps the visible text at
                           the start of the name in every state (WCAG 2.5.3). */}{' '}
-                      <span className="sr-only">{file.filename || 'untitled file'}</span>
-                    </button>
-                    <button
-                      className="btn btn-sm btn-ghost"
-                      onClick={() => downloadTextFile(file.filename, file.content)}
-                      title={`Download ${file.filename}`}
-                      aria-label={`Download ${file.filename}`}
-                    >
-                      <DownloadIcon />
-                      Download
-                    </button>
-                    <button
-                      className={`btn btn-sm btn-ghost file-maximize-toggle${maximized ? ' maximize-active' : ''}`}
-                      onClick={(e) => toggleMaximized(file.id, e.currentTarget)}
-                      title={
-                        maximized ? `Restore ${file.filename} (Esc)` : `Maximize ${file.filename}`
-                      }
-                      aria-label={
-                        maximized ? `Restore ${file.filename}` : `Maximize ${file.filename}`
-                      }
-                    >
-                      {maximized ? <ScreenNormalIcon /> : <ScreenFullIcon />}
-                      {maximized ? 'Restore' : 'Maximize'}
-                    </button>
+                        <span className="sr-only">{file.filename || 'untitled file'}</span>
+                      </button>
+                    )}
+                    {/* An expanded attachment carries Download on its card;
+                        the header keeps it while the card is collapsed away. */}
+                    {(!attachment || !showContent) && (
+                      <button
+                        className="btn btn-sm btn-ghost"
+                        onClick={() => downloadStashFile(file)}
+                        title={`Download ${file.filename}`}
+                        aria-label={`Download ${file.filename}`}
+                      >
+                        <DownloadIcon />
+                        Download
+                      </button>
+                    )}
+                    {!attachment && (
+                      <button
+                        className={`btn btn-sm btn-ghost file-maximize-toggle${maximized ? ' maximize-active' : ''}`}
+                        onClick={(e) => toggleMaximized(file.id, e.currentTarget)}
+                        title={
+                          maximized ? `Restore ${file.filename} (Esc)` : `Maximize ${file.filename}`
+                        }
+                        aria-label={
+                          maximized ? `Restore ${file.filename}` : `Maximize ${file.filename}`
+                        }
+                      >
+                        {maximized ? <ScreenNormalIcon /> : <ScreenFullIcon />}
+                        {maximized ? 'Restore' : 'Maximize'}
+                      </button>
+                    )}
                   </div>
                 </div>
                 {/* Collapsed files skip content rendering entirely — that is
                     the point: large files drop out of the DOM so the page
                     stays fast to scroll. A maximized file always renders. */}
                 {showContent &&
-                  (showRendered && lang === 'mermaid' ? (
+                  (attachment ? (
+                    <AttachmentCard file={file} />
+                  ) : showRendered && lang === 'mermaid' ? (
                     <div className="file-rendered file-mermaid">
                       <MermaidDiagram
                         code={file.content}
@@ -1815,11 +1863,10 @@ export default function StashViewer({
                   ) : showRendered && lang === 'markdown' ? (
                     <MarkdownBody html={renderedContent.get(file.id) || ''} />
                   ) : showRendered && lang === 'markup' ? (
-                    <iframe
-                      className="file-rendered html-preview"
-                      sandbox=""
+                    <HtmlPreview
                       srcDoc={renderedContent.get(file.id) || ''}
                       title={`Preview of ${file.filename}`}
+                      maximized={maximized}
                     />
                   ) : (
                     <pre

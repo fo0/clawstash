@@ -76,6 +76,9 @@ function file(n: number, filename = `file-${n}.txt`, language = 'text'): StashFi
     content: `content ${n}`,
     language,
     sort_order: n,
+    attachment: false,
+    encoding: 'utf8',
+    updated_at: '2026-01-01T00:00:00.000Z',
   };
 }
 

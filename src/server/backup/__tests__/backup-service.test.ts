@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ClawStashDB } from '../../db';
 import {
@@ -38,6 +39,10 @@ class FakeGitHub {
   >();
   trees = new Map<string, Map<string, string>>();
   blobs = new Map<string, string>();
+  /** Raw base64 payload of every blob upload, by sha — the bytes GitHub stores. */
+  blobBase64 = new Map<string, string>();
+  /** Path → blob sha for tree entries that referenced a blob (vs inline content). */
+  treeBlobRefs = new Map<string, string>();
   totalCalls = 0;
   refUpdateCalls = 0;
   failNextRefUpdates = 0;
@@ -112,6 +117,8 @@ class FakeGitHub {
 
     if (method === 'POST' && path.endsWith('/git/blobs')) {
       const sha = `blob-${++this.counter}`;
+      expect(body.encoding).toBe('base64');
+      this.blobBase64.set(sha, String(body.content));
       this.blobs.set(sha, Buffer.from(String(body.content), 'base64').toString('utf8'));
       return jsonResponse(201, { sha });
     }
@@ -126,7 +133,10 @@ class FakeGitHub {
       }[]) {
         if (entry.sha === null) tree.delete(entry.path);
         else if (entry.content !== undefined) tree.set(entry.path, entry.content);
-        else tree.set(entry.path, this.blobs.get(entry.sha!) ?? '');
+        else {
+          tree.set(entry.path, this.blobs.get(entry.sha!) ?? '');
+          this.treeBlobRefs.set(entry.path, entry.sha!);
+        }
       }
       const sha = `tree-${++this.counter}`;
       this.trees.set(sha, tree);
@@ -200,6 +210,76 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   resetEncryptionKeyCache();
+});
+
+describe('runBackupSync — binary files (#802)', () => {
+  const BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0xfe, 0x10]);
+
+  it('writes base64 files to the repo as their real bytes', async () => {
+    configureBackup();
+    const stash = db.createStash({
+      name: 'Bin',
+      files: [
+        { filename: 'shot.png', content: BYTES.toString('base64'), encoding: 'base64' },
+        { filename: 'notes.md', content: 'text' },
+      ],
+    });
+    expect((await runBackupSync(db, 'manual')).status).toBe('success');
+
+    const path = `stashes/${stash.id}/files/shot.png`;
+    const sha = fake.treeBlobRefs.get(path);
+    expect(sha).toBeDefined();
+    // The blob payload decodes to the file's bytes — not to its base64 text.
+    expect(Buffer.from(fake.blobBase64.get(sha!)!, 'base64').equals(BYTES)).toBe(true);
+    // Small text files are still inlined as before.
+    expect(fake.treeBlobRefs.has(`stashes/${stash.id}/files/notes.md`)).toBe(false);
+
+    const envelope = JSON.parse(fake.headPaths('main').get(`stashes/${stash.id}/stash.json`)!);
+    expect(envelope.files[0]).toMatchObject({
+      filename: 'shot.png',
+      size: BYTES.length,
+      attachment: true,
+      encoding: 'base64',
+    });
+
+    // Idempotent: nothing changed, so the next run makes no GitHub calls.
+    const callsBefore = fake.totalCalls;
+    expect((await runBackupSync(db, 'scheduled')).status).toBe('skipped');
+    expect(fake.totalCalls).toBe(callsBefore);
+  });
+
+  it('hashes plain text files exactly as before the attachment fields existed', () => {
+    const stash = db.createStash({ name: 'T', files: [{ filename: 'a.md', content: 'x' }] });
+    const s = db.getStash(stash.id)!;
+    const legacy = crypto
+      .createHash('sha256')
+      .update(
+        JSON.stringify({
+          name: s.name,
+          description: s.description,
+          tags: s.tags,
+          metadata: s.metadata,
+          archived: s.archived,
+          files: s.files.map((f) => [f.filename, f.language, f.content]),
+        }),
+        'utf8',
+      )
+      .digest('hex');
+    expect(computeStashContentHash(s)).toBe(legacy);
+  });
+
+  it('treats an attachment flip as a change worth a commit', async () => {
+    configureBackup();
+    const stash = db.createStash({ name: 'Flip', files: [{ filename: 'a.md', content: 'x' }] });
+    await runBackupSync(db, 'manual');
+    const before = computeStashContentHash(db.getStash(stash.id)!);
+
+    db.updateStash(stash.id, { files: [{ filename: 'a.md', content: 'x', attachment: true }] });
+    expect(computeStashContentHash(db.getStash(stash.id)!)).not.toBe(before);
+    const result = await runBackupSync(db, 'mutation');
+    expect(result.status).toBe('success');
+    expect(result.synced).toBe(1);
+  });
 });
 
 describe('runBackupSync', () => {

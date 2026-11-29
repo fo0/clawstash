@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/server/singleton';
 import { checkScope, getAccessSource, getRequestInfo } from '@/app/api/_helpers';
 import { isValidFilename } from '@/server/validation';
+import { binaryContentType } from '@/server/file-encoding';
 
 type Params = { params: Promise<{ id: string; filename: string }> };
 
@@ -33,18 +34,34 @@ export async function GET(req: NextRequest, { params }: Params) {
   }
   const { ip, userAgent } = getRequestInfo(req);
   db.logAccess(id, getAccessSource(req), `read_file:${file.filename}`, ip, userAgent);
-  // Always declare UTF-8 charset so non-ASCII bytes render correctly across
-  // browsers / proxies (otherwise some default to Latin-1). Force inline
-  // disposition + escape the filename for safe use in the header. The quoted
-  // `filename=` fallback must be printable ASCII: a header value is a
-  // ByteString, so a name like `日本.md` threw while building the response
-  // (500). The real name travels in `filename*` (RFC 6266 §4.3), which every
-  // current browser prefers.
+  // Escape the filename for safe use in the header. The quoted `filename=`
+  // fallback must be printable ASCII: a header value is a ByteString, so a
+  // name like `日本.md` threw while building the response (500). The real name
+  // travels in `filename*` (RFC 6266 §4.3), which every current browser prefers.
   const safeFilename = file.filename.replace(/[^\x20-\x7e]|["\\]/g, '_');
+  const encodedFilename = encodeURIComponent(file.filename);
+  // Base64 files (#802) are served as their decoded bytes, always as a
+  // download: `attachment` disposition, a Content-Type from a small extension
+  // allowlist (SVG and anything unknown → application/octet-stream, so no
+  // stored file becomes an active document on this origin) and an explicit
+  // nosniff so the browser cannot second-guess that type.
+  if (file.encoding === 'base64') {
+    const bytes = new Uint8Array(Buffer.from(file.content, 'base64'));
+    return new NextResponse(bytes, {
+      headers: {
+        'Content-Type': binaryContentType(file.filename),
+        'Content-Length': String(bytes.byteLength),
+        'Content-Disposition': `attachment; filename="${safeFilename}"; filename*=UTF-8''${encodedFilename}`,
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  }
+  // Text: always declare UTF-8 charset so non-ASCII bytes render correctly
+  // across browsers / proxies (otherwise some default to Latin-1), inline.
   return new NextResponse(file.content, {
     headers: {
       'Content-Type': 'text/plain; charset=utf-8',
-      'Content-Disposition': `inline; filename="${safeFilename}"; filename*=UTF-8''${encodeURIComponent(file.filename)}`,
+      'Content-Disposition': `inline; filename="${safeFilename}"; filename*=UTF-8''${encodedFilename}`,
     },
   });
 }

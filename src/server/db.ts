@@ -2,7 +2,15 @@ import Database from 'better-sqlite3';
 import crypto from 'crypto';
 import path from 'path';
 import fs from 'fs';
-import { detectLanguage } from './detect-language';
+import {
+  canonicalBase64,
+  fileInfoColumnsSql,
+  fileSizeSql,
+  isSameFile,
+  normalizeFileInput,
+  rowToFileInfo,
+  toFileEncoding,
+} from './file-encoding';
 import { assertDatabaseWritable } from './db-access-check';
 import { INITIAL_SCHEMA_SQL } from './db-schema';
 import { applyPendingMigrations } from './db-migrations';
@@ -15,6 +23,7 @@ import {
   safeParseTags,
   safeParseMetadata,
   clampPagination,
+  rowToStashFile,
   rowToStashListItem,
 } from './stores/_parsers';
 import type {
@@ -25,6 +34,7 @@ import type {
   StashMutationListener,
   Stash,
   StashFile,
+  FileEncoding,
   StashVersion,
   StashVersionListItem,
   StashFileInfo,
@@ -60,6 +70,8 @@ export type {
   StashMutationListener,
   Stash,
   StashFile,
+  StashFileInput,
+  FileEncoding,
   StashVersionFile,
   StashVersion,
   StashVersionListItem,
@@ -115,6 +127,26 @@ export const MAX_ACCESS_LOG_ROWS = 20_000;
  * `MAX_ACCESS_LOG_ROWS + ACCESS_LOG_PRUNE_INTERVAL` at a negligible cost.
  */
 export const ACCESS_LOG_PRUNE_INTERVAL = 500;
+
+/**
+ * Attachment / encoding / content of an imported file row (#802). Coerced
+ * strictly like `archived`: only `true` / `1` mean attachment, only
+ * `'base64'` means base64 — which forces attachment and is stored canonical.
+ * Rows from older exports lack both columns and import as text files.
+ */
+function importedFileFields(row: Record<string, unknown>): {
+  content: unknown;
+  attachment: 0 | 1;
+  encoding: FileEncoding;
+} {
+  const encoding = toFileEncoding(row.encoding);
+  if (encoding === 'base64') {
+    const content = typeof row.content === 'string' ? row.content : '';
+    return { content: canonicalBase64(content), attachment: 1, encoding };
+  }
+  const attachment = row.attachment === true || row.attachment === 1 ? 1 : 0;
+  return { content: row.content, attachment, encoding };
+}
 
 export class ClawStashDB {
   private db: Database.Database;
@@ -210,19 +242,45 @@ export class ClawStashDB {
     const placeholders = stashIds.map(() => '?').join(', ');
     const rows = this.db
       .prepare(
-        `SELECT stash_id, filename, language, LENGTH(content) as size FROM stash_files WHERE stash_id IN (${placeholders}) ORDER BY stash_id, sort_order`,
+        `SELECT stash_id, ${fileInfoColumnsSql()} FROM stash_files WHERE stash_id IN (${placeholders}) ORDER BY stash_id, sort_order`,
       )
-      .all(...stashIds) as (StashFileInfo & { stash_id: string })[];
+      .all(...stashIds) as Record<string, unknown>[];
 
-    for (const { stash_id, filename, language, size } of rows) {
-      let list = byStash.get(stash_id);
+    for (const row of rows) {
+      const stashId = row.stash_id as string;
+      let list = byStash.get(stashId);
       if (!list) {
         list = [];
-        byStash.set(stash_id, list);
+        byStash.set(stashId, list);
       }
-      list.push({ filename, language, size });
+      list.push(rowToFileInfo(row));
     }
     return byStash;
+  }
+
+  /**
+   * Prepared `stash_files` insert taking a full file row. Shared by create
+   * and update so the column list (incl. attachment / encoding / updated_at,
+   * #802) exists once.
+   */
+  private prepareInsertFile(): (file: StashFile) => void {
+    const stmt = this.db.prepare(`
+      INSERT INTO stash_files (id, stash_id, filename, content, language, sort_order, attachment, encoding, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    return (file) => {
+      stmt.run(
+        file.id,
+        file.stash_id,
+        file.filename,
+        file.content,
+        file.language,
+        file.sort_order,
+        file.attachment ? 1 : 0,
+        file.encoding,
+        file.updated_at,
+      );
+    };
   }
 
   logAccess(
@@ -287,16 +345,16 @@ export class ClawStashDB {
   createStash(input: CreateStashInput): Stash {
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
+    // Normalize before the transaction: base64 is canonicalized (and throws on
+    // invalid input a caller bypassing Zod might send) and forces attachment.
+    const inputFiles = input.files.map(normalizeFileInput);
 
     const insertStash = this.db.prepare(`
       INSERT INTO stashes (id, name, description, tags, metadata, version, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
-    const insertFile = this.db.prepare(`
-      INSERT INTO stash_files (id, stash_id, filename, content, language, sort_order)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `);
+    const insertFile = this.prepareInsertFile();
 
     const transaction = this.db.transaction(() => {
       const name = input.name || '';
@@ -307,19 +365,16 @@ export class ClawStashDB {
       insertStash.run(id, name, description, tagsJson, metadataJson, 1, now, now);
 
       const files: StashFile[] = [];
-      for (let i = 0; i < input.files.length; i++) {
-        const file = input.files[i];
-        const fileId = crypto.randomUUID();
-        const language = file.language || detectLanguage(file.filename);
-        insertFile.run(fileId, id, file.filename, file.content, language, i);
-        files.push({
-          id: fileId,
+      for (let i = 0; i < inputFiles.length; i++) {
+        const file: StashFile = {
+          ...inputFiles[i],
+          id: crypto.randomUUID(),
           stash_id: id,
-          filename: file.filename,
-          content: file.content,
-          language,
           sort_order: i,
-        });
+          updated_at: now,
+        };
+        insertFile(file);
+        files.push(file);
       }
 
       // Store initial version (v1) so it can be compared with future updates.
@@ -377,9 +432,11 @@ export class ClawStashDB {
       Record<string, unknown> | undefined;
     if (!row) return null;
 
-    const files = this.db
-      .prepare('SELECT * FROM stash_files WHERE stash_id = ? ORDER BY sort_order')
-      .all(id) as StashFile[];
+    const files = (
+      this.db
+        .prepare('SELECT * FROM stash_files WHERE stash_id = ? ORDER BY sort_order')
+        .all(id) as Record<string, unknown>[]
+    ).map(rowToStashFile);
 
     return { ...this.rowToStash(row), files };
   }
@@ -389,11 +446,13 @@ export class ClawStashDB {
       Record<string, unknown> | undefined;
     if (!row) return null;
 
-    const files = this.db
-      .prepare(
-        'SELECT filename, language, LENGTH(content) as size FROM stash_files WHERE stash_id = ? ORDER BY sort_order',
-      )
-      .all(id) as StashFileInfo[];
+    const files = (
+      this.db
+        .prepare(
+          `SELECT ${fileInfoColumnsSql()} FROM stash_files WHERE stash_id = ? ORDER BY sort_order`,
+        )
+        .all(id) as Record<string, unknown>[]
+    ).map(rowToFileInfo);
 
     const total_size = files.reduce((sum, f) => sum + f.size, 0);
     return { ...this.rowToStash(row), total_size, files };
@@ -402,8 +461,8 @@ export class ClawStashDB {
   getStashFile(stashId: string, filename: string): StashFile | null {
     const row = this.db
       .prepare('SELECT * FROM stash_files WHERE stash_id = ? AND filename = ?')
-      .get(stashId, filename) as StashFile | undefined;
-    return row || null;
+      .get(stashId, filename) as Record<string, unknown> | undefined;
+    return row ? rowToStashFile(row) : null;
   }
 
   listStashes(options: ListStashesOptions = {}): { stashes: StashListItem[]; total: number } {
@@ -417,7 +476,7 @@ export class ClawStashDB {
 
     if (search) {
       conditions.push(`(g.name LIKE ? ESCAPE '\\' OR g.description LIKE ? ESCAPE '\\' OR EXISTS (
-        SELECT 1 FROM stash_files gf WHERE gf.stash_id = g.id AND (gf.content LIKE ? ESCAPE '\\' OR gf.filename LIKE ? ESCAPE '\\')
+        SELECT 1 FROM stash_files gf WHERE gf.stash_id = g.id AND ((gf.encoding != 'base64' AND gf.content LIKE ? ESCAPE '\\') OR gf.filename LIKE ? ESCAPE '\\')
       ))`);
       const escaped = search.replace(/[\\%_]/g, '\\$&');
       const term = `%${escaped}%`;
@@ -488,6 +547,8 @@ export class ClawStashDB {
 
     const now = new Date().toISOString();
     const newVersion = existing.version + 1;
+    // Normalize before the transaction (see createStash).
+    const inputFiles = input.files?.map(normalizeFileInput);
 
     // Compute change summary
     const changeSummary: Record<string, unknown> = {};
@@ -567,17 +628,22 @@ export class ClawStashDB {
       params.push(id);
       this.db.prepare(`UPDATE stashes SET ${updates.join(', ')} WHERE id = ?`).run(...params);
 
-      if (input.files !== undefined) {
+      if (inputFiles !== undefined) {
         this.db.prepare('DELETE FROM stash_files WHERE stash_id = ?').run(id);
-        const insertFile = this.db.prepare(`
-          INSERT INTO stash_files (id, stash_id, filename, content, language, sort_order)
-          VALUES (?, ?, ?, ?, ?, ?)
-        `);
-        for (let i = 0; i < input.files.length; i++) {
-          const file = input.files[i];
-          const language = file.language || detectLanguage(file.filename);
-          insertFile.run(crypto.randomUUID(), id, file.filename, file.content, language, i);
-        }
+        const insertFile = this.prepareInsertFile();
+        // Per-file `updated_at` (#802): a file identical to the existing one of
+        // the same name keeps its timestamp, everything else is changed now.
+        const previous = new Map(existing.files.map((f) => [f.filename, f]));
+        inputFiles.forEach((file, i) => {
+          const prev = previous.get(file.filename);
+          insertFile({
+            ...file,
+            id: crypto.randomUUID(),
+            stash_id: id,
+            sort_order: i,
+            updated_at: prev && isSameFile(file, prev) && prev.updated_at ? prev.updated_at : now,
+          });
+        });
       }
 
       // Keep stash relations + FTS index inside the same transaction as the
@@ -1060,8 +1126,7 @@ export class ClawStashDB {
     const rowLimit = limit > 0 ? Math.min(limit, MAX_GRAPH_STASHES) : MAX_GRAPH_STASHES;
 
     // Fetch stashes with optional filters
-    let query =
-      'SELECT s.id, s.name, s.tags, s.created_at, s.updated_at, s.version, COUNT(sf.id) as file_count, COALESCE(SUM(LENGTH(sf.content)), 0) as total_size FROM stashes s LEFT JOIN stash_files sf ON sf.stash_id = s.id';
+    let query = `SELECT s.id, s.name, s.tags, s.created_at, s.updated_at, s.version, COUNT(sf.id) as file_count, COALESCE(SUM(${fileSizeSql('sf')}), 0) as total_size FROM stashes s LEFT JOIN stash_files sf ON sf.stash_id = s.id`;
     const conditions: string[] = [];
     const params: unknown[] = [];
 
@@ -1316,10 +1381,11 @@ export class ClawStashDB {
       this.db.prepare('SELECT COUNT(*) as c FROM stash_files').get() as { c: number }
     ).c;
     // Same measure as the per-file `size` and the list view's `total_size`
-    // (`LENGTH(content)`), so the Storage total agrees with what the cards and
-    // the viewer already report instead of introducing a second definition.
+    // (`LENGTH(content)`, decoded bytes for base64 files), so the Storage total
+    // agrees with what the cards and the viewer already report instead of
+    // introducing a second definition.
     const totalBytes = (
-      this.db.prepare('SELECT COALESCE(SUM(LENGTH(content)), 0) as c FROM stash_files').get() as {
+      this.db.prepare(`SELECT COALESCE(SUM(${fileSizeSql()}), 0) as c FROM stash_files`).get() as {
         c: number;
       }
     ).c;
@@ -1470,17 +1536,22 @@ export class ClawStashDB {
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       const insertFile = this.db.prepare(`
-        INSERT INTO stash_files (id, stash_id, filename, content, language, sort_order)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO stash_files (id, stash_id, filename, content, language, sort_order, attachment, encoding, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       const insertVersion = this.db.prepare(`
         INSERT INTO stash_versions (id, stash_id, name, description, tags, metadata, version, created_by, created_at, change_summary)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       const insertVersionFile = this.db.prepare(`
-        INSERT INTO stash_version_files (id, version_id, filename, content, language, sort_order)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO stash_version_files (id, version_id, filename, content, language, sort_order, attachment, encoding)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `);
+      // Exports from before #802 carry no file updated_at — fall back to the
+      // stash's own timestamp, like the migration backfill does.
+      const stashUpdatedAt = new Map<unknown, unknown>(
+        data.stashes.map((s) => [s.id, s.updated_at]),
+      );
 
       // Insert stashes
       // Coerce archived strictly: only true/1 mean archived. Strings like
@@ -1507,7 +1578,20 @@ export class ClawStashDB {
 
       // Insert stash files
       for (const f of data.stash_files) {
-        insertFile.run(f.id, f.stash_id, f.filename, f.content, f.language, f.sort_order);
+        const file = importedFileFields(f);
+        insertFile.run(
+          f.id,
+          f.stash_id,
+          f.filename,
+          file.content,
+          f.language,
+          f.sort_order,
+          file.attachment,
+          file.encoding,
+          (typeof f.updated_at === 'string' && f.updated_at) ||
+            stashUpdatedAt.get(f.stash_id) ||
+            '',
+        );
         fileCount++;
       }
 
@@ -1533,13 +1617,16 @@ export class ClawStashDB {
       // Insert stash version files
       if (data.stash_version_files) {
         for (const vf of data.stash_version_files) {
+          const file = importedFileFields(vf);
           insertVersionFile.run(
             vf.id,
             vf.version_id,
             vf.filename,
-            vf.content,
+            file.content,
             vf.language,
             vf.sort_order,
+            file.attachment,
+            file.encoding,
           );
           versionFileCount++;
         }

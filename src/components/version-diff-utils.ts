@@ -6,11 +6,31 @@
  */
 import { diffLines } from 'diff';
 import type { StashVersion } from '../types';
+import { fileDataSize } from '../utils/binary';
+import { formatBytes } from '../utils/format';
+
+/**
+ * A version file as the server sends it. `attachment` / `encoding` (#802) are
+ * optional: a server older than the feature omits them, and absent means a
+ * plain `utf8` text file.
+ */
+export type VersionFile = StashVersion['files'][number];
+
+/** True when a version file holds base64 (binary) content. */
+export function isBinaryVersionFile(file: VersionFile): boolean {
+  return file.encoding === 'base64';
+}
 
 export interface FileDiff {
   filename: string;
   status: 'added' | 'removed' | 'modified' | 'unchanged';
   hunks: DiffHunk[];
+  /**
+   * Set when either side is binary: no line diff is computed (it would be a
+   * diff of base64 text), only the decoded sizes — `null` for the side the
+   * file does not exist on.
+   */
+  binary?: { oldSize: number | null; newSize: number | null };
 }
 
 export interface DiffHunk {
@@ -111,6 +131,14 @@ export function buildUnifiedDiff(fileDiffs: readonly FileDiff[]): string {
   for (const fd of fileDiffs) {
     if (fd.status === 'unchanged') continue;
 
+    // What git prints for a binary change: no hunks, one line naming both sides.
+    if (fd.binary) {
+      const from = fd.status === 'added' ? '/dev/null' : `a/${fd.filename}`;
+      const to = fd.status === 'removed' ? '/dev/null' : `b/${fd.filename}`;
+      out.push(`Binary files ${from} and ${to} differ`);
+      continue;
+    }
+
     const lines = fd.hunks.flatMap((h) => h.lines);
     let oldCount = 0;
     let newCount = 0;
@@ -134,15 +162,60 @@ export function buildUnifiedDiff(fileDiffs: readonly FileDiff[]): string {
   return out.length > 0 ? out.join('\n') + '\n' : '';
 }
 
+/**
+ * Diff of a file that is binary on at least one side. Sizes only — a line
+ * diff of base64 would be noise. A text↔binary switch counts as modified.
+ */
+export function diffBinaryFile(
+  filename: string,
+  oldFile: VersionFile | undefined,
+  newFile: VersionFile | undefined,
+): FileDiff {
+  const status: FileDiff['status'] = !oldFile
+    ? 'added'
+    : !newFile
+      ? 'removed'
+      : oldFile.content === newFile.content && oldFile.encoding === newFile.encoding
+        ? 'unchanged'
+        : 'modified';
+  return {
+    filename,
+    status,
+    hunks: [],
+    binary: {
+      oldSize: oldFile ? fileDataSize(oldFile) : null,
+      newSize: newFile ? fileDataSize(newFile) : null,
+    },
+  };
+}
+
+/**
+ * The one line a binary file gets instead of a line diff: its size, or the
+ * size on both sides for a change.
+ */
+export function describeBinaryChange(fd: FileDiff): string {
+  const { oldSize, newSize } = fd.binary ?? { oldSize: null, newSize: null };
+  if (fd.status === 'modified') {
+    return `Binary file changed (old ${formatBytes(oldSize ?? 0)} → new ${formatBytes(newSize ?? 0)})`;
+  }
+  return `Binary file (${formatBytes((fd.status === 'removed' ? oldSize : newSize) ?? 0)})`;
+}
+
 export function computeFileDiffs(v1: StashVersion, v2: StashVersion): FileDiff[] {
-  const v1Files = new Map(v1.files.map((f) => [f.filename, f.content]));
-  const v2Files = new Map(v2.files.map((f) => [f.filename, f.content]));
-  const allFilenames = new Set([...v1Files.keys(), ...v2Files.keys()]);
+  const v1ByName = new Map<string, VersionFile>(v1.files.map((f) => [f.filename, f]));
+  const v2ByName = new Map<string, VersionFile>(v2.files.map((f) => [f.filename, f]));
+  const allFilenames = new Set([...v1ByName.keys(), ...v2ByName.keys()]);
   const diffs: FileDiff[] = [];
 
   for (const filename of allFilenames) {
-    const oldContent = v1Files.get(filename);
-    const newContent = v2Files.get(filename);
+    const oldFile = v1ByName.get(filename);
+    const newFile = v2ByName.get(filename);
+    if ((oldFile && isBinaryVersionFile(oldFile)) || (newFile && isBinaryVersionFile(newFile))) {
+      diffs.push(diffBinaryFile(filename, oldFile, newFile));
+      continue;
+    }
+    const oldContent = oldFile?.content;
+    const newContent = newFile?.content;
 
     if (oldContent === undefined && newContent !== undefined) {
       diffs.push(diffAddedFile(filename, newContent));

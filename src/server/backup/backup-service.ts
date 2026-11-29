@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import type { BackupLogEntry, BackupTrigger, ClawStashDB, Stash } from '../db';
 import { decryptSecret, encryptSecret, redactSecrets } from './backup-crypto';
 import { GitHubApiError, GitHubClient, type TreeEntry } from './github-client';
+import { contentSize } from '../file-encoding';
 
 /**
  * GitHub backup sync engine (refs #108).
@@ -19,7 +20,7 @@ import { GitHubApiError, GitHubClient, type TreeEntry } from './github-client';
  * Repo layout (under the configured path prefix, default `stashes`):
  *   <prefix>/INDEX.md                  — human-readable index
  *   <prefix>/<stash-id>/stash.json     — metadata envelope
- *   <prefix>/<stash-id>/files/<name>   — raw file contents
+ *   <prefix>/<stash-id>/files/<name>   — raw file contents (base64 files as their bytes)
  */
 
 // === Settings storage keys (app_settings table) ===
@@ -174,10 +175,15 @@ export function isBackupConfigured(db: ClawStashDB): boolean {
 // === Content hashing / repo layout ===
 
 /**
- * Stable content hash per stash. Excludes `version` and timestamps on
- * purpose: a no-op update (same content, bumped version) is not a logical
- * change and must not produce a commit. File order follows sort_order
- * (getStash returns files ordered).
+ * Stable content hash per stash. Excludes `version` and timestamps (incl. the
+ * per-file `updated_at`) on purpose: a no-op update (same content, bumped
+ * version) is not a logical change and must not produce a commit. File order
+ * follows sort_order (getStash returns files ordered).
+ *
+ * `attachment` / `encoding` (#802) join a file's tuple only when they differ
+ * from the defaults, so every pre-existing text file hashes exactly as before
+ * (no mass re-sync after the upgrade) while flipping either flag still counts
+ * as a change.
  */
 export function computeStashContentHash(stash: Stash): string {
   const payload = JSON.stringify({
@@ -186,7 +192,11 @@ export function computeStashContentHash(stash: Stash): string {
     tags: stash.tags,
     metadata: stash.metadata,
     archived: stash.archived,
-    files: stash.files.map((f) => [f.filename, f.language, f.content]),
+    files: stash.files.map((f) =>
+      f.attachment || f.encoding === 'base64'
+        ? [f.filename, f.language, f.content, f.attachment, f.encoding]
+        : [f.filename, f.language, f.content],
+    ),
   });
   return crypto.createHash('sha256').update(payload, 'utf8').digest('hex');
 }
@@ -218,7 +228,9 @@ function buildStashEnvelope(stash: Stash): string {
       filename: f.filename,
       language: f.language,
       sort_order: f.sort_order,
-      size: f.content.length,
+      size: contentSize(f.content, f.encoding),
+      attachment: f.attachment,
+      encoding: f.encoding,
     })),
   };
   return `${JSON.stringify(envelope, null, 2)}\n`;
@@ -238,7 +250,8 @@ function stashTreeEntries(stash: Stash, prefix: string, existingPaths: Set<strin
     // segments.
     const p = `${dir}/files/${file.filename}`;
     currentPaths.add(p);
-    entries.push({ path: p, content: file.content });
+    // Base64 files land in the repo as their real bytes (#802).
+    entries.push({ path: p, content: file.content, encoding: file.encoding });
   }
   for (const p of existingPaths) {
     if (p.startsWith(`${dir}/`) && !currentPaths.has(p)) {

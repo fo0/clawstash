@@ -9,6 +9,7 @@ import { buildServerInfo } from './server-info';
 import { getToolDef } from './tool-defs';
 import type { ToolDef, ToolName } from './tool-defs';
 import { checkVersion } from './version';
+import { toFileInfo } from './file-encoding';
 
 /**
  * Who is calling this MCP server.
@@ -120,7 +121,7 @@ export function createMcpServer(
       name: 'clawstash',
       version: '1.0.0',
       description:
-        'ClawStash — persistent, searchable storage for AI agents: stashes of text files with name, description, tags and metadata.',
+        'ClawStash — persistent, searchable storage for AI agents: stashes of files (text, or binary as base64 attachments) with name, description, tags and metadata.',
     },
     { instructions: getMcpInstructionsText(fallbackBaseUrl) },
   );
@@ -194,11 +195,7 @@ export function createMcpServer(
   register('create_stash', async ({ name, description, files, tags, metadata }) => {
     const stash = db.createStash({ name, description, files, tags, metadata });
     db.logAccess(stash.id, 'mcp', 'create');
-    const fileInfos = stash.files.map((f) => ({
-      filename: f.filename,
-      language: f.language,
-      size: f.content.length,
-    }));
+    const fileInfos = stash.files.map(toFileInfo);
     const summary = {
       id: stash.id,
       name: stash.name,
@@ -227,6 +224,12 @@ export function createMcpServer(
         };
       }
       db.logAccess(stash.id, 'mcp', 'read');
+      const files = stash.files.map((f) => ({
+        ...toFileInfo(f),
+        // Base64 bytes stay out of the bulk read (#802): they are no use as
+        // text and can dwarf every other file. read_stash_file returns them.
+        ...(f.encoding === 'base64' ? {} : { content: f.content }),
+      }));
       const result = {
         id: stash.id,
         name: stash.name,
@@ -237,13 +240,8 @@ export function createMcpServer(
         version: stash.version,
         created_at: stash.created_at,
         updated_at: stash.updated_at,
-        total_size: stash.files.reduce((sum, f) => sum + f.content.length, 0),
-        files: stash.files.map((f) => ({
-          filename: f.filename,
-          language: f.language,
-          size: f.content.length,
-          content: f.content,
-        })),
+        total_size: files.reduce((sum, f) => sum + f.size, 0),
+        files,
       };
       return {
         content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
@@ -272,16 +270,7 @@ export function createMcpServer(
         content: [
           {
             type: 'text',
-            text: JSON.stringify(
-              {
-                filename: file.filename,
-                language: file.language,
-                size: file.content.length,
-                content: file.content,
-              },
-              null,
-              2,
-            ),
+            text: JSON.stringify({ ...toFileInfo(file), content: file.content }, null, 2),
           },
         ],
       };
@@ -329,11 +318,7 @@ export function createMcpServer(
       };
     }
     db.logAccess(stash.id, 'mcp', 'update');
-    const fileInfos = stash.files.map((f) => ({
-      filename: f.filename,
-      language: f.language,
-      size: f.content.length,
-    }));
+    const fileInfos = stash.files.map(toFileInfo);
     const summary = {
       id: stash.id,
       name: stash.name,

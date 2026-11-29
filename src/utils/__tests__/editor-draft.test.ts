@@ -102,6 +102,38 @@ describe('editor draft persistence', () => {
     expect(loadDraft('abc')).toBeNull();
   });
 
+  it('round-trips attachment and base64 encoding per file', () => {
+    const files = [
+      {
+        filename: 'logo.png',
+        content: 'iVBORw==',
+        language: '',
+        attachment: true,
+        encoding: 'base64',
+      },
+      { filename: 'notes.md', content: '# hi', language: '', attachment: true, encoding: 'utf8' },
+    ] as const;
+    const d = draft({ files: files.map((f) => ({ ...f })) });
+    saveDraft('abc', d);
+    expect(loadDraft('abc', d.savedAt)?.files).toEqual(files);
+  });
+
+  it('still loads a draft written before files carried attachment / encoding', () => {
+    const d = draft();
+    saveDraft('abc', d);
+    expect(loadDraft('abc', d.savedAt)?.files[0]).toEqual(d.files[0]);
+  });
+
+  it('rejects a file with an unknown encoding', () => {
+    localStorage.setItem(
+      draftKey('abc'),
+      JSON.stringify(
+        draft({ files: [{ filename: 'a', content: '', language: '', encoding: 'hex' }] as never }),
+      ),
+    );
+    expect(loadDraft('abc')).toBeNull();
+  });
+
   it('preserves the optional baseVersion', () => {
     const d = draft({ baseVersion: 3 });
     saveDraft('abc', d);

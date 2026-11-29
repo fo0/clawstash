@@ -37,6 +37,9 @@ const STASH: Stash = {
       content: '# Deploy',
       language: 'markdown',
       sort_order: 0,
+      attachment: false,
+      encoding: 'utf8',
+      updated_at: '2026-01-02T00:00:00.000Z',
     },
   ],
 };

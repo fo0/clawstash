@@ -2542,6 +2542,20 @@ body {
   font-size: 13px;
   font-weight: 500;
   color: var(--text-primary);
+  /* Long names give way first: the updated date and the actions keep their
+     room, the name ends in an ellipsis (full name in the tooltip). */
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* "· updated 3d ago" after the filename; exact date-time in the tooltip. */
+.file-updated {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .file-actions {
@@ -2847,12 +2861,67 @@ body {
   margin-right: 6px;
 }
 
-/* HTML preview iframe */
-.html-preview {
+/* HTML preview iframe. Sized to its document by `HtmlPreview` (inline
+   height, measured through the same-origin, script-less sandbox); the floor
+   only covers the moment before the document has loaded. `display: block`
+   drops the inline baseline gap under the frame. The padding of
+   `.file-rendered` would sit outside the framed page — the page brings its
+   own (see `buildHtmlPreview`), and with border-box sizing it would also
+   eat into the measured height. Doubled class so the phone-width
+   `.file-rendered` padding further down cannot win. */
+.html-preview.file-rendered {
+  display: block;
   width: 100%;
-  min-height: 300px;
+  min-height: 200px;
+  padding: 0;
   border: none;
   background: var(--bg-primary);
+}
+
+/* Attachment: a compact file card instead of the content — visibly not a
+   code or Markdown block. */
+.attachment-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 16px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  background: var(--bg-tertiary);
+  max-width: 560px;
+}
+
+.attachment-card-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.attachment-card-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.attachment-card-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachment-card-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.attachment-card-download {
+  flex-shrink: 0;
+  margin-left: auto;
 }
 
 /* === Maximized viewer file ===
@@ -2889,7 +2958,7 @@ body {
   overflow: auto;
 }
 
-/* The 300px floor was the reason to maximize in the first place. */
+/* Fills the box: no floor, and `HtmlPreview` drops its measured height. */
 .viewer-file-maximized > .html-preview {
   height: auto;
   min-height: 0;
@@ -5359,6 +5428,51 @@ textarea.code-editor-plain.code-editor-wrap {
   color: var(--accent-blue);
 }
 
+/* Auto-collapse threshold: stepper left, Cancel / Save right, one row. */
+.auto-collapse-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.auto-collapse-actions {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* Number stepper: [−] value chip [+] */
+.number-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  background: var(--bg-primary);
+}
+
+.number-stepper-btn {
+  min-width: 28px;
+  min-height: 28px;
+  justify-content: center;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.number-stepper-value {
+  min-width: 84px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(88, 166, 255, 0.1);
+  color: var(--accent-blue);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Storage Stats */
 .settings-stats-grid {
   display: grid;
@@ -6346,6 +6460,15 @@ textarea.code-editor-plain.code-editor-wrap {
     flex-wrap: wrap;
     gap: 6px;
     padding: 8px 12px;
+  }
+
+  /* Phone width: the filename gets the row; the per-file date is dropped. */
+  .file-updated {
+    display: none;
+  }
+
+  .attachment-card {
+    margin: 8px 12px;
   }
 
   /* The per-file controls (up to six with Maximize) overflow a phone-width

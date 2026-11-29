@@ -1,4 +1,11 @@
 import { CLAWSTASH_PURPOSE_PLAIN } from './shared-text';
+import {
+  FILE_ATTACHMENT_DESCRIPTION,
+  FILE_ENCODINGS,
+  FILE_ENCODING_DESCRIPTION,
+  FILE_SIZE_DESCRIPTION,
+  FILE_UPDATED_AT_DESCRIPTION,
+} from './file-encoding';
 
 export interface OpenApiSpec {
   openapi: string;
@@ -40,9 +47,24 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
             id: { type: 'string', format: 'uuid' },
             stash_id: { type: 'string', format: 'uuid' },
             filename: { type: 'string' },
-            content: { type: 'string' },
+            content: {
+              type: 'string',
+              description: 'File content: text, or standard base64 when `encoding` is "base64"',
+            },
             language: { type: 'string' },
             sort_order: { type: 'integer' },
+            attachment: { type: 'boolean', description: FILE_ATTACHMENT_DESCRIPTION },
+            encoding: {
+              type: 'string',
+              enum: [...FILE_ENCODINGS],
+              description: FILE_ENCODING_DESCRIPTION,
+            },
+            updated_at: {
+              type: 'string',
+              format: 'date-time',
+              readOnly: true,
+              description: FILE_UPDATED_AT_DESCRIPTION,
+            },
           },
         },
         Stash: {
@@ -92,7 +114,7 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
             updated_at: { type: 'string', format: 'date-time' },
             total_size: {
               type: 'integer',
-              description: 'Total size of all file contents in bytes',
+              description: 'Total size of all files (sum of the per-file `size`)',
             },
             files: {
               type: 'array',
@@ -101,7 +123,18 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
                 properties: {
                   filename: { type: 'string' },
                   language: { type: 'string' },
-                  size: { type: 'integer', description: 'File content size in bytes' },
+                  size: { type: 'integer', description: FILE_SIZE_DESCRIPTION },
+                  attachment: { type: 'boolean', description: FILE_ATTACHMENT_DESCRIPTION },
+                  encoding: {
+                    type: 'string',
+                    enum: [...FILE_ENCODINGS],
+                    description: FILE_ENCODING_DESCRIPTION,
+                  },
+                  updated_at: {
+                    type: 'string',
+                    format: 'date-time',
+                    description: FILE_UPDATED_AT_DESCRIPTION,
+                  },
                 },
               },
             },
@@ -135,6 +168,16 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
                   filename: { type: 'string' },
                   content: { type: 'string' },
                   language: { type: 'string' },
+                  attachment: {
+                    type: 'boolean',
+                    description: FILE_ATTACHMENT_DESCRIPTION,
+                  },
+                  encoding: {
+                    type: 'string',
+                    enum: [...FILE_ENCODINGS],
+                    default: 'utf8',
+                    description: FILE_ENCODING_DESCRIPTION,
+                  },
                 },
               },
             },
@@ -164,6 +207,16 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
                   filename: { type: 'string' },
                   content: { type: 'string' },
                   language: { type: 'string' },
+                  attachment: {
+                    type: 'boolean',
+                    description: FILE_ATTACHMENT_DESCRIPTION,
+                  },
+                  encoding: {
+                    type: 'string',
+                    enum: [...FILE_ENCODINGS],
+                    default: 'utf8',
+                    description: FILE_ENCODING_DESCRIPTION,
+                  },
                 },
               },
             },
@@ -636,14 +689,19 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
         get: {
           tags: ['Stashes'],
           summary: 'Get raw file content',
+          description:
+            'Text files are served inline as `text/plain; charset=utf-8`. Base64 files (`encoding: "base64"`) are served as their decoded bytes with `Content-Disposition: attachment` and a Content-Type from the extension (png, jpg/jpeg, gif, webp, pdf, zip, gz, tar, json, txt; everything else — SVG included — `application/octet-stream`).',
           parameters: [
             { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
             { name: 'filename', in: 'path', required: true, schema: { type: 'string' } },
           ],
           responses: {
             200: {
-              description: 'Raw file content',
-              content: { 'text/plain': { schema: { type: 'string' } } },
+              description: 'Raw file content (text) or the decoded bytes of a base64 file',
+              content: {
+                'text/plain': { schema: { type: 'string' } },
+                'application/octet-stream': { schema: { type: 'string', format: 'binary' } },
+              },
             },
             404: { description: 'Not found' },
           },

@@ -5,6 +5,7 @@
  * Size limits prevent abuse without restricting legitimate use.
  */
 import { z } from 'zod';
+import { FILE_ENCODINGS, INVALID_BASE64_MESSAGE, isValidBase64 } from './file-encoding';
 
 // --- Size Limits ---
 // Exported as the single source of truth for both the REST schemas below and
@@ -120,21 +121,50 @@ export function isValidRecordId(id: string): boolean {
   return true;
 }
 
-const FileSchema = z.object({
-  filename: z
-    .string()
-    .min(1, 'Filename is required')
-    .max(MAX_FILENAME_LENGTH)
-    .refine(isValidFilename, 'Filename contains invalid characters'),
-  // No `.min(1)` here: empty-string content is intentionally allowed so
-  // placeholder / scaffold files can be stored. Such files survive
-  // createStash / updateStash and are FTS-indexed as empty rows (they match
-  // no search terms and contribute nothing to BM25 ranking). If empty files
-  // should ever be rejected, add `.min(1)` here AND in FileInputSchema
-  // (tool-defs.ts) so REST and MCP stay symmetric.
-  content: z.string().max(MAX_FILE_CONTENT_LENGTH, 'File content exceeds 10MB limit'),
-  language: z.string().max(50).optional(),
-});
+// --- File attachment / encoding (#802) ---
+// Shared by the REST `FileSchema` below and the MCP `FileInputSchema`
+// (tool-defs.ts) so both trust boundaries accept and reject the same files.
+
+export const FileEncodingSchema = z.enum(FILE_ENCODINGS);
+
+/**
+ * Object-level check: base64 content must actually be base64. Runs on the
+ * whole file because the rule depends on the sibling `encoding` field; the
+ * issue is reported on `content` so `formatZodError` reads
+ * `files[0].content: …`.
+ */
+export function refineFileEncoding(
+  file: { content?: string | null; encoding?: string | null },
+  ctx: z.RefinementCtx,
+): void {
+  if (file.encoding === 'base64' && !isValidBase64(file.content ?? '')) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['content'],
+      message: INVALID_BASE64_MESSAGE,
+    });
+  }
+}
+
+const FileSchema = z
+  .object({
+    filename: z
+      .string()
+      .min(1, 'Filename is required')
+      .max(MAX_FILENAME_LENGTH)
+      .refine(isValidFilename, 'Filename contains invalid characters'),
+    // No `.min(1)` here: empty-string content is intentionally allowed so
+    // placeholder / scaffold files can be stored. Such files survive
+    // createStash / updateStash and are FTS-indexed as empty rows (they match
+    // no search terms and contribute nothing to BM25 ranking). If empty files
+    // should ever be rejected, add `.min(1)` here AND in FileInputSchema
+    // (tool-defs.ts) so REST and MCP stay symmetric.
+    content: z.string().max(MAX_FILE_CONTENT_LENGTH, 'File content exceeds 10MB limit'),
+    language: z.string().max(50).optional(),
+    attachment: z.boolean().optional(),
+    encoding: FileEncodingSchema.optional(),
+  })
+  .superRefine(refineFileEncoding);
 
 /**
  * True when no two entries share a filename (compared after trimming).
@@ -270,14 +300,24 @@ const ImportFilenameSchema = z
   .max(MAX_FILENAME_LENGTH)
   .refine(isValidFilename, 'Filename contains invalid characters');
 
-export const ImportStashFileRowSchema = z.object({
-  id: RecordIdSchema,
-  stash_id: RecordIdSchema,
-  filename: ImportFilenameSchema,
-  content: z.string().max(MAX_FILE_CONTENT_LENGTH).nullable().optional(),
-  language: z.string().max(50).nullable().optional(),
-  sort_order: z.number().int().min(0).nullable().optional(),
-});
+/** 0/1 or boolean flag column of an export row (absent in pre-#802 exports). */
+const ImportFlagSchema = z.union([z.boolean(), z.number().int(), z.null()]).optional();
+
+export const ImportStashFileRowSchema = z
+  .object({
+    id: RecordIdSchema,
+    stash_id: RecordIdSchema,
+    filename: ImportFilenameSchema,
+    content: z.string().max(MAX_FILE_CONTENT_LENGTH).nullable().optional(),
+    language: z.string().max(50).nullable().optional(),
+    sort_order: z.number().int().min(0).nullable().optional(),
+    attachment: ImportFlagSchema,
+    encoding: FileEncodingSchema.nullable().optional(),
+    // Permissive on purpose: '' is the column default, and an empty value
+    // falls back to the stash's updated_at on import.
+    updated_at: z.string().max(100).nullable().optional(),
+  })
+  .superRefine(refineFileEncoding);
 
 export const ImportStashVersionRowSchema = z.object({
   id: RecordIdSchema,
@@ -292,14 +332,18 @@ export const ImportStashVersionRowSchema = z.object({
   change_summary: JsonStringSchema.nullable().optional(),
 });
 
-export const ImportStashVersionFileRowSchema = z.object({
-  id: RecordIdSchema,
-  version_id: RecordIdSchema,
-  filename: ImportFilenameSchema,
-  content: z.string().max(MAX_FILE_CONTENT_LENGTH).nullable().optional(),
-  language: z.string().max(50).nullable().optional(),
-  sort_order: z.number().int().min(0).nullable().optional(),
-});
+export const ImportStashVersionFileRowSchema = z
+  .object({
+    id: RecordIdSchema,
+    version_id: RecordIdSchema,
+    filename: ImportFilenameSchema,
+    content: z.string().max(MAX_FILE_CONTENT_LENGTH).nullable().optional(),
+    language: z.string().max(50).nullable().optional(),
+    sort_order: z.number().int().min(0).nullable().optional(),
+    attachment: ImportFlagSchema,
+    encoding: FileEncodingSchema.nullable().optional(),
+  })
+  .superRefine(refineFileEncoding);
 
 // --- Token Schema ---
 

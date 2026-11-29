@@ -37,6 +37,9 @@ const STASH: Stash = {
       content: '# Deploy',
       language: 'markdown',
       sort_order: 0,
+      attachment: false,
+      encoding: 'utf8',
+      updated_at: '2026-01-02T00:00:00.000Z',
     },
   ],
 };
@@ -71,7 +74,12 @@ describe('StashEditor duplicate template', () => {
       <StashEditor stash={null} template={null} onSave={vi.fn()} onCancel={vi.fn()} />,
     );
     expect(container.querySelector('h2')?.textContent).toBe('New Stash');
-    expect(values(container, 'input').every((v) => v === '')).toBe(true);
+    // Text fields only — a checkbox's `value` is always "on".
+    expect(values(container, 'input:not([type="checkbox"])').every((v) => v === '')).toBe(true);
+    // The blank row is not an attachment.
+    expect(container.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked).toBe(
+      false,
+    );
   });
 
   it('ignores the template while editing an existing stash', () => {

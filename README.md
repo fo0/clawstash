@@ -8,7 +8,7 @@ Built for agents like [OpenClaw](https://github.com/openclaw/openclaw) that need
 
 AI agents lose context between sessions. ClawStash gives them a persistent memory:
 
-- **Store anything** — code snippets, configs, notes, multi-file projects
+- **Store anything** — code snippets, configs, notes, multi-file projects, and binary attachments (images, PDFs, archives as base64) shown as plain files instead of rendered
 - **Organize with tags & metadata** — structured key-value metadata and tags for easy retrieval
 - **Full-text search** — find stashes by content, name, description, or tags
 - **Token-efficient** — MCP tools return summaries first, full content only on demand

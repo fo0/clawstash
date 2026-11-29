@@ -15,7 +15,7 @@
  * download has started before the blob goes away. Callers check for a browser
  * (`document`, `URL.createObjectURL`) first.
  */
-function saveBlob(blob: Blob, filename: string): void {
+export function saveBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;

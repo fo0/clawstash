@@ -7,6 +7,9 @@ import { highlightCode, resolvePrismLanguage } from '../languages';
 import { DELETE_CONFIRM_TIMEOUT_MS } from '../utils/constants';
 import { useClipboard, useClipboardWithKey } from '../hooks/useClipboard';
 import { downloadTextFile, versionedFilename } from '../utils/download';
+import { downloadStashFile, fileDataSize } from '../utils/binary';
+import { formatBytes } from '../utils/format';
+import { isBinaryVersionFile } from './version-diff-utils';
 import { buildAllFilesText, bundleFilename } from '../utils/stash-bundle';
 import { CopyIcon, CheckIcon, XIcon, DownloadIcon } from './shared/icons';
 import Spinner from './shared/Spinner';
@@ -223,10 +226,13 @@ export default function VersionHistory({ stashId, currentVersion, onRestore }: P
   const highlightedFiles = useMemo(
     () =>
       new Map(
-        (selectedVersion?.files ?? []).map((file) => [
-          file.filename,
-          highlightCode(file.content, resolvePrismLanguage(file.language, file.filename)),
-        ]),
+        (selectedVersion?.files ?? [])
+          // Base64 is never highlighted (or shown) — see the binary branch below.
+          .filter((file) => !isBinaryVersionFile(file))
+          .map((file) => [
+            file.filename,
+            highlightCode(file.content, resolvePrismLanguage(file.language, file.filename)),
+          ]),
       ),
     [selectedVersion],
   );
@@ -408,6 +414,7 @@ export default function VersionHistory({ stashId, currentVersion, onRestore }: P
         )}
         <div className="version-detail-files">
           {selectedVersion.files.map((file) => {
+            const binary = isBinaryVersionFile(file);
             return (
               // Filename is unique per version (enforced by server validation),
               // so it's a stable React key. The previous `key={i}` would
@@ -415,33 +422,37 @@ export default function VersionHistory({ stashId, currentVersion, onRestore }: P
               <div key={file.filename} className="viewer-file">
                 <div className="file-header">
                   <span className="file-name">{file.filename}</span>
-                  {file.language && <span className="lang-tag">{file.language}</span>}
-                  <button
-                    className="btn btn-sm btn-ghost version-file-copy-btn"
-                    onClick={() => fileClipboard.copy(file.filename, file.content)}
-                    title={
-                      fileClipboard.isCopied(file.filename)
-                        ? 'Copied!'
-                        : fileClipboard.isFailed(file.filename)
-                          ? 'Copy failed'
-                          : 'Copy file content to clipboard'
-                    }
-                    aria-label={`Copy content of ${file.filename}`}
-                  >
-                    {fileClipboard.isCopied(file.filename) ? (
-                      <>
-                        <CheckIcon size={12} /> Copied!
-                      </>
-                    ) : fileClipboard.isFailed(file.filename) ? (
-                      <>
-                        <XIcon size={12} /> Failed
-                      </>
-                    ) : (
-                      <>
-                        <CopyIcon size={12} /> Copy
-                      </>
-                    )}
-                  </button>
+                  {file.language && !binary && <span className="lang-tag">{file.language}</span>}
+                  {/* Copying base64 to the clipboard helps no one; Download
+                      below hands back the original bytes. */}
+                  {!binary && (
+                    <button
+                      className="btn btn-sm btn-ghost version-file-copy-btn"
+                      onClick={() => fileClipboard.copy(file.filename, file.content)}
+                      title={
+                        fileClipboard.isCopied(file.filename)
+                          ? 'Copied!'
+                          : fileClipboard.isFailed(file.filename)
+                            ? 'Copy failed'
+                            : 'Copy file content to clipboard'
+                      }
+                      aria-label={`Copy content of ${file.filename}`}
+                    >
+                      {fileClipboard.isCopied(file.filename) ? (
+                        <>
+                          <CheckIcon size={12} /> Copied!
+                        </>
+                      ) : fileClipboard.isFailed(file.filename) ? (
+                        <>
+                          <XIcon size={12} /> Failed
+                        </>
+                      ) : (
+                        <>
+                          <CopyIcon size={12} /> Copy
+                        </>
+                      )}
+                    </button>
+                  )}
                   {/* The current version has offered Copy AND Download per
                       file since the viewer shipped; an older revision could
                       only be copied. The version number goes into the saved
@@ -449,11 +460,13 @@ export default function VersionHistory({ stashId, currentVersion, onRestore }: P
                       side instead of overwriting each other. */}
                   <button
                     className="btn btn-sm btn-ghost version-file-download-btn"
+                    // `downloadStashFile` decodes base64 back into the original
+                    // bytes; text goes out exactly as before.
                     onClick={() =>
-                      downloadTextFile(
-                        versionedFilename(file.filename, selectedVersion.version),
-                        file.content,
-                      )
+                      downloadStashFile({
+                        ...file,
+                        filename: versionedFilename(file.filename, selectedVersion.version),
+                      })
                     }
                     title={`Download ${versionedFilename(file.filename, selectedVersion.version)}`}
                     aria-label={`Download ${file.filename} as of version ${selectedVersion.version}`}
@@ -461,13 +474,19 @@ export default function VersionHistory({ stashId, currentVersion, onRestore }: P
                     <DownloadIcon size={12} /> Download
                   </button>
                 </div>
-                <pre className="file-content">
-                  <code
-                    dangerouslySetInnerHTML={{
-                      __html: highlightedFiles.get(file.filename) ?? '',
-                    }}
-                  />
-                </pre>
+                {binary ? (
+                  <div className="version-file-binary">
+                    Binary file ({formatBytes(fileDataSize(file))})
+                  </div>
+                ) : (
+                  <pre className="file-content">
+                    <code
+                      dangerouslySetInnerHTML={{
+                        __html: highlightedFiles.get(file.filename) ?? '',
+                      }}
+                    />
+                  </pre>
+                )}
               </div>
             );
           })}

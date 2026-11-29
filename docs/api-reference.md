@@ -39,7 +39,23 @@ See [authentication.md](authentication.md) for token creation and scopes.
 
 > **Archived stashes in listings**: `/api/stashes/tags` and `/api/stashes/graph/stashes` exclude archived stashes by default, matching the default `/api/stashes` behaviour. Pass `?include_archived=true` to either one to get the legacy "count everything" result. On the stash graph this also applies to `total_stashes`, so the returned total always describes the same population as `nodes`.
 
-> **Raw file route response header**: `/api/stashes/:id/files/:filename/raw` returns `Content-Disposition: inline; filename*=UTF-8''…` so non-ASCII filenames are preserved when downloaded.
+> **Raw file route response header**: `/api/stashes/:id/files/:filename/raw` returns `Content-Disposition: inline; filename*=UTF-8''…` for text files so non-ASCII filenames are preserved when downloaded. Base64 files are served as their **decoded bytes** with `Content-Disposition: attachment` and a `Content-Type` from the extension (`png`, `jpg`/`jpeg`, `gif`, `webp`, `pdf`, `zip`, `gz`, `tar`, `json`, `txt`); everything else — SVG included — is `application/octet-stream`, always with `X-Content-Type-Options: nosniff`.
+
+#### File fields
+
+Every file in `files[]` carries these fields (create / update accept the first two; `updated_at` is read-only):
+
+| Field        | Type                   | Default  | Meaning                                                                                                                                                                                                                                                                                                                                       |
+| ------------ | ---------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `encoding`   | `"utf8"` \| `"base64"` | `"utf8"` | How `content` is encoded. `base64` = standard base64 of arbitrary bytes (images, PDFs, archives): alphabet `A-Z a-z 0-9 + /`, `=` padding optional, spaces / tabs / line breaks are ignored and stripped. Anything else is rejected with `400` (`files[0].content: Content is not valid base64 …`). Stored canonical (no whitespace, padded). |
+| `attachment` | boolean                | `false`  | Show the file as a plain attachment (name, size, download) instead of rendering / highlighting it. Always `true` for base64 files — the server forces it.                                                                                                                                                                                     |
+| `updated_at` | ISO 8601 string        | —        | Server-managed: last change to this file. An update that resends a file with the same filename, content, language, `attachment` and `encoding` keeps its `updated_at`; changed and new files get the update time.                                                                                                                             |
+
+- The content limit (10 MB of characters) applies to the base64 text, so a binary file can hold about 7.5 MB of bytes.
+- `size` (and `total_size`) in list / meta responses is the **decoded byte count** for base64 files and the character count for text files.
+- Base64 content is not full-text indexed — `?search=` never matches it; the filename still is. Base64 files get no auto-detected `language`.
+- `GET /api/stashes/:id` returns base64 content as stored (base64 text); use the raw route to download the bytes.
+- Version snapshots (`/versions/:v`, `/versions/diff`) carry `attachment` and `encoding` per file; a restore brings both back.
 
 > **Unique filenames**: `files[]` must not contain two entries with the same filename (compared after trimming). Duplicates are rejected with `400 Bad Request` on both `POST /api/stashes` and `PATCH /api/stashes/:id` — and identically on the MCP `create_stash` / `update_stash` tools — because raw-file lookup resolves a name to exactly one file.
 
@@ -210,6 +226,20 @@ curl "http://localhost:3000/api/stashes?archived=false" \
 
 ```bash
 curl http://localhost:3000/api/stashes/STASH_ID/files/docker-compose.yml/raw \
+  -H "Authorization: Bearer cs_your_token"
+```
+
+### Store and Download a Binary File
+
+```bash
+# Upload: base64-encode the bytes and mark the file as base64
+curl -X POST http://localhost:3000/api/stashes \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer cs_your_token" \
+  -d "{\"name\": \"Screenshot\", \"files\": [{\"filename\": \"shot.png\", \"encoding\": \"base64\", \"content\": \"$(base64 -w0 shot.png)\"}]}"
+
+# Download: the raw route returns the decoded bytes as an attachment
+curl -o shot.png http://localhost:3000/api/stashes/STASH_ID/files/shot.png/raw \
   -H "Authorization: Bearer cs_your_token"
 ```
 

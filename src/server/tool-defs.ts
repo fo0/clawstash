@@ -22,44 +22,53 @@ import {
   hasUniqueFilenames,
   isValidFilename,
   DUPLICATE_FILENAME_MESSAGE,
+  FileEncodingSchema,
+  refineFileEncoding,
 } from './validation';
+import { FILE_ATTACHMENT_DESCRIPTION, FILE_ENCODING_DESCRIPTION } from './file-encoding';
 
 // ---------------------------------------------------------------------------
 // Shared sub-schemas — size limits are imported from src/server/validation.ts
 // (single source of truth) so REST and MCP cannot drift on payload limits.
 // ---------------------------------------------------------------------------
 
-export const FileInputSchema = z.object({
-  // Uses the SHARED `isValidFilename` guard rather than an inline check so the
-  // MCP write path cannot drift from the REST one (`FileSchema` in
-  // validation.ts) or from the read-side raw-file route. The previous inline
-  // predicate only rejected `/`, `\`, `..` and NUL, so an MCP caller could
-  // store a filename containing other C0/C1 control characters (CR/LF, ESC, …)
-  // that every other surface rejects. Those bytes are reflected into the
-  // `Content-Disposition` header by the raw-file route and into git paths by
-  // the GitHub backup, so keeping the guards symmetric closes the drift at the
-  // one boundary that was still permissive.
-  filename: z
-    .string()
-    .min(1)
-    .max(MAX_FILENAME_LENGTH)
-    .refine(isValidFilename, 'Filename contains invalid characters')
-    .describe(
-      'Filename with extension (e.g. "main.py", "config.json"). Extension is used for language detection.',
-    ),
-  // No `.min(1)`: empty content is intentionally allowed (placeholder /
-  // scaffold files). Mirror of FileSchema.content in validation.ts — keep
-  // both in sync if the empty-file policy ever changes.
-  content: z
-    .string()
-    .max(MAX_FILE_CONTENT_LENGTH, 'File content exceeds 10MB limit')
-    .describe('The full file content as text'),
-  language: z
-    .string()
-    .max(50)
-    .optional()
-    .describe('Programming language override (auto-detected from extension if omitted)'),
-});
+export const FileInputSchema = z
+  .object({
+    // Uses the SHARED `isValidFilename` guard rather than an inline check so the
+    // MCP write path cannot drift from the REST one (`FileSchema` in
+    // validation.ts) or from the read-side raw-file route. The previous inline
+    // predicate only rejected `/`, `\`, `..` and NUL, so an MCP caller could
+    // store a filename containing other C0/C1 control characters (CR/LF, ESC, …)
+    // that every other surface rejects. Those bytes are reflected into the
+    // `Content-Disposition` header by the raw-file route and into git paths by
+    // the GitHub backup, so keeping the guards symmetric closes the drift at the
+    // one boundary that was still permissive.
+    filename: z
+      .string()
+      .min(1)
+      .max(MAX_FILENAME_LENGTH)
+      .refine(isValidFilename, 'Filename contains invalid characters')
+      .describe(
+        'Filename with extension (e.g. "main.py", "config.json"). Extension is used for language detection.',
+      ),
+    // No `.min(1)`: empty content is intentionally allowed (placeholder /
+    // scaffold files). Mirror of FileSchema.content in validation.ts — keep
+    // both in sync if the empty-file policy ever changes.
+    content: z
+      .string()
+      .max(MAX_FILE_CONTENT_LENGTH, 'File content exceeds 10MB limit')
+      .describe('The full file content: text, or standard base64 when encoding is "base64"'),
+    language: z
+      .string()
+      .max(50)
+      .optional()
+      .describe('Programming language override (auto-detected from extension if omitted)'),
+    // Same fields and the same base64 check as the REST `FileSchema`
+    // (validation.ts), so the two write paths cannot drift (#802).
+    attachment: z.boolean().optional().describe(FILE_ATTACHMENT_DESCRIPTION),
+    encoding: FileEncodingSchema.optional().describe(FILE_ENCODING_DESCRIPTION),
+  })
+  .superRefine(refineFileEncoding);
 
 // Reject empty-string tags so MCP callers cannot silently push blank pills
 // (mirrors the REST `TagsSchema` constraint in src/server/validation.ts).
@@ -130,7 +139,8 @@ Tips:
 - Set a descriptive 'name' and 'description' so the stash is easy to find later via search.
 - Use tags for categorization (e.g. ["python", "config", "project-x"]).
 - Use metadata for structured key-value data (e.g. {"model": "claude", "purpose": "backup"}).
-- Language is auto-detected from file extension if omitted.`,
+- Language is auto-detected from file extension if omitted.
+- Binary files (images, PDFs, archives): send the bytes as base64 with encoding "base64" — they are stored as attachments (downloadable, never rendered). Set attachment=true on a text file to keep it from being rendered.`,
     schema: z.object({
       name: z
         .string()
@@ -158,7 +168,7 @@ Tips:
       ),
     }),
     returns:
-      '{ id, name, description, tags, archived, metadata, total_size, files: [{ filename, language, size }], version, created_at }',
+      '{ id, name, description, tags, archived, metadata, total_size, files: [{ filename, language, size, attachment, encoding, updated_at }], version, created_at }',
   },
   {
     name: 'read_stash',
@@ -167,12 +177,12 @@ Tips:
 
 By default, file content is NOT included to save tokens. The response includes:
 - Stash metadata (name, description, tags, metadata)
-- total_size: sum of all file sizes in characters (use this to decide if include_content=true is feasible)
-- files: list with filename, language, and size per file
+- total_size: sum of all file sizes (characters for text, decoded bytes for base64 files; use this to decide if include_content=true is feasible)
+- files: list with filename, language, size, attachment, encoding and updated_at (last change of that file) per file
 
 To get file content:
 - For specific files: use read_stash_file (recommended, most token-efficient).
-- For all files at once: set include_content=true (only recommended when total_size is small, e.g. < 10000 characters).`,
+- For all files at once: set include_content=true (only recommended when total_size is small, e.g. < 10000 characters). Binary files (encoding "base64") are listed without content even then — read them with read_stash_file.`,
     schema: z.object({
       id: z.string().describe('The stash ID (UUID format)'),
       include_content: z
@@ -183,7 +193,7 @@ To get file content:
         ),
     }),
     returns:
-      '{ id, name, description, tags, archived, metadata, version, created_at, updated_at, total_size, files: [{ filename, language, size, content? }] }',
+      '{ id, name, description, tags, archived, metadata, version, created_at, updated_at, total_size, files: [{ filename, language, size, attachment, encoding, updated_at, content? }] }',
   },
   {
     name: 'read_stash_file',
@@ -192,7 +202,7 @@ To get file content:
 
 Use read_stash first (without include_content) to see the file list, then use this tool to read only the files you need.
 
-Returns the file content as text along with filename and language metadata.`,
+Returns the file content along with filename, language, size, attachment, encoding and updated_at. When encoding is "base64" the content is the standard base64 of the file's bytes — decode it before use.`,
     schema: z.object({
       id: z.string().describe('The stash ID (UUID format)'),
       filename: z
@@ -201,7 +211,7 @@ Returns the file content as text along with filename and language metadata.`,
           'Exact filename to read (as shown in the file list from read_stash or list_stashes)',
         ),
     }),
-    returns: '{ filename, language, size, content }',
+    returns: '{ filename, language, size, attachment, encoding, updated_at, content }',
   },
   {
     name: 'list_stashes',
@@ -214,7 +224,7 @@ To get full details for a specific stash, use read_stash with its ID.
 To read file content, use read_stash_file.
 To search by text content, use search_stashes (this tool's 'search' parameter routes to the same ranked full-text search).
 
-File sizes (character counts) are included to help estimate content volume before reading.`,
+File sizes (characters for text, decoded bytes for base64 files) are included to help estimate content volume before reading.`,
     schema: z.object({
       search: z
         .string()
@@ -250,6 +260,7 @@ Use read_stash or read_stash_file afterwards if you need to verify changes.
 
 Important:
 - 'files' replaces ALL existing files (not a partial update). Include all files you want to keep.
+- A file sent unchanged (same filename, content, language, attachment, encoding) keeps its per-file updated_at; changed and new files get the current time.
 - 'tags' replaces the entire tag list.
 - 'metadata' replaces the entire metadata object.
 - To update only name/description, omit files/tags/metadata.`,
@@ -278,7 +289,7 @@ Important:
       ),
     }),
     returns:
-      '{ id, name, description, tags, archived, metadata, total_size, files: [{ filename, language, size }], version, updated_at }',
+      '{ id, name, description, tags, archived, metadata, total_size, files: [{ filename, language, size, attachment, encoding, updated_at }], version, updated_at }',
   },
   {
     name: 'delete_stash',
@@ -307,7 +318,7 @@ Use this to declutter without deleting stashes permanently:
   {
     name: 'search_stashes',
     scope: 'read',
-    description: `Full-text search across stash names, descriptions, tags, filenames, and file content. Uses FTS5 with BM25 relevance ranking — results are sorted by best match, not recency.
+    description: `Full-text search across stash names, descriptions, tags, filenames, and file content (text files only — base64 file content is not indexed, their filenames are). Uses FTS5 with BM25 relevance ranking — results are sorted by best match, not recency.
 
 This is the best tool for finding stashes when you don't know the ID.
 

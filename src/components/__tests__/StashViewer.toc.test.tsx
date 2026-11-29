@@ -34,7 +34,17 @@ const README = [
 ].join('\n');
 
 function file(n: number, filename: string, content: string, language: string): StashFile {
-  return { id: `f${n}`, stash_id: 'abc', filename, content, language, sort_order: n };
+  return {
+    id: `f${n}`,
+    stash_id: 'abc',
+    filename,
+    content,
+    language,
+    sort_order: n,
+    attachment: false,
+    encoding: 'utf8',
+    updated_at: '2026-01-01T00:00:00.000Z',
+  };
 }
 
 function stashWith(files: StashFile[]): Stash {

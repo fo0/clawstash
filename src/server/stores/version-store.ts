@@ -8,6 +8,7 @@ import type {
   UpdateStashInput,
 } from '../db-types';
 import { safeParseTags, safeParseMetadata } from './_parsers';
+import { fileSizeSql, toFileEncoding, type FileEncoding } from '../file-encoding';
 
 /**
  * Stash version history and restore (refs #144).
@@ -122,7 +123,7 @@ export class VersionStore {
         : (this.db
             .prepare(
               `
-      SELECT sv.*, COUNT(svf.id) as file_count, COALESCE(SUM(LENGTH(svf.content)), 0) as total_size
+      SELECT sv.*, COUNT(svf.id) as file_count, COALESCE(SUM(${fileSizeSql('svf')}), 0) as total_size
       FROM stash_versions sv
       LEFT JOIN stash_version_files svf ON svf.version_id = sv.id
       WHERE sv.stash_id = ?
@@ -149,7 +150,7 @@ export class VersionStore {
     if (hasCurrentRow && stashRow && offset === 0) {
       const fileStats = this.db
         .prepare(
-          'SELECT COUNT(*) as file_count, COALESCE(SUM(LENGTH(content)), 0) as total_size FROM stash_files WHERE stash_id = ?',
+          `SELECT COUNT(*) as file_count, COALESCE(SUM(${fileSizeSql()}), 0) as total_size FROM stash_files WHERE stash_id = ?`,
         )
         .get(stashId) as { file_count: number; total_size: number };
 
@@ -179,11 +180,20 @@ export class VersionStore {
       .get(stashId, version) as Record<string, unknown> | undefined;
 
     if (row) {
-      const files = this.db
-        .prepare(
-          'SELECT filename, content, language, sort_order FROM stash_version_files WHERE version_id = ? ORDER BY sort_order',
-        )
-        .all(row.id as string) as StashVersionFile[];
+      const files: StashVersionFile[] = (
+        this.db
+          .prepare(
+            'SELECT filename, content, language, sort_order, attachment, encoding FROM stash_version_files WHERE version_id = ? ORDER BY sort_order',
+          )
+          .all(row.id as string) as Record<string, unknown>[]
+      ).map((f) => ({
+        filename: f.filename as string,
+        content: (f.content as string) ?? '',
+        language: (f.language as string) || '',
+        sort_order: (f.sort_order as number) ?? 0,
+        attachment: f.attachment === 1,
+        encoding: toFileEncoding(f.encoding),
+      }));
 
       return {
         id: row.id as string,
@@ -220,6 +230,8 @@ export class VersionStore {
           content: f.content,
           language: f.language,
           sort_order: f.sort_order,
+          attachment: f.attachment,
+          encoding: f.encoding,
         })),
       };
     }
@@ -245,7 +257,14 @@ export class VersionStore {
     createdBy: string;
     createdAt: string;
     changeSummaryJson: string;
-    files: { filename: string; content: string; language: string; sort_order: number }[];
+    files: {
+      filename: string;
+      content: string;
+      language: string;
+      sort_order: number;
+      attachment?: boolean;
+      encoding?: FileEncoding;
+    }[];
   }): string {
     const versionId = crypto.randomUUID();
     this.db
@@ -269,8 +288,8 @@ export class VersionStore {
       );
 
     const insertVersionFile = this.db.prepare(`
-      INSERT INTO stash_version_files (id, version_id, filename, content, language, sort_order)
-      VALUES (?, ?, ?, ?, ?, ?)
+      INSERT INTO stash_version_files (id, version_id, filename, content, language, sort_order, attachment, encoding)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const file of args.files) {
       insertVersionFile.run(
@@ -280,6 +299,8 @@ export class VersionStore {
         file.content,
         file.language,
         file.sort_order,
+        file.attachment ? 1 : 0,
+        toFileEncoding(file.encoding),
       );
     }
 
@@ -364,6 +385,8 @@ export class VersionStore {
             filename: f.filename,
             content: f.content,
             language: f.language,
+            attachment: f.attachment,
+            encoding: f.encoding,
           })),
         },
         createdBy,

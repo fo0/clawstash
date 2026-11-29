@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import '../styles/app.css';
+import '../styles/editor-attachments.css';
 
 // Do NOT set `maximumScale` or `userScalable: false` — disabling pinch-zoom
 // fails WCAG 1.4.4 (Resize text) and harms low-vision users on mobile. The
