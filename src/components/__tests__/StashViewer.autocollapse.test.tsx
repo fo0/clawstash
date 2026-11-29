@@ -111,6 +111,36 @@ describe('StashViewer auto-collapse', () => {
     expect(isCollapsed('long.txt')).toBe(false);
   });
 
+  it('keeps the choices when an update re-issues every file id (restore, refresh)', () => {
+    localStorage.setItem(AUTO_COLLAPSE_PREF_KEY, '5');
+    const view = render(
+      viewer(
+        stash('abc', [
+          file('long', 10, { filename: 'long.txt' }),
+          file('other', 10, { filename: 'other.txt' }),
+        ]),
+      ),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Expand long.txt' }));
+    expect(isCollapsed('long.txt')).toBe(false);
+    expect(isCollapsed('other.txt')).toBe(true);
+
+    // The server re-inserts file rows under new ids on every update.
+    view.rerender(
+      viewer(
+        stash('abc', [
+          file('long-v2', 12, { filename: 'long.txt' }),
+          file('other-v2', 12, { filename: 'other.txt' }),
+          file('added-v2', 10, { filename: 'added.txt' }),
+        ]),
+      ),
+    );
+    expect(isCollapsed('long.txt')).toBe(false);
+    expect(isCollapsed('other.txt')).toBe(true);
+    // New by name: starts from the setting.
+    expect(isCollapsed('added.txt')).toBe(true);
+  });
+
   it('re-applies the setting when another stash opens', () => {
     localStorage.setItem(AUTO_COLLAPSE_PREF_KEY, '5');
     const view = render(viewer(stash('abc', [file('long', 10)])));

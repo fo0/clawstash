@@ -3,6 +3,7 @@ import {
   AUTO_COLLAPSE_PREF_KEY,
   DEFAULT_AUTO_COLLAPSE_LINES,
   autoCollapsedFileIds,
+  carryCollapsedFileIds,
   exceedsLineCount,
   getAutoCollapseLines,
   setAutoCollapseLines,
@@ -110,5 +111,30 @@ describe('stepAutoCollapseLines', () => {
   it('snaps an off-grid value to its neighbours', () => {
     expect(stepAutoCollapseLines(260, 1)).toBe(300);
     expect(stepAutoCollapseLines(260, -1)).toBe(250);
+  });
+});
+
+describe('carryCollapsedFileIds', () => {
+  const f = (id: string, filename: string, lines = 1) => ({
+    id,
+    filename,
+    content: Array.from({ length: lines }, () => 'x').join('\n'),
+  });
+
+  it('carries choices over by filename when the ids change', () => {
+    const prevFiles = [f('1', 'a.txt', 10), f('2', 'b.txt', 10)];
+    const next = carryCollapsedFileIds(
+      new Set(['2']),
+      prevFiles,
+      [f('3', 'a.txt', 10), f('4', 'b.txt', 10), f('5', 'c.txt', 10)],
+      5,
+    );
+    expect([...next].sort()).toEqual(['4', '5']);
+  });
+
+  it('returns the same set when nothing changed', () => {
+    const files = [f('1', 'a.txt', 10)];
+    const prev = new Set(['1']);
+    expect(carryCollapsedFileIds(prev, files, [...files], 5)).toBe(prev);
   });
 });

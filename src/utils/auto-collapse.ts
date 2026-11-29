@@ -93,3 +93,34 @@ export function autoCollapsedFileIds(
   }
   return ids;
 }
+
+type CollapsibleFile = Parameters<typeof autoCollapsedFileIds>[0][number];
+
+/**
+ * Collapse state for a new file list of the SAME stash. The server re-inserts
+ * every file row under a new id on each update, so a choice is carried over by
+ * filename: a file that existed before keeps its collapsed / expanded state,
+ * a file new by name starts from the setting. Returns `prev` itself when
+ * nothing changed, so the state update is a no-op.
+ */
+export function carryCollapsedFileIds(
+  prev: Set<string>,
+  prevFiles: readonly { id: string; filename: string }[],
+  nextFiles: readonly CollapsibleFile[],
+  threshold: number,
+): Set<string> {
+  const prevIdByName = new Map(prevFiles.map((f) => [f.filename, f.id]));
+  const auto = autoCollapsedFileIds(
+    nextFiles.filter((f) => !prevIdByName.has(f.filename)),
+    threshold,
+  );
+  const next = new Set<string>();
+  for (const f of nextFiles) {
+    const prevId = prevIdByName.get(f.filename);
+    if (prevId !== undefined ? prev.has(prevId) : auto.has(f.id)) next.add(f.id);
+  }
+  if (next.size === prev.size && [...next].every((id) => prev.has(id))) {
+    return prev;
+  }
+  return next;
+}

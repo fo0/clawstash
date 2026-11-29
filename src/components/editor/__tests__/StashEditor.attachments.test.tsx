@@ -125,6 +125,26 @@ describe('StashEditor attachments', () => {
     ]);
   });
 
+  it('keeps a language the API stored on a base64 file, so an untouched file stays unchanged', async () => {
+    const onSave = vi.fn();
+    const withLanguage: Stash = {
+      ...STASH,
+      files: [STASH.files[0], { ...STASH.files[1], language: 'png' }],
+    };
+    render(<StashEditor stash={withLanguage} onSave={onSave} onCancel={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Assets 2' } });
+
+    pressSave();
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith('abc'));
+    expect(savedBody('PATCH').files[1]).toEqual({
+      filename: 'logo.png',
+      content: 'iVBORwD/',
+      language: 'png',
+      attachment: true,
+      encoding: 'base64',
+    });
+  });
+
   it('keeps the flags when a stash is duplicated', async () => {
     const onSave = vi.fn();
     render(

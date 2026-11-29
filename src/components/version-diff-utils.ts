@@ -5,19 +5,16 @@
  * stays scannable at a glance.
  */
 import { diffLines } from 'diff';
-import type { FileEncoding, StashVersion } from '../types';
+import type { StashVersion } from '../types';
 import { fileDataSize } from '../utils/binary';
 import { formatBytes } from '../utils/format';
 
 /**
- * A version file as the server sends it. `attachment` / `encoding` arrive with
- * #802 but are not (yet) part of `StashVersionFile`, so they are read as
- * optional here; absent means a plain `utf8` text file.
+ * A version file as the server sends it. `attachment` / `encoding` (#802) are
+ * optional: a server older than the feature omits them, and absent means a
+ * plain `utf8` text file.
  */
-export type VersionFile = StashVersion['files'][number] & {
-  attachment?: boolean;
-  encoding?: FileEncoding;
-};
+export type VersionFile = StashVersion['files'][number];
 
 /** True when a version file holds base64 (binary) content. */
 export function isBinaryVersionFile(file: VersionFile): boolean {

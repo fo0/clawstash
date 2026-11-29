@@ -752,8 +752,10 @@ export default function StashEditor({ stash, template, onSave, onCancel, onDirty
           // file lookups.
           filename: f.filename.trim(),
           content: f.content,
-          // Binary rows have no language — the field is hidden for them.
-          language: f.encoding === 'base64' ? undefined : f.language || undefined,
+          // Sent for binary rows too, although their field is hidden: a
+          // language the API stored on a base64 file must round-trip, or every
+          // save would clear it and bump that untouched file's `updated_at`.
+          language: f.language || undefined,
           attachment: f.attachment,
           encoding: f.encoding,
         })),

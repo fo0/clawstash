@@ -31,7 +31,11 @@ import { DELETE_CONFIRM_TIMEOUT_MS } from '../utils/constants';
 import { downloadTextFile } from '../utils/download';
 import { downloadStashFile, fileDataSize } from '../utils/binary';
 import { isAttachmentFile, isBinaryFile } from '../utils/attachment';
-import { autoCollapsedFileIds, getAutoCollapseLines } from '../utils/auto-collapse';
+import {
+  autoCollapsedFileIds,
+  carryCollapsedFileIds,
+  getAutoCollapseLines,
+} from '../utils/auto-collapse';
 import { buildHtmlPreview } from '../utils/html-preview';
 import {
   ACCESS_SOURCES,
@@ -571,9 +575,11 @@ export default function StashViewer({
   const [collapsedFiles, setCollapsedFiles] = useState<Set<string>>(() =>
     autoCollapsedFileIds(stash.files, getAutoCollapseLines()),
   );
-  // The stash the collapse state was last initialised for — the reset effect
-  // skips its first run, which would only repeat the lazy initial state.
+  // The stash and file list the collapse state was last derived from — the
+  // reset effect skips its first run, which would only repeat the lazy
+  // initial state.
   const collapseStashIdRef = useRef(stash.id);
+  const collapseFilesRef = useRef(stash.files);
   // One file at a time can be blown up to fill the viewport (Content tab only).
   const { maximizedFileId, maximizedRef, toggleMaximized, closeMaximized } = useMaximizedFile(
     stash.id,
@@ -869,12 +875,21 @@ export default function StashViewer({
 
   // Collapse state is per stash: another stash starts from the auto-collapse
   // setting (re-read here, so a change in Settings applies to the next stash
-  // opened). A new `files` array for the SAME stash — a save, a restore —
-  // keeps the user's collapse choices; the ref tells the two apart.
+  // opened). A new `files` array for the SAME stash — a restore, a refresh
+  // after another client's update — keeps the user's collapse choices; the
+  // refs tell the two apart. Every update re-inserts the file rows under new
+  // ids, so the choices are carried over by filename, not by id.
   useEffect(() => {
-    if (collapseStashIdRef.current === stash.id) return;
-    collapseStashIdRef.current = stash.id;
-    setCollapsedFiles(autoCollapsedFileIds(stash.files, getAutoCollapseLines()));
+    const prevFiles = collapseFilesRef.current;
+    collapseFilesRef.current = stash.files;
+    const threshold = getAutoCollapseLines();
+    if (collapseStashIdRef.current !== stash.id) {
+      collapseStashIdRef.current = stash.id;
+      setCollapsedFiles(autoCollapsedFileIds(stash.files, threshold));
+      return;
+    }
+    if (prevFiles === stash.files) return;
+    setCollapsedFiles((prev) => carryCollapsedFileIds(prev, prevFiles, stash.files, threshold));
   }, [stash.id, stash.files]);
 
   const scrollToId = useCallback(
