@@ -1,19 +1,40 @@
+let latestRequest = 0;
+
+interface CopyOptions {
+  isCurrent?: () => boolean;
+  onCurrentResult?: (copied: boolean) => void;
+}
+
 /**
  * Copy text to clipboard with fallback for non-HTTPS environments.
- * Returns true if copy succeeded, false otherwise. A caller can cancel a
- * deferred fallback when the context of its original click is no longer current.
+ * Only the latest request may run a deferred fallback or publish its result
+ * through onCurrentResult, and only while the caller's context is still current.
+ * A modern write that the browser has already performed cannot be undone.
  */
-export async function copyToClipboard(text: string, canFallback?: () => boolean): Promise<boolean> {
+export async function copyToClipboard(
+  text: string,
+  { isCurrent, onCurrentResult }: CopyOptions = {},
+): Promise<boolean> {
+  const request = ++latestRequest;
+  const isLatest = () => request === latestRequest && isCurrent?.() !== false;
+  let copied = false;
   // Try modern Clipboard API first
   try {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text);
-      return true;
+      copied = true;
     }
   } catch {
     // Clipboard API failed (no focus, permissions), try fallback.
   }
-  if (canFallback?.() === false) return false;
+  if (!copied && isLatest()) copied = copyWithLegacyTextarea(text, isLatest);
+  if (onCurrentResult && isLatest()) onCurrentResult(copied);
+  return copied;
+}
+
+function copyWithLegacyTextarea(text: string, isLatest: () => boolean): boolean {
+  // Textarea values normalize CR and CRLF to LF. Don't report a changed copy as success.
+  if (text.includes('\r')) return false;
 
   // Fallback: hidden textarea + execCommand. Always remove the field and give
   // focus back, including when a browser rejects the command by throwing.
@@ -44,7 +65,7 @@ export async function copyToClipboard(text: string, canFallback?: () => boolean)
     document.body.appendChild(textarea);
     textarea.focus({ preventScroll: true });
     textarea.select();
-    return document.activeElement === textarea && document.execCommand('copy');
+    return isLatest() && document.activeElement === textarea && document.execCommand('copy');
   } catch {
     return false;
   } finally {

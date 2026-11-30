@@ -39,6 +39,32 @@ function isUnavailable(button: HTMLButtonElement) {
   return button.closest('[inert], [aria-disabled="true" i]') !== null;
 }
 
+function isReachable(button: HTMLButtonElement) {
+  if (
+    button.matches(':disabled') ||
+    isUnavailable(button) ||
+    button.closest('[hidden], [aria-hidden="true" i]')
+  ) {
+    return false;
+  }
+  // Only the first direct HTML summary of closed details exposes its contents.
+  // Walking all ancestors also handles nested details.
+  for (let child: Element = button; child.parentElement; child = child.parentElement) {
+    const parent = child.parentElement;
+    if (
+      parent.namespaceURI !== HTML_NS ||
+      parent.localName !== 'details' ||
+      parent.hasAttribute('open')
+    )
+      continue;
+    const summary = [...parent.children].find(
+      (element) => element.namespaceURI === HTML_NS && element.localName === 'summary',
+    );
+    if (child !== summary) return false;
+  }
+  return button.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) !== false;
+}
+
 /** Bind app-owned behavior to one loaded srcdoc, never code from the report. */
 export function bindHtmlPreviewCopy(doc: Document, isCurrent: () => boolean): () => void {
   const view = doc.defaultView;
@@ -46,8 +72,7 @@ export function bindHtmlPreviewCopy(doc: Document, isCurrent: () => boolean): ()
   if (!view || !buttons.length) return () => {};
 
   const ids = indexIds(doc);
-  const enabled = new Set<HTMLButtonElement>();
-  const enabledIds = new Set<string>();
+  const enabled = new Map<HTMLButtonElement, string>();
   for (const button of buttons) {
     if (!(button instanceof view.HTMLButtonElement) || isUnavailable(button)) continue;
     const target = copyTarget(button, ids);
@@ -59,26 +84,43 @@ export function bindHtmlPreviewCopy(doc: Document, isCurrent: () => boolean): ()
       button.disabled = wasDisabled;
       continue;
     }
-    enabled.add(button);
-    enabledIds.add(target.id);
+    enabled.set(button, target.id);
   }
   if (!enabled.size) return () => {};
 
   const statuses = inlineFeedback(doc, STATUS_ATTR);
-  const hints = inlineFeedback(doc, FALLBACK_ATTR);
-  for (const hint of hints) {
+  const enabledIds = new Set(enabled.values());
+  const hints = inlineFeedback(doc, FALLBACK_ATTR).filter((hint) => {
     const id = hint.getAttribute(FALLBACK_ATTR)!;
-    if (id === '' || enabledIds.has(id)) hint.hidden = true;
-  }
+    return id === '' || enabledIds.has(id);
+  });
+  const failedHints = new Set<string>();
+  const updateHints = () => {
+    if (!hints.length) return;
+    const reachableIds = new Set<string>();
+    for (const [button, id] of enabled) {
+      if (isReachable(button)) reachableIds.add(id);
+    }
+    for (const hint of hints) {
+      const id = hint.getAttribute(FALLBACK_ATTR)!;
+      hint.hidden =
+        !failedHints.has(id) && (id === '' ? reachableIds.size > 0 : reachableIds.has(id));
+    }
+  };
+  updateHints();
+
+  const onToggle = (event: Event) => {
+    if (event.target instanceof view.HTMLDetailsElement && isCurrent()) updateHints();
+  };
 
   let active = true;
-  let latestClick = 0;
   const resetLabels = new Map<HTMLButtonElement, () => void>();
   const showResult = (button: HTMLButtonElement, id: string, copied: boolean) => {
-    for (const hint of hints) {
-      const key = hint.getAttribute(FALLBACK_ATTR);
-      if (key === '' || key === id) hint.hidden = copied;
+    for (const key of ['', id]) {
+      if (copied) failedHints.delete(key);
+      else failedHints.add(key);
     }
+    updateHints();
     const matched = statuses.filter((node) => node.getAttribute(STATUS_ATTR) === id);
     const message = copied ? 'Copied' : 'Copy failed';
     if (matched.length) {
@@ -115,16 +157,17 @@ export function bindHtmlPreviewCopy(doc: Document, isCurrent: () => boolean): ()
     const target = copyTarget(button, indexIds(doc));
     if (!target) return;
     event.preventDefault();
-    const click = ++latestClick;
-    const stillCurrent = () => active && click === latestClick && isCurrent();
-    void copyToClipboard(target.text, stillCurrent).then((copied) => {
-      if (stillCurrent()) showResult(button, target.id, copied);
+    void copyToClipboard(target.text, {
+      isCurrent: () => active && isCurrent(),
+      onCurrentResult: (copied) => showResult(button, target.id, copied),
     });
   };
   doc.addEventListener('click', onClick);
+  if (hints.length) doc.addEventListener('toggle', onToggle, true);
   return () => {
     active = false;
     doc.removeEventListener('click', onClick);
+    if (hints.length) doc.removeEventListener('toggle', onToggle, true);
     for (const reset of resetLabels.values()) reset();
   };
 }

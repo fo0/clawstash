@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react';
 import HtmlPreview from '../HtmlPreview';
 
 afterEach(() => {
@@ -61,6 +61,54 @@ it('hides the readiness hint only for enabled copy targets', () => {
   `);
   const hints = [...doc.querySelectorAll<HTMLElement>('p')];
   expect(hints.map((node) => node.hidden)).toEqual([true, false, true]);
+});
+
+it('shows the manual hints whenever the only copy button is in collapsed details', async () => {
+  const { doc } = renderReport(`
+    <details><summary>Read text</summary>
+      <button type="button" data-clawstash-copy="text" disabled>Copy</button>
+      <pre id="text">Example text</pre>
+    </details>
+    <p data-clawstash-copy-fallback="text">Manual hint</p>
+    <p data-clawstash-copy-fallback>Report hint</p>
+  `);
+  const details = doc.querySelector('details')!;
+  const hints = [...doc.querySelectorAll('p')];
+  const hidden = () => hints.map((hint) => hint.hidden);
+
+  expect(doc.querySelector('button')?.disabled).toBe(false);
+  expect(details.open).toBe(false);
+  expect(hidden()).toEqual([false, false]);
+
+  details.open = true;
+  await waitFor(() => expect(hidden()).toEqual([true, true]));
+  details.open = false;
+  await waitFor(() => expect(hidden()).toEqual([false, false]));
+});
+
+it('can hide a hint for a button in the visible summary but not for later summaries', () => {
+  const { doc } = renderReport(`
+    <details>
+      <summary><span><button type="button" data-clawstash-copy="first" disabled>Copy</button></span></summary>
+      <summary><button type="button" data-clawstash-copy="second" disabled>Copy</button></summary>
+      <pre id="first">First example</pre><pre id="second">Second example</pre>
+    </details>
+    <p data-clawstash-copy-fallback="first">First hint</p>
+    <p data-clawstash-copy-fallback="second">Second hint</p>
+  `);
+  expect([...doc.querySelectorAll('p')].map((hint) => hint.hidden)).toEqual([true, false]);
+});
+
+it('keeps hints available for buttons in hidden or inert containers', () => {
+  const { doc } = renderReport(`
+    <div hidden><button type="button" data-clawstash-copy="concealed" disabled>Copy</button></div>
+    <div inert><button type="button" data-clawstash-copy="inactive" disabled>Copy</button></div>
+    <pre id="concealed">First example</pre><pre id="inactive">Second example</pre>
+    <p data-clawstash-copy-fallback="concealed">First hint</p>
+    <p data-clawstash-copy-fallback="inactive">Second hint</p>
+    <p data-clawstash-copy-fallback>Report hint</p>
+  `);
+  expect([...doc.querySelectorAll('p')].map((hint) => hint.hidden)).toEqual([false, false, false]);
 });
 
 it('does not bind a same-origin document that is not the report srcdoc', () => {

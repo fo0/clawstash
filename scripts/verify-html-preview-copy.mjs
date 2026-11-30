@@ -16,19 +16,41 @@ const hostname = 'preview-copy.test';
 const target = 'pré:note.1';
 const expected = '  Example & text\nsecond line: café  ';
 const secondText = 'Another example.';
+const foldedText = 'Text from the other preview.';
+const stashName = 'HTML preview example';
 const report = `<!doctype html><html lang="en"><body>
   <button id="copy" type="button" data-clawstash-copy="${target}" disabled>
     <span data-clawstash-copy-label>Copy example</span>
   </button>
-  <button id="second" type="button" data-clawstash-copy="second-text" disabled>
-    <span aria-hidden="true">+</span><span data-clawstash-copy-label>Copy another example</span>
-  </button>
+  <details id="copy-summary"><summary>
+    <button id="second" type="button" data-clawstash-copy="second-text" disabled>
+      <span aria-hidden="true">+</span><span data-clawstash-copy-label>Copy another example</span>
+    </button>
+  </summary></details>
+  <p data-clawstash-copy-fallback="second-text">Summary hint</p>
   <button id="blank" type="button" data-clawstash-copy="blank-text" disabled>Blank</button>
   <button id="unmarked" type="button" disabled>Unmarked</button>
+  <div hidden><button type="button" data-clawstash-copy="hidden-text" disabled>Hidden</button></div>
+  <div inert><button id="inert" type="button" data-clawstash-copy="inert-text" disabled>Inert</button></div>
+  <p data-clawstash-copy-fallback="hidden-text">Hidden hint</p>
+  <p data-clawstash-copy-fallback="inert-text">Inert hint</p>
+  <button id="cr" type="button" data-clawstash-copy="cr-text" disabled>Copy CR text</button>
+  <span role="status" data-clawstash-copy-status="cr-text"></span>
   <span role="status" data-clawstash-copy-status="${target}"></span>
   <p data-clawstash-copy-fallback="${target}">Open the text to copy it manually.</p>
-  <details><summary>Read text</summary><pre id="${target}">  Example &amp; <b>text</b>\nsecond line: café  </pre>
-    <pre id="second-text">${secondText}</pre><pre id="blank-text"> &#9; </pre></details>
+  <details id="payload"><summary>Read text</summary><pre id="${target}">  Example &amp; <b>text</b>\nsecond line: café  </pre>
+    <pre id="second-text">${secondText}</pre><pre id="blank-text"> &#9; </pre>
+    <pre id="hidden-text">Hidden example</pre><pre id="inert-text">Inert example</pre>
+    <pre id="cr-text">First&#13;second</pre></details>
+</body></html>`;
+const foldedReport = `<!doctype html><html lang="en"><body>
+  <details><summary>Show copy control</summary>
+    <button type="button" data-clawstash-copy="folded-text" disabled>Copy folded text</button>
+    <pre id="folded-text">${foldedText}</pre>
+  </details>
+  <span role="status" data-clawstash-copy-status="folded-text"></span>
+  <p data-clawstash-copy-fallback="folded-text">Open the details to copy manually.</p>
+  <p data-clawstash-copy-fallback>Manual copy is available in the details.</p>
 </body></html>`;
 
 function startApp(dir, children) {
@@ -158,6 +180,12 @@ async function instrumentWrites(page) {
       const writeText = navigator.clipboard.writeText.bind(navigator.clipboard);
       navigator.clipboard.writeText = (text) => {
         calls.modern++;
+        if (calls.mode === 'defer-modern') {
+          calls.mode = 'normal';
+          return new Promise((_, reject) => {
+            window.rejectPreviewCopy = () => reject(new Error('Delayed refusal'));
+          });
+        }
         if (calls.mode !== 'normal') return Promise.reject(new Error('Copy refused'));
         const state = {
           focused: document.hasFocus(),
@@ -191,7 +219,7 @@ async function checkOrigin(browser, origin, path, secure) {
       if (response.status() >= 400) errors.push(`${response.status()} ${url.pathname}`);
     });
     await page.goto(origin + path, { waitUntil: 'domcontentloaded', timeout: 60_000 });
-    const iframe = page.locator('iframe.html-preview');
+    const iframe = page.locator('iframe.html-preview[title="Preview of example.html"]');
     try {
       await iframe.waitFor({ timeout: 20_000 });
     } catch (error) {
@@ -203,9 +231,9 @@ async function checkOrigin(browser, origin, path, secure) {
     const frame = iframe.contentFrame();
     const button = frame.locator('#copy');
     const second = frame.locator('#second');
-    const status = frame.locator('[data-clawstash-copy-status]');
-    const hint = frame.locator('[data-clawstash-copy-fallback]');
-    const text = frame.locator('details');
+    const status = frame.locator(`[data-clawstash-copy-status="${target}"]`);
+    const hint = frame.locator(`[data-clawstash-copy-fallback="${target}"]`);
+    const text = frame.locator('#payload');
     assert.equal(await page.evaluate(() => isSecureContext), secure);
     assert.equal(await text.evaluate(() => isSecureContext), secure);
     assert.equal(
@@ -217,6 +245,30 @@ async function checkOrigin(browser, origin, path, secure) {
     assert.equal(await frame.locator('#blank').isDisabled(), true);
     assert.equal(await frame.locator('#unmarked').isDisabled(), true);
     await hint.waitFor({ state: 'hidden' });
+    await frame
+      .locator('[data-clawstash-copy-fallback="second-text"][hidden]')
+      .waitFor({ state: 'attached' });
+    await frame
+      .locator('[data-clawstash-copy-fallback="hidden-text"]')
+      .waitFor({ state: 'visible' });
+    await frame
+      .locator('[data-clawstash-copy-fallback="inert-text"]')
+      .waitFor({ state: 'visible' });
+    assert.equal(await frame.locator('#inert').isDisabled(), true);
+
+    const other = page.frameLocator('iframe.html-preview[title="Preview of folded.html"]');
+    const folded = other.locator('details');
+    const foldedButton = other.locator('button[data-clawstash-copy="folded-text"]');
+    const foldedHints = ['', 'folded-text'].map((id) =>
+      other.locator(`[data-clawstash-copy-fallback="${id}"]`),
+    );
+    const checkFoldedHints = async (state) => {
+      for (const hint of foldedHints) await hint.waitFor({ state });
+    };
+    await foldedButton.waitFor({ state: 'attached' });
+    assert.equal(await foldedButton.isVisible(), false);
+    assert.equal(await folded.evaluate((node) => node.open), false);
+    await checkFoldedHints('visible');
 
     const distractions = [];
     page.on('framenavigated', () => distractions.push('navigation'));
@@ -292,6 +344,58 @@ async function checkOrigin(browser, origin, path, secure) {
     await hint.waitFor({ state: 'hidden' });
     assert.equal(await button.locator('span').textContent(), 'Copy example');
     assert.equal(await text.evaluate((node) => node.open), false);
+    assert.equal(await frame.locator('#copy-summary').evaluate((node) => node.open), false);
+
+    await folded.locator('summary').click();
+    await foldedButton.waitFor({ state: 'visible' });
+    await checkFoldedHints('hidden');
+    const foldedCopied = other.getByRole('status').filter({ hasText: /^Copied$/ });
+    if (secure) {
+      const appButton = page.getByRole('button', { name: 'Copy stash name to clipboard' });
+      for (const [next, nextText, copied] of [
+        [foldedButton, foldedText, foldedCopied],
+        [appButton, stashName, appButton.and(page.locator('[title="Copied!"]'))],
+      ]) {
+        await mode('defer-modern');
+        await button.click();
+        const before = await calls();
+        assert.equal(before.mode, 'normal');
+        await next.click();
+        // Wait for the newer write to settle before rejecting the older one.
+        await copied.waitFor();
+        assert.equal(await paste(page), nextText);
+        await page.evaluate(() => window.rejectPreviewCopy());
+        assert.equal(await paste(page), nextText);
+        assert.deepEqual(await calls(), { ...before, modern: before.modern + 1 });
+        assert.equal(await status.textContent(), 'Copied');
+      }
+      console.log('HTTPS: older rejected copy did not replace newer clipboard data or feedback.');
+    } else {
+      await foldedButton.press('Space');
+      await foldedCopied.waitFor();
+      assert.equal(await paste(page), foldedText);
+    }
+    assert.equal(await folded.evaluate((node) => node.open), true);
+    await folded.locator('summary').click();
+    await foldedButton.waitFor({ state: 'hidden' });
+    await checkFoldedHints('visible');
+    console.log(
+      `${secure ? 'HTTPS' : 'HTTP'}: hint follows the button, including details and summary.`,
+    );
+
+    await mode('reject-modern');
+    const beforeCR = await calls();
+    await frame.locator('#cr').click();
+    await frame
+      .locator('[data-clawstash-copy-status="cr-text"]')
+      .filter({ hasText: /^Copy failed/ })
+      .waitFor();
+    assert.deepEqual(await calls(), { ...beforeCR, modern: beforeCR.modern + (secure ? 1 : 0) });
+    assert.equal(await paste(page), secure ? stashName : foldedText);
+    console.log(
+      `${secure ? 'HTTPS' : 'HTTP'}: legacy refusal preserved the clipboard for literal CR.`,
+    );
+
     assert.equal(await iframe.getAttribute('sandbox'), 'allow-same-origin');
     assert.deepEqual(distractions, []);
     assert.deepEqual(errors, []);
@@ -319,8 +423,11 @@ try {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      name: 'HTML preview example',
-      files: [{ filename: 'example.html', language: 'html', content: report }],
+      name: stashName,
+      files: [
+        { filename: 'example.html', language: 'html', content: report },
+        { filename: 'folded.html', language: 'html', content: foldedReport },
+      ],
     }),
     signal: AbortSignal.timeout(30_000),
   });
