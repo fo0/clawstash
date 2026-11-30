@@ -22,11 +22,14 @@ export function useCopyToast() {
   }, []);
 
   const handleCopy = useCallback(async (value: string, label: string) => {
-    const success = await copyToClipboard(value);
-    setCopyNotice(success ? `"${label}" copied` : `Copying "${label}" failed`);
-    setCopyFailed(!success);
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => setCopyNotice(null), COPY_TOAST_DURATION_MS);
+    await copyToClipboard(value, {
+      onCurrentResult: (success) => {
+        setCopyNotice(success ? `"${label}" copied` : `Copying "${label}" failed`);
+        setCopyFailed(!success);
+        if (timerRef.current) clearTimeout(timerRef.current);
+        timerRef.current = setTimeout(() => setCopyNotice(null), COPY_TOAST_DURATION_MS);
+      },
+    });
   }, []);
 
   return { copyNotice, copyFailed, handleCopy };
