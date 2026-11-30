@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import TokensTab from '../TokensTab';
 import { api } from '../../../api';
-import { copyToClipboard } from '../../../utils/clipboard';
 import { AGENT_TOKEN_PLACEHOLDER } from '../api-data';
 
 // The banner under test only exists while `newlyCreated` is set, i.e. after a
@@ -18,12 +17,15 @@ vi.mock('../../../api', () => ({
   },
 }));
 
-vi.mock('../../../utils/clipboard', () => ({
-  copyToClipboard: vi.fn().mockResolvedValue(true),
-}));
+const mockedCopy = vi.fn<Clipboard['writeText']>().mockResolvedValue(undefined);
+beforeEach(() => {
+  vi.stubGlobal(
+    'navigator',
+    Object.assign(Object.create(window.navigator), { clipboard: { writeText: mockedCopy } }),
+  );
+});
 
 const mockedApi = vi.mocked(api);
-const mockedCopy = vi.mocked(copyToClipboard);
 
 const BASE = 'https://stash.example.com';
 const FRESH_TOKEN = 'cs_freshly_minted_secret_value';
@@ -31,6 +33,7 @@ const FRESH_TOKEN = 'cs_freshly_minted_secret_value';
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
 });
 
 function renderTab() {
