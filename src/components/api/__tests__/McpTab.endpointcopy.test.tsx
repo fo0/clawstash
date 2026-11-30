@@ -1,18 +1,20 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import McpTab from '../McpTab';
-import { copyToClipboard } from '../../../utils/clipboard';
 
-vi.mock('../../../utils/clipboard', () => ({
-  copyToClipboard: vi.fn().mockResolvedValue(true),
-}));
-
-const mockedCopy = vi.mocked(copyToClipboard);
+const mockedCopy = vi.fn<Clipboard['writeText']>().mockResolvedValue(undefined);
+beforeEach(() => {
+  vi.stubGlobal(
+    'navigator',
+    Object.assign(Object.create(window.navigator), { clipboard: { writeText: mockedCopy } }),
+  );
+});
 
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
 });
 
 function renderTab() {

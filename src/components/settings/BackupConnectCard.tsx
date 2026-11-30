@@ -81,14 +81,14 @@ export default function BackupConnectCard({ response, onUpdated }: Props) {
     return () => clearTimeout(timer);
   }, [confirmDisconnect]);
 
-  const handleCopyCode = async (code: string) => {
-    const ok = await copyToClipboard(code);
-    setCodeCopied(ok ? 'copied' : 'failed');
-    // Track the reset timer so a repeated copy re-arms the full display
-    // window instead of the first timer cutting the second notice short.
-    if (copyResetTimer.current) clearTimeout(copyResetTimer.current);
-    copyResetTimer.current = setTimeout(() => setCodeCopied('idle'), COPY_TOAST_DURATION_MS);
-  };
+  const handleCopyCode = (code: string) =>
+    copyToClipboard(code, {
+      onCurrentResult: (ok) => {
+        setCodeCopied(ok ? 'copied' : 'failed');
+        if (copyResetTimer.current) clearTimeout(copyResetTimer.current);
+        copyResetTimer.current = setTimeout(() => setCodeCopied('idle'), COPY_TOAST_DURATION_MS);
+      },
+    });
 
   const stopPolling = () => {
     cancelledRef.current = true;

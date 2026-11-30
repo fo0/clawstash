@@ -1,4 +1,54 @@
 let latestRequest = 0;
+const MAX_GESTURE_WAIT_MS = 500;
+
+let writing = false;
+let wakeWaiter: ((available: boolean) => void) | undefined;
+
+// Only the latest click can wait; expiring it neither starts a write nor
+// unlocks a native operation still in flight.
+function waitForWriter(signal: AbortSignal): Promise<boolean> {
+  return new Promise((resolve) => {
+    const cancel = () => finish(false);
+    const finish = (available: boolean) => {
+      signal.removeEventListener('abort', cancel);
+      wakeWaiter = undefined;
+      resolve(available);
+    };
+    wakeWaiter = finish;
+    signal.addEventListener('abort', cancel, { once: true });
+  });
+}
+
+// A native refusal can arrive on a later task even without a permission
+// prompt. Permit its fallback briefly, but not after a different gesture.
+function watchCopyGesture() {
+  const active = document.activeElement;
+  const frameDoc = active instanceof HTMLIFrameElement ? active.contentDocument : null;
+  const controller = new AbortController();
+  const stop = () => controller.abort();
+  const options = { capture: true, passive: true, signal: controller.signal };
+  for (const doc of [document, frameDoc]) {
+    for (const event of ['pointerdown', 'keydown', 'copy', 'cut', 'paste']) {
+      doc?.addEventListener(event, stop, options);
+    }
+  }
+  window.addEventListener('blur', stop, { signal: controller.signal });
+  const deadline = performance.now() + MAX_GESTURE_WAIT_MS;
+  const timer = setTimeout(stop, MAX_GESTURE_WAIT_MS);
+  return {
+    signal: controller.signal,
+    current: () =>
+      !controller.signal.aborted &&
+      performance.now() < deadline &&
+      document.activeElement === active &&
+      document.hasFocus() &&
+      navigator.userActivation?.isActive !== false,
+    dispose: () => {
+      clearTimeout(timer);
+      stop();
+    },
+  };
+}
 
 interface CopyOptions {
   isCurrent?: () => boolean;
@@ -17,17 +67,41 @@ export async function copyToClipboard(
 ): Promise<boolean> {
   const request = ++latestRequest;
   const isLatest = () => request === latestRequest && isCurrent?.() !== false;
-  let copied = false;
-  // Try modern Clipboard API first
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      copied = true;
+  wakeWaiter?.(false);
+  if (!isLatest()) return false;
+  let gesture: ReturnType<typeof watchCopyGesture> | undefined;
+  if (writing) {
+    gesture = watchCopyGesture();
+    if (
+      !(await waitForWriter(gesture.signal)) ||
+      !isLatest() ||
+      !gesture.current() ||
+      !navigator.userActivation?.isActive
+    ) {
+      gesture.dispose();
+      if (isLatest()) onCurrentResult?.(false);
+      return false;
     }
-  } catch {
-    // Clipboard API failed (no focus, permissions), try fallback.
   }
-  if (!copied && isLatest()) copied = copyWithLegacyTextarea(text, isLatest);
+  let copied = false;
+  writing = true;
+  try {
+    try {
+      if (navigator.clipboard?.writeText) {
+        gesture ??= watchCopyGesture();
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      }
+    } catch {
+      // Clipboard API failed (no focus, permissions), try fallback.
+    }
+    if (!copied && isLatest() && (!gesture || gesture.current()))
+      copied = copyWithLegacyTextarea(text, isLatest);
+  } finally {
+    gesture?.dispose();
+    writing = false;
+    wakeWaiter?.(true);
+  }
   if (onCurrentResult && isLatest()) onCurrentResult(copied);
   return copied;
 }

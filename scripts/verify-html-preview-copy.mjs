@@ -180,10 +180,21 @@ async function instrumentWrites(page) {
       const writeText = navigator.clipboard.writeText.bind(navigator.clipboard);
       navigator.clipboard.writeText = (text) => {
         calls.modern++;
+        if (calls.mode === 'hold-success') {
+          calls.mode = 'normal';
+          // Perform the native write under the original click; delay only its
+          // acknowledgement. This is not a Chromium out-of-order reproduction.
+          let release;
+          const held = new Promise((resolve) => {
+            release = resolve;
+          });
+          window.finishPreviewCopy = release;
+          return writeText(text).then(() => held);
+        }
         if (calls.mode === 'defer-modern') {
           calls.mode = 'normal';
           return new Promise((_, reject) => {
-            window.rejectPreviewCopy = () => reject(new Error('Delayed refusal'));
+            window.finishPreviewCopy = () => reject(new Error('Delayed refusal'));
           });
         }
         if (calls.mode !== 'normal') return Promise.reject(new Error('Copy refused'));
@@ -350,27 +361,75 @@ async function checkOrigin(browser, origin, path, secure) {
     await foldedButton.waitFor({ state: 'visible' });
     await checkFoldedHints('hidden');
     const foldedCopied = other.getByRole('status').filter({ hasText: /^Copied$/ });
+    const appButton = page.getByRole('button', { name: 'Copy stash name to clipboard' });
+    const appCopied = appButton.and(page.locator('[title="Copied!"]'));
     if (secure) {
-      const appButton = page.getByRole('button', { name: 'Copy stash name to clipboard' });
-      for (const [next, nextText, copied] of [
-        [foldedButton, foldedText, foldedCopied],
-        [appButton, stashName, appButton.and(page.locator('[title="Copied!"]'))],
+      for (const [older, newer, newText, copied] of [
+        [button, foldedButton, foldedText, foldedCopied],
+        [button, appButton, stashName, appCopied],
+        [appButton, foldedButton, foldedText, foldedCopied],
       ]) {
-        await mode('defer-modern');
-        await button.click();
-        const before = await calls();
-        assert.equal(before.mode, 'normal');
-        await next.click();
-        // Wait for the newer write to settle before rejecting the older one.
-        await copied.waitFor();
-        assert.equal(await paste(page), nextText);
-        await page.evaluate(() => window.rejectPreviewCopy());
-        assert.equal(await paste(page), nextText);
-        assert.deepEqual(await calls(), { ...before, modern: before.modern + 1 });
-        assert.equal(await status.textContent(), 'Copied');
+        for (const held of ['hold-success', 'defer-modern']) {
+          await mode(held);
+          await older.click();
+          try {
+            const before = await calls();
+            assert.equal(before.mode, 'normal');
+            // Release after the next handler in its click task, in the parent
+            // realm (the preview itself must not run any report scripts).
+            const handle = await newer.elementHandle();
+            await page.evaluate((el) => {
+              el.ownerDocument.defaultView.addEventListener(
+                'click',
+                () => window.finishPreviewCopy(),
+                { once: true },
+              );
+            }, handle);
+            await newer.click();
+            await copied.waitFor();
+            assert.equal(await paste(page), newText);
+            assert.deepEqual(await calls(), { ...before, modern: before.modern + 1 });
+          } finally {
+            await page.evaluate(() => window.finishPreviewCopy());
+          }
+        }
       }
-      console.log('HTTPS: older rejected copy did not replace newer clipboard data or feedback.');
+      // If A is still in flight after B's click turn, B must fail now. It
+      // must never wake later and overwrite an unrelated keyboard copy.
+      await mode('defer-modern');
+      await button.click();
+      try {
+        await foldedButton.click();
+        await other
+          .getByRole('status')
+          .filter({ hasText: /^Copy failed/ })
+          .waitFor();
+        const field = page.locator('body');
+        await field.evaluate((body) => {
+          const input = document.createElement('textarea');
+          input.id = 'independent-copy';
+          body.append(input);
+        });
+        const manual = page.locator('#independent-copy');
+        await manual.fill('Independent keyboard copy');
+        await manual.press('Control+A');
+        await manual.press('Control+C');
+        await page.evaluate(() => window.finishPreviewCopy());
+        assert.equal(await paste(page), 'Independent keyboard copy');
+        await manual.evaluate((el) => el.remove());
+      } finally {
+        await page.evaluate(() => window.finishPreviewCopy());
+      }
+      await appButton.click();
+      await appCopied.waitFor();
+      assert.equal(await paste(page), stashName);
+      console.log(
+        'HTTPS: real writes with held acknowledgement, refusal, busy failure, independent copy and retry passed.',
+      );
     } else {
+      await button.click();
+      await appButton.click();
+      assert.equal(await paste(page), stashName);
       await foldedButton.press('Space');
       await foldedCopied.waitFor();
       assert.equal(await paste(page), foldedText);

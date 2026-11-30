@@ -50,18 +50,20 @@ export function useCodeBlockCopy(): UseCodeBlockCopyReturn {
       const found = findCodeCopyTarget(event.target as Element | null, root);
       if (!found) return;
       event.preventDefault();
-      void copyToClipboard(found.code).then((success) => {
-        // Clear the previous button's feedback first — rapid clicks across
-        // different blocks would otherwise leave a stale "Copied!" behind.
-        reset();
-        if (!document.contains(found.button)) return;
-        activeButtonRef.current = found.button;
-        setCodeCopyState(found.button, success ? 'copied' : 'failed');
-        setAnnouncement(success ? 'Code copied to clipboard' : 'Copy failed');
-        timerRef.current = setTimeout(() => {
+      void copyToClipboard(found.code, {
+        isCurrent: () => document.contains(found.button),
+        onCurrentResult: (success) => {
+          // Clear the previous button's feedback first — rapid clicks across
+          // different blocks would otherwise leave a stale "Copied!" behind.
           reset();
-          setAnnouncement('');
-        }, COPY_TOAST_DURATION_MS);
+          activeButtonRef.current = found.button;
+          setCodeCopyState(found.button, success ? 'copied' : 'failed');
+          setAnnouncement(success ? 'Code copied to clipboard' : 'Copy failed');
+          timerRef.current = setTimeout(() => {
+            reset();
+            setAnnouncement('');
+          }, COPY_TOAST_DURATION_MS);
+        },
       });
     },
     [reset],
