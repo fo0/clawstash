@@ -6,11 +6,11 @@ Setup hints, runtime quirks and operational details for ClawStash. CLAUDE.md has
 
 Moved from `CLAUDE.md -> Tech Stack` (context budget, v1.56.0).
 
-TypeScript 6 (strict, ESM) · Next.js 16 App Router + React 19 · Node >= 22 in practice (`engines` still says 20.9 -- _Runtime & process model_ below) · SQLite via better-sqlite3 13 · Zod 3 · `@modelcontextprotocol/sdk` 1.32 · vitest 4 · ESLint 9 flat · Prettier 3.9 · Docker -> GHCR · npm. Versions: `package.json`.
+TypeScript 6 (strict, ESM) · Next.js 16 App Router + React 19 · Node `^22.23.4 || ^24.22.1 || >=26.12.1` (CVE-2026-111497 floor -- _Runtime & process model_ below) · SQLite via better-sqlite3 13 · Zod 3 · `@modelcontextprotocol/sdk` 1.32 · vitest 4 · ESLint 9 flat · Prettier 3.9 · Docker -> GHCR · npm. Versions: `package.json`.
 
 ## Runtime & process model
 
-- **Node >= 22 in practice, although `engines` still declares `>=20.9.0`.** `better-sqlite3` 13 needs 22, and CI + the Docker image both run Node 26 -- so 20.x is a declared floor nothing is tested on. Treat 22 as the real minimum until `engines` is corrected.
+- **Node `^22.23.4 || ^24.22.1 || >=26.12.1`** (`engines`, #810). Each bound is the first patch of its line with the fix for CVE-2026-111497 ("Node2Shell", out-of-bounds write in the Brotli decoder); Node 20 and the odd majors 23/25 are EOL without a fix. CI runs the newest 26.x (`check-latest: true` on every `actions/setup-node` step), the Docker image pins `node:26-slim` by index digest. Raising a bound: `package.json` + the lockfile root entry + this line.
 - Next.js dev server runs on port 3000 with both frontend and API routes in one process.
 - In production, `next start` serves the full application (no separate frontend/backend).
 - Next.js standalone output mode is used for Docker (minimal `node server.js` deployment).
@@ -25,7 +25,7 @@ TypeScript 6 (strict, ESM) · Next.js 16 App Router + React 19 · Node >= 22 in 
 
 ## Docker
 
-- Multi-stage build with Node 26-slim; requires `python3` / `make` / `g++` for the `better-sqlite3` native addon compilation.
+- Multi-stage build with Node 26-slim, pinned by multi-arch index digest (tag kept for Dependabot, which bumps the digest weekly; the digest must carry Node >= 26.12.1); requires `python3` / `make` / `g++` for the `better-sqlite3` native addon compilation.
 - Docker volume maps to `/app/data` for database persistence.
 - `docker-entrypoint.sh` starts as root, chowns the data dir (fixes root-owned bind mounts), then drops to `node` (uid 1000) via `setpriv` -- there is deliberately **no** `USER` directive in the Dockerfile.
 
@@ -46,7 +46,7 @@ TypeScript 6 (strict, ESM) · Next.js 16 App Router + React 19 · Node >= 22 in 
 
 ### Toolchain quirk: `localStorage` in jsdom tests depends on the Node version
 
-`quality.yml` pins `node-version: '26'`, while `engines` says `>=20.9` and most machines run 22. That gap is not cosmetic for the test suite:
+`quality.yml` pins `node-version: '26'`, while `engines` also admits 22.x and most machines run 22. That gap is not cosmetic for the test suite:
 
 - Node 24+ defines `localStorage` / `sessionStorage` on `globalThis` itself. Without `--localstorage-file` the accessor yields `undefined` or throws.
 - Vitest's jsdom environment only copies the window keys the Node global does not already carry, and its `window` **is** `globalThis` -- so jsdom's own Storage is unreachable and a bare `localStorage.setItem(...)` in a component test fails with `Cannot read properties of undefined`.
