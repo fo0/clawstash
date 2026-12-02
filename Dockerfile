@@ -1,5 +1,15 @@
+# Base image: Node 26 pinned by the multi-arch index DIGEST, not the mutable tag
+# alone, so a rebuild of the same commit gets the same base and a re-pushed or
+# stale cached tag cannot swap in an older Node. The digest must carry
+# Node >= 26.12.1, the first 26.x with the fix for CVE-2026-111497
+# ("Node2Shell", out-of-bounds write in the Brotli decoder); at the time of
+# pinning it resolves to Node 26.14.0. The tag stays for readability and for
+# Dependabot (`docker` entry in .github/dependabot.yml), which bumps the
+# digest weekly. Written out on each FROM rather than through an ARG:
+# Dependabot does not resolve `${ARG}` in FROM lines.
+
 # === Stage 1: Build ===
-FROM node:26-slim AS builder
+FROM node:26-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS builder
 
 WORKDIR /app
 
@@ -20,7 +30,7 @@ RUN mkdir -p public
 RUN npm run build
 
 # === Stage 2: Production ===
-FROM node:26-slim
+FROM node:26-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
 
 WORKDIR /app
 

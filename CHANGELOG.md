@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ## [Unreleased]
 
+### Security
+
+- ClawStash now requires a Node.js runtime with the fix for CVE-2026-111497 ("Node2Shell", an out-of-bounds write in Node's Brotli decoder) (#810). `engines.node` is `^22.23.4 || ^24.22.1 || >=26.12.1` instead of `>=20.9.0`; Node 20 and the odd majors 23/25 are end-of-life without a fix, and `npm install` warns on them. The Docker image's `node:26-slim` base is pinned by its multi-arch index digest (Node 26.14.0 at the time of pinning), and CI resolves the newest Node 26 on every run instead of a cached older one.
+
 ### Fixed
 
 - Uploading an HTML (or other text) file in the web GUI no longer turns it into a base64 attachment when it is not plain UTF-8 (#805). A UTF-8 or UTF-16 byte-order mark (Windows / PowerShell) now decides the encoding, and a file with a known text extension (`html`, `xml`, `md`, `csv`, `json`, …) that is not valid UTF-8 and holds no NUL byte is read as Windows-1252, so German umlauts survive. The editor gained a per-file "Binary" checkbox next to "Attachment": unticking it decodes a base64 file back into text (it renders again; bytes that are not text stay binary with a note), ticking it stores a text file's UTF-8 bytes as base64.

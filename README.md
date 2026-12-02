@@ -166,7 +166,7 @@ Create API tokens in the web GUI under **Settings > API & Tokens** (scopes: `rea
 
 ## Development
 
-**Prerequisites:** Node.js 22+ in practice. `package.json` declares `engines: { "node": ">=20.9.0" }`, so `npm install` prints an `EBADENGINE` warning below 20.9 — but `better-sqlite3` 13.x declares `engines: { "node": ">=22" }`, which warns on Node 20.x and 21.x as well. Docker and CI run Node 26.
+**Prerequisites:** Node.js 22.23.4+, 24.22.1+ or 26.12.1+. `package.json` declares `engines: { "node": "^22.23.4 || ^24.22.1 || >=26.12.1" }` — the first patch of each supported line with the fix for CVE-2026-111497 ("Node2Shell", Brotli decoder out-of-bounds write); Node 20 and the odd majors 23/25 are EOL without a fix. Any other version draws an `EBADENGINE` warning from `npm install`. Docker and CI run Node 26.
 
 ```bash
 git clone https://github.com/fo0/clawstash.git

@@ -100,7 +100,7 @@ docker compose up -d
 
 ## Node.js (without Docker)
 
-**Prerequisites:** Node.js 22+ in practice — `package.json` declares `engines: { "node": ">=20.9.0" }`, but `better-sqlite3` 13.x declares `engines: { "node": ">=22" }`, so Node 20.x/21.x draw an `EBADENGINE` warning for it. Docker and CI run Node 26.
+**Prerequisites:** Node.js 22.23.4+, 24.22.1+ or 26.12.1+ — `package.json` declares `engines: { "node": "^22.23.4 || ^24.22.1 || >=26.12.1" }`, the first patched release of each supported line for CVE-2026-111497 ("Node2Shell", Brotli decoder out-of-bounds write). Node 20 and the odd majors 23/25 are EOL without a fix. Docker and CI run Node 26.
 
 ### Development
 
@@ -221,7 +221,7 @@ Triggered manually via `workflow_dispatch` (GitHub → **Actions** tab); there i
 ## Architecture Notes
 
 - Next.js standalone output mode for minimal Docker images
-- Multi-stage Docker build with Node 26-slim
+- Multi-stage Docker build with Node 26-slim, pinned by index digest (Dependabot bumps it)
 - `better-sqlite3` requires native compilation (python3/make/g++ in build stage)
 - Single process serves frontend + API + MCP endpoint
 - SQLite WAL mode for concurrent read performance
