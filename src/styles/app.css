@@ -120,6 +120,12 @@ body {
 
 /* === App Layout === */
 .app {
+  /* Containing block for every absolutely positioned descendant. Without one,
+     an `.sr-only` deep inside a scroller resolves against the viewport-sized
+     initial containing block, escapes the scroller's clip and grows the
+     document by the scroller's full content height — the wheel then chains
+     to the page and drags the whole shell (sidebar, footer) off screen. */
+  position: relative;
   display: flex;
   height: 100vh;
   overflow: hidden;
@@ -134,6 +140,9 @@ body {
 }
 
 .main-content {
+  /* Positioned so absolutely positioned content (`.sr-only`) scrolls with the
+     content instead of overflowing `.app` — see the note there. */
+  position: relative;
   flex: 1;
   overflow-y: auto;
   padding: 28px 40px;
@@ -645,6 +654,7 @@ body {
 }
 
 .sidebar-list {
+  position: relative; /* containing block for `.sr-only` rows — see `.app` */
   flex: 1;
   overflow-y: auto;
   padding: 0 8px;
