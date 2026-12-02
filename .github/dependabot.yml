@@ -10,6 +10,10 @@ updates:
         applies-to: security-updates
         patterns: ['*']
         update-types: ['minor', 'patch']
+      # react and react-dom must move in lockstep with their type packages;
+      # separate PRs fail on the peer-dependency mismatch.
+      react:
+        patterns: ['react', 'react-dom', '@types/react', '@types/react-dom']
     ignore:
       # eslint major: peer-dep conflicts (eslint-config-next still pins ^9)
       - dependency-name: 'eslint'

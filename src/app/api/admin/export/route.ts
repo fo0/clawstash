@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import archiver from 'archiver';
+import { ZipArchive } from 'archiver';
 import { getDb } from '@/server/singleton';
 import { checkAdmin, getRequestInfo } from '@/app/api/_helpers';
 import { quoteLogValue } from '@/server/log-sanitize';
@@ -39,7 +39,7 @@ export async function GET(req: NextRequest) {
     // Note: exportAllData() above still loads all DB rows into JS objects,
     // so total heap usage scales with the DB size — streaming the archiver
     // output avoids a second full-ZIP copy in the `chunks` buffer.
-    const archive = archiver('zip', { zlib: { level: 9 } });
+    const archive = new ZipArchive({ zlib: { level: 9 } });
 
     // Set once the consumer is gone (client disconnect / `stream.cancel()`).
     // Without it the archiver kept zipping the whole DB into a controller that
