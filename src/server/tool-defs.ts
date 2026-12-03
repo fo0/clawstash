@@ -4,7 +4,7 @@
  * All tool names, descriptions, Zod schemas, and return type descriptions
  * are defined here ONCE. Consumed by:
  * - server/mcp-server.ts  → server.tool() registration (Zod schemas + descriptions)
- * - server/mcp-spec.ts    → MCP spec generation (Zod → JSON Schema via zodToJsonSchema)
+ * - server/mcp-spec.ts    → MCP spec generation (Zod → JSON Schema via z.toJSONSchema)
  * - /api/mcp-tools        → Frontend tool list endpoint
  */
 import { z } from 'zod';
@@ -73,14 +73,14 @@ export const FileInputSchema = z
 // Reject empty-string tags so MCP callers cannot silently push blank pills
 // (mirrors the REST `TagsSchema` constraint in src/server/validation.ts).
 const McpTagsSchema = z.array(z.string().min(1).max(MAX_TAG_LENGTH)).max(MAX_TAGS);
-// Reject arrays explicitly — `z.record(z.unknown())` accepts them in Zod 3
-// (typeof [] === 'object') but `safeParseMetadata` discards arrays on read.
+// Reject arrays explicitly — `safeParseMetadata` discards them on read.
+// `z.record` refuses arrays itself; the refinement keeps the rule explicit.
 // Depth cap mirrors the REST `MetadataSchema` (see validation.ts). Both
 // surfaces must agree, otherwise MCP and REST would diverge on payload
 // shape and clients could route deeply-nested metadata through whichever
 // boundary is more permissive. Closes BACKLOG #27.
 const McpMetadataSchema = z
-  .record(z.unknown())
+  .record(z.string(), z.unknown())
   .refine((val) => !Array.isArray(val), {
     message: 'Metadata must be an object, not an array',
   })

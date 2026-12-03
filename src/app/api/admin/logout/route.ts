@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
   // same per-IP throttle so a flood of POSTs cannot pin a sqlite connection.
   // Recorded AFTER token extraction so a malformed request (no Authorization
   // header) cannot burn the bucket.
-  const ip = getClientIp(req);
+  const ip = getClientIp(req, 'logout');
   const limit = checkAndRecordAuthAttempt('logout', ip);
   if (!limit.allowed) {
     return NextResponse.json(

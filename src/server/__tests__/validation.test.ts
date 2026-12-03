@@ -1,7 +1,10 @@
 import crypto from 'crypto';
 import { describe, it, expect } from 'vitest';
+import { z } from 'zod';
+import { TOOL_DEFS, getToolDef } from '../tool-defs';
 import {
   CreateStashSchema,
+  CreateTokenSchema,
   UpdateStashSchema,
   ImportStashRowSchema,
   ImportStashFileRowSchema,
@@ -9,6 +12,7 @@ import {
   ImportStashVersionFileRowSchema,
   MAX_METADATA_DEPTH,
   MAX_RECORD_ID_LENGTH,
+  MAX_TOKEN_SCOPES,
   maxObjectDepth,
   hasUniqueFilenames,
   isValidFilename,
@@ -293,5 +297,77 @@ describe('formatZodPath / formatZodError', () => {
     if (!parsed.success) {
       expect(formatZodError(parsed.error)).toContain('files[0].filename');
     }
+  });
+});
+
+/**
+ * GHSA-mrhx-c7xc-m3w5: before Zod 4.6.6 an oversized array was validated
+ * element by element and every failing element left an issue object behind, so
+ * one request could make the process allocate until it ran out of memory. The
+ * fixed versions check the length first — which only helps an array that HAS a
+ * maximum. Both halves are pinned here: the cap on every request array, and
+ * the bounded issue list.
+ */
+describe('oversized request arrays', () => {
+  const OVERSIZED = 100_000;
+  const baseFile = { filename: 'x.txt', content: 'x' };
+  const junk = () => new Array<unknown>(OVERSIZED).fill(1);
+
+  /** Every `type: "array"` node of a JSON Schema, with its path for the failure message. */
+  function arrayNodes(node: unknown, path = '$'): { path: string; maxItems: unknown }[] {
+    if (!node || typeof node !== 'object') return [];
+    const found: { path: string; maxItems: unknown }[] = [];
+    const obj = node as Record<string, unknown>;
+    if (obj.type === 'array') found.push({ path, maxItems: obj.maxItems });
+    for (const [k, v] of Object.entries(obj)) found.push(...arrayNodes(v, `${path}.${k}`));
+    return found;
+  }
+
+  const requestSchemas: [string, z.ZodType][] = [
+    ['CreateStashSchema', CreateStashSchema],
+    ['UpdateStashSchema', UpdateStashSchema],
+    ['CreateTokenSchema', CreateTokenSchema],
+    ...TOOL_DEFS.map((t): [string, z.ZodType] => [`MCP ${t.name}`, t.schema]),
+  ];
+
+  it.each(requestSchemas)('%s caps every array it accepts', (_name, schema) => {
+    const arrays = arrayNodes(z.toJSONSchema(schema, { io: 'input' }));
+    for (const a of arrays) {
+      expect(a.maxItems, `${a.path} has no .max()`).toEqual(expect.any(Number));
+    }
+  });
+
+  it('finds the arrays it is meant to guard', () => {
+    const paths = arrayNodes(z.toJSONSchema(CreateStashSchema, { io: 'input' })).map((a) => a.path);
+    expect(paths).toEqual(expect.arrayContaining(['$.properties.files', '$.properties.tags']));
+  });
+
+  it.each([
+    ['tags on create', CreateStashSchema, { files: [baseFile], tags: junk() }],
+    ['files on create', CreateStashSchema, { files: junk() }],
+    ['files on update', UpdateStashSchema, { files: junk() }],
+    ['token scopes', CreateTokenSchema, { scopes: junk() }],
+    [
+      'tags of the MCP create_stash tool',
+      getToolDef('create_stash').schema,
+      { files: [baseFile], tags: junk() },
+    ],
+  ] as [string, z.ZodType, unknown][])(
+    'rejects oversized %s with one issue, not one per element',
+    (_name, schema, input) => {
+      const parsed = schema.safeParse(input);
+      expect(parsed.success).toBe(false);
+      if (!parsed.success) {
+        expect(parsed.error.issues).toHaveLength(1);
+        expect(parsed.error.issues[0].code).toBe('too_big');
+      }
+    },
+  );
+
+  it('still folds duplicate token scopes within the cap', () => {
+    const parsed = CreateTokenSchema.safeParse({
+      scopes: new Array(MAX_TOKEN_SCOPES).fill('read'),
+    });
+    expect(parsed.success && parsed.data.scopes).toEqual(['read']);
   });
 });

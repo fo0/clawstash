@@ -37,7 +37,7 @@ export async function GET(req: NextRequest) {
   // a brute-force oracle indistinguishable from /api/tokens/validate.
   // Apply the same per-IP throttle (same `token-validate` scope) so the
   // attack cost is uniform across all token-validating endpoints.
-  const ip = getClientIp(req);
+  const ip = getClientIp(req, 'token-validate');
   const limit = checkAndRecordAuthAttempt('token-validate', ip);
   if (!limit.allowed) {
     return NextResponse.json(

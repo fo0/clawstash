@@ -45,7 +45,7 @@ export async function POST(req: NextRequest) {
   const inputPassword = parsed.data.password;
 
   // Now we have a real password attempt — apply the per-IP throttle.
-  const ip = getClientIp(req);
+  const ip = getClientIp(req, 'login');
   const limit = checkAndRecordAuthAttempt('login', ip);
   if (!limit.allowed) {
     return NextResponse.json(
