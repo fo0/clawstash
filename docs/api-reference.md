@@ -106,10 +106,11 @@ Every file in `files[]` carries these fields (create / update accept the first t
 | `/api/admin/import`  | POST   | Import data from ZIP   |
 
 > **`/api/admin/auth` rate limit.** 10 attempts per 15 minutes per client,
-> and 50 per 15 minutes across all clients; beyond either the answer is `429`
-> with a `Retry-After` header, the correct password included. A successful
-> login clears both counters. Which address counts as "the client" depends on
-> `TRUST_PROXY` — see [deployment.md](deployment.md#environment-variables).
+> and 50 per 15 minutes across all clients (`LOGIN_GLOBAL_MAX`, `0` = off);
+> beyond either the answer is `429` with a `Retry-After` header, the correct
+> password included. A successful login clears both counters. Which address
+> counts as "the client" depends on `TRUST_PROXY` — see
+> [deployment.md](deployment.md#environment-variables).
 
 > **`/api/admin/import` semantics.** Wipes all stash data (`stashes`,
 > `stash_files`, `stash_versions`, `stash_version_files`, `stash_relations`,

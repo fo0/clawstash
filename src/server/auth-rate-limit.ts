@@ -17,7 +17,8 @@
  *   is then keyed by a best-effort peer address (see `getClientIp`) that a
  *   hostile client can still vary, so it is not what stops a brute-force run.
  * - What stops it is the `login` ceiling: one counter shared by every client,
- *   which no header can move a request out of (see `LOGIN_GLOBAL_MAX`).
+ *   which no header can move a request out of (see `DEFAULT_LOGIN_GLOBAL_MAX`;
+ *   the operator sets it with `LOGIN_GLOBAL_MAX`, `0` turns it off).
  */
 import crypto from 'crypto';
 import { isIP } from 'net';
@@ -33,7 +34,7 @@ export const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 export const RATE_LIMIT_WINDOW_SEC = Math.floor(RATE_LIMIT_WINDOW_MS / 1000);
 export const RATE_LIMIT_MAX = 10; // max attempts per window per (scope, ip)
 /**
- * Ceiling on `login` attempts per window across ALL clients together.
+ * Default ceiling on `login` attempts per window across ALL clients together.
  *
  * The admin password is the one low-entropy secret behind this limiter (API
  * and session tokens are 192 random bits), and the per-client bucket above is
@@ -52,8 +53,40 @@ export const RATE_LIMIT_MAX = 10; // max attempts per window per (scope, ip)
  * ever holds the failures since the last login. It sits well above the
  * per-client limit so that one client, which is stopped at `RATE_LIMIT_MAX`,
  * cannot exhaust it alone.
+ *
+ * That cost is a lockout anyone can cause without credentials, so the ceiling
+ * is the operator's to set: `LOGIN_GLOBAL_MAX` (see `resolveLoginGlobalMax`).
+ * It stays ON by default, because the default deployment is the one with no
+ * trustworthy client address at all, and an unbounded online guess at the
+ * admin password costs more than a login form that is shut for a while.
  */
-export const LOGIN_GLOBAL_MAX = 50;
+export const DEFAULT_LOGIN_GLOBAL_MAX = 50;
+
+/**
+ * Resolve `LOGIN_GLOBAL_MAX` into the effective login ceiling.
+ *
+ * - unset / empty -> `DEFAULT_LOGIN_GLOBAL_MAX`
+ * - `0` -> no ceiling: only the per-client bucket limits `login`
+ * - any other non-negative integer -> that many attempts per window
+ * - anything else (negative, fractional, NaN, `"off"`) -> the default
+ *
+ * Same contract as `STASH_VERSION_LIMIT` (`resolveStashVersionLimit`). The
+ * fallback is deliberate: a typo must land on the protected default, never on
+ * an accidentally unbounded login.
+ *
+ * `0` is for a deployment whose per-client address cannot be forged — a
+ * reverse proxy that OVERWRITES `X-Forwarded-For` with the peer it saw, with
+ * `TRUST_PROXY` on — or one that limits `/api/admin/auth` at the proxy. There
+ * the ceiling adds nothing but the lockout. A value below `RATE_LIMIT_MAX`
+ * lets a single client exhaust it.
+ */
+export function resolveLoginGlobalMax(raw: string | undefined): number {
+  if (raw === undefined || raw.trim() === '') return DEFAULT_LOGIN_GLOBAL_MAX;
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 0) return DEFAULT_LOGIN_GLOBAL_MAX;
+  return parsed;
+}
+
 /**
  * Bucket key of the `login` ceiling. Per-client keys are `<scope>:<ip>` and
  * `ceiling` is not a scope, so no client-supplied address can produce it.
@@ -91,15 +124,12 @@ function key(scope: Scope, ip: string): string {
   return `${scope}:${ip}`;
 }
 
-function bucketMax(bucketKey: string): number {
-  return bucketKey === LOGIN_GLOBAL_KEY ? LOGIN_GLOBAL_MAX : RATE_LIMIT_MAX;
-}
-
 /**
  * Check the rate limit AND record the attempt as consumed.
  * Returns `{ allowed: false, retryAfter }` (in seconds) when the
  * threshold has been hit for this (scope, ip) — or, for `login`, when the
- * ceiling shared by all clients has been hit (`LOGIN_GLOBAL_MAX`).
+ * ceiling shared by all clients has been hit (`LOGIN_GLOBAL_MAX`, unless it
+ * is set to `0`).
  *
  * IMPORTANT: only call this once you actually have a real auth attempt
  * to evaluate (e.g. after parsing the body / extracting the token).
@@ -120,25 +150,29 @@ export function checkAndRecordAuthAttempt(
   ip: string,
 ): { allowed: boolean; retryAfter?: number } {
   const now = Date.now();
-  const keys = scope === 'login' ? [key(scope, ip), LOGIN_GLOBAL_KEY] : [key(scope, ip)];
+  // Read per call, not at module load: the limiter state outlives HMR reloads
+  // and tests set the variable per case. `0` leaves only the per-client bucket.
+  const ceiling = scope === 'login' ? resolveLoginGlobalMax(process.env.LOGIN_GLOBAL_MAX) : 0;
+  const limits: Array<[bucketKey: string, max: number]> = [[key(scope, ip), RATE_LIMIT_MAX]];
+  if (ceiling > 0) limits.push([LOGIN_GLOBAL_KEY, ceiling]);
 
   // Check every bucket before recording in any of them: an attempt refused by
   // its per-client bucket must not count against the shared ceiling, or one
   // blocked client could go on to exhaust the ceiling for everyone.
-  for (const k of keys) {
+  for (const [k, max] of limits) {
     const entry = state.attempts.get(k);
-    if (entry && now <= entry.resetAt && entry.count >= bucketMax(k)) {
+    if (entry && now <= entry.resetAt && entry.count >= max) {
       if (k === LOGIN_GLOBAL_KEY && !entry.warned) {
         entry.warned = true;
         console.warn(
-          `[security] Login ceiling reached: ${LOGIN_GLOBAL_MAX} login attempts from all clients within ${RATE_LIMIT_WINDOW_SEC / 60} minutes. Every login is refused with 429 for the next ${Math.ceil((entry.resetAt - now) / 1000)} seconds.`,
+          `[security] Login ceiling reached: ${max} login attempts from all clients within ${RATE_LIMIT_WINDOW_SEC / 60} minutes. Every login is refused with 429 for the next ${Math.ceil((entry.resetAt - now) / 1000)} seconds. The ceiling is LOGIN_GLOBAL_MAX (currently ${max}, 0 = off) — see docs/deployment.md before changing it.`,
         );
       }
       return { allowed: false, retryAfter: Math.ceil((entry.resetAt - now) / 1000) };
     }
   }
 
-  for (const k of keys) {
+  for (const [k] of limits) {
     const entry = state.attempts.get(k);
     if (!entry || now > entry.resetAt) {
       state.attempts.set(k, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
@@ -215,7 +249,7 @@ export function extractClientIp(req: NextRequest): string | undefined {
  * last entry is the real peer for every client that does not send the header
  * itself — and an arbitrary value for one that does. That makes it good
  * enough to keep honest clients in separate buckets and never good enough to
- * be the only limit (hence `LOGIN_GLOBAL_MAX`), and it is why this value stays
+ * be the only limit (hence the `login` ceiling), and it is why this value stays
  * out of the access log.
  *
  * Only a syntactically valid IP is accepted, which also bounds the length of

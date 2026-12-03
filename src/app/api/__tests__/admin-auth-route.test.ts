@@ -1,7 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { POST } from '@/app/api/admin/auth/route';
-import { LOGIN_GLOBAL_MAX, RATE_LIMIT_MAX } from '@/server/auth-rate-limit';
+import {
+  DEFAULT_LOGIN_GLOBAL_MAX as LOGIN_GLOBAL_MAX,
+  RATE_LIMIT_MAX,
+} from '@/server/auth-rate-limit';
 
 vi.mock('@/server/singleton', async () => {
   const { ClawStashDB } = await import('@/server/db');
@@ -12,6 +15,8 @@ vi.mock('@/server/singleton', async () => {
 vi.stubEnv('ADMIN_PASSWORD', 'correct horse battery staple');
 // No declared proxy: the default deployment the bypass was found on.
 vi.stubEnv('TRUST_PROXY', '');
+// The default ceiling, whatever the environment the suite runs in sets.
+vi.stubEnv('LOGIN_GLOBAL_MAX', '');
 
 /**
  * End-to-end pin for the login throttle (security sweep #819): a client must
@@ -59,5 +64,30 @@ describe('POST /api/admin/auth rate limit', () => {
       'x-forwarded-for': '192.0.2.10',
     });
     expect(locked.status).toBe(429);
+  });
+
+  it('LOGIN_GLOBAL_MAX=0 takes the ceiling away and leaves the per-client bucket', async () => {
+    // Runs in the window the test above exhausted: with the ceiling off its
+    // counter is not consulted, so this is also what an operator gets who
+    // sets the variable to end a lockout.
+    vi.stubEnv('LOGIN_GLOBAL_MAX', '0');
+    try {
+      for (let i = 0; i < LOGIN_GLOBAL_MAX + RATE_LIMIT_MAX; i++) {
+        const res = await login('wrong', { 'x-forwarded-for': `192.0.2.${i}` });
+        expect(res.status).toBe(401);
+      }
+      const ok = await login('correct horse battery staple', { 'x-forwarded-for': '192.0.2.200' });
+      expect(ok.status).toBe(200);
+
+      for (let i = 0; i < RATE_LIMIT_MAX; i++) {
+        await login('wrong', { 'x-forwarded-for': '192.0.2.201' });
+      }
+      const perClient = await login('correct horse battery staple', {
+        'x-forwarded-for': '192.0.2.201',
+      });
+      expect(perClient.status).toBe(429);
+    } finally {
+      vi.stubEnv('LOGIN_GLOBAL_MAX', '');
+    }
   });
 });

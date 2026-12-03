@@ -1,14 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NextRequest } from 'next/server';
 import {
-  LOGIN_GLOBAL_MAX,
+  DEFAULT_LOGIN_GLOBAL_MAX,
   RATE_LIMIT_MAX,
   RATE_LIMIT_WINDOW_MS,
   checkAndRecordAuthAttempt,
   extractClientIp,
   getClientIp,
   resetAuthAttempts,
+  resolveLoginGlobalMax,
 } from '../auth-rate-limit';
+
+// The ceiling the tests below run against unless one sets LOGIN_GLOBAL_MAX.
+const LOGIN_GLOBAL_MAX = DEFAULT_LOGIN_GLOBAL_MAX;
 
 /**
  * The login throttle must not be something a client can step out of by
@@ -40,9 +44,11 @@ function attempt(headers: Record<string, string | undefined>) {
 
 describe('auth rate limit', () => {
   const original = process.env.TRUST_PROXY;
+  const originalCeiling = process.env.LOGIN_GLOBAL_MAX;
 
   beforeEach(() => {
     delete process.env.TRUST_PROXY;
+    delete process.env.LOGIN_GLOBAL_MAX;
     clock += 4 * RATE_LIMIT_WINDOW_MS;
     vi.useFakeTimers();
     vi.setSystemTime(clock);
@@ -54,6 +60,8 @@ describe('auth rate limit', () => {
     vi.restoreAllMocks();
     if (original === undefined) delete process.env.TRUST_PROXY;
     else process.env.TRUST_PROXY = original;
+    if (originalCeiling === undefined) delete process.env.LOGIN_GLOBAL_MAX;
+    else process.env.LOGIN_GLOBAL_MAX = originalCeiling;
   });
 
   describe('extractClientIp', () => {
@@ -250,7 +258,62 @@ describe('auth rate limit', () => {
       for (let i = 0; i < LOGIN_GLOBAL_MAX + 5; i++)
         attempt({ 'x-forwarded-for': `203.0.113.${i}` });
       expect(console.warn).toHaveBeenCalledTimes(1);
-      expect(vi.mocked(console.warn).mock.calls[0][0]).toContain('[security] Login ceiling');
+      const line = vi.mocked(console.warn).mock.calls[0][0];
+      expect(line).toContain('[security] Login ceiling');
+      // The operator reading the log has to learn which switch this is.
+      expect(line).toContain(`LOGIN_GLOBAL_MAX (currently ${LOGIN_GLOBAL_MAX}, 0 = off)`);
+    });
+  });
+
+  describe('LOGIN_GLOBAL_MAX', () => {
+    it('resolves unset, empty and unusable values to the default', () => {
+      for (const raw of [undefined, '', '  ', 'off', 'false', '-1', '2.5', 'NaN', '50 attempts']) {
+        expect(resolveLoginGlobalMax(raw)).toBe(DEFAULT_LOGIN_GLOBAL_MAX);
+      }
+    });
+
+    it('resolves a non-negative integer to itself, 0 included', () => {
+      expect(resolveLoginGlobalMax('0')).toBe(0);
+      expect(resolveLoginGlobalMax(' 0 ')).toBe(0);
+      expect(resolveLoginGlobalMax('200')).toBe(200);
+    });
+
+    it('moves the ceiling to the configured value', () => {
+      process.env.LOGIN_GLOBAL_MAX = '12';
+      for (let i = 0; i < 12; i++) {
+        expect(attempt({ 'x-forwarded-for': `203.0.113.${i}` }).allowed).toBe(true);
+      }
+      expect(attempt({ 'x-forwarded-for': '203.0.113.250' }).allowed).toBe(false);
+      expect(vi.mocked(console.warn).mock.calls[0][0]).toContain('currently 12');
+    });
+
+    it('0 turns the ceiling off and leaves the per-client bucket in place', () => {
+      process.env.LOGIN_GLOBAL_MAX = '0';
+      for (let i = 0; i < DEFAULT_LOGIN_GLOBAL_MAX * 3; i++) {
+        expect(
+          attempt({ 'x-forwarded-for': `203.0.${Math.floor(i / 250)}.${i % 250}` }).allowed,
+        ).toBe(true);
+      }
+      expect(console.warn).not.toHaveBeenCalled();
+
+      for (let i = 0; i < RATE_LIMIT_MAX; i++) attempt({ 'x-forwarded-for': '198.51.100.4' });
+      expect(attempt({ 'x-forwarded-for': '198.51.100.4' }).allowed).toBe(false);
+    });
+
+    it('an unusable value keeps the default ceiling instead of opening login', () => {
+      process.env.LOGIN_GLOBAL_MAX = 'off';
+      for (let i = 0; i < DEFAULT_LOGIN_GLOBAL_MAX; i++) {
+        attempt({ 'x-forwarded-for': `203.0.113.${i}` });
+      }
+      expect(attempt({ 'x-forwarded-for': '203.0.113.250' }).allowed).toBe(false);
+    });
+
+    it('does not let a turned-off ceiling touch token-validate or logout', () => {
+      process.env.LOGIN_GLOBAL_MAX = '0';
+      for (let i = 0; i < RATE_LIMIT_MAX; i++) {
+        checkAndRecordAuthAttempt('token-validate', '198.51.100.4');
+      }
+      expect(checkAndRecordAuthAttempt('token-validate', '198.51.100.4').allowed).toBe(false);
     });
   });
 });
