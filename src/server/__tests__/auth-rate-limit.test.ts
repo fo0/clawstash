@@ -35,7 +35,7 @@ let clock = Date.UTC(2026, 0, 1);
 
 /** One wrong-password attempt as the login route makes it. */
 function attempt(headers: Record<string, string | undefined>) {
-  return checkAndRecordAuthAttempt('login', getClientIp(fakeRequest(headers)));
+  return checkAndRecordAuthAttempt('login', getClientIp(fakeRequest(headers), 'login'));
 }
 
 describe('auth rate limit', () => {
@@ -83,9 +83,11 @@ describe('auth rate limit', () => {
       // address in x-forwarded-for, plus whatever the client sent.
       const a = getClientIp(
         fakeRequest({ 'x-forwarded-for': '198.51.100.4', 'x-real-ip': '203.0.113.1' }),
+        'login',
       );
       const b = getClientIp(
         fakeRequest({ 'x-forwarded-for': '198.51.100.4', 'x-real-ip': '203.0.113.2' }),
+        'login',
       );
       expect(a).toBe('198.51.100.4');
       expect(b).toBe('198.51.100.4');
@@ -93,23 +95,51 @@ describe('auth rate limit', () => {
 
     it('keys by the last x-forwarded-for entry, the one the nearest hop appended', () => {
       const req = fakeRequest({ 'x-forwarded-for': '203.0.113.9, 198.51.100.4' });
-      expect(getClientIp(req)).toBe('198.51.100.4');
+      expect(getClientIp(req, 'login')).toBe('198.51.100.4');
     });
 
     it('accepts IPv6 and IPv4-mapped peer addresses', () => {
-      expect(getClientIp(fakeRequest({ 'x-forwarded-for': '2001:db8::1' }))).toBe('2001:db8::1');
-      expect(getClientIp(fakeRequest({ 'x-forwarded-for': '::ffff:172.17.0.1' }))).toBe(
+      expect(getClientIp(fakeRequest({ 'x-forwarded-for': '2001:db8::1' }), 'login')).toBe(
+        '2001:db8::1',
+      );
+      expect(getClientIp(fakeRequest({ 'x-forwarded-for': '::ffff:172.17.0.1' }), 'login')).toBe(
         '::ffff:172.17.0.1',
       );
     });
 
     it('gives a per-request key when no valid peer address is present', () => {
-      const none = getClientIp(fakeRequest({}));
-      const junk = getClientIp(fakeRequest({ 'x-forwarded-for': 'x'.repeat(4000) }));
+      const none = getClientIp(fakeRequest({}), 'login');
+      const junk = getClientIp(fakeRequest({ 'x-forwarded-for': 'x'.repeat(4000) }), 'login');
       expect(none).toMatch(/^anon-[0-9a-f]{16}$/);
       expect(junk).toMatch(/^anon-[0-9a-f]{16}$/);
       expect(none).not.toBe(junk);
     });
+  });
+
+  describe('getClientIp for token-validate and logout', () => {
+    // A peer address nobody vouches for can be one address for all users (NAT,
+    // a proxy that forwards nothing). /api/admin/session runs under
+    // token-validate on every page load, so a shared bucket there would let ten
+    // junk-token requests lock every user's UI.
+    it.each(['token-validate', 'logout'] as const)(
+      'never shares a %s bucket on an unvouched peer address',
+      (scope) => {
+        const req = fakeRequest({ 'x-forwarded-for': '198.51.100.4', 'x-real-ip': '198.51.100.4' });
+        const a = getClientIp(req, scope);
+        const b = getClientIp(req, scope);
+        expect(a).toMatch(/^anon-[0-9a-f]{16}$/);
+        expect(b).not.toBe(a);
+      },
+    );
+
+    it.each(['token-validate', 'logout'] as const)(
+      'keys %s by the client the trusted proxy reports',
+      (scope) => {
+        process.env.TRUST_PROXY = '1';
+        const req = fakeRequest({ 'x-forwarded-for': '203.0.113.8, 10.0.0.1' });
+        expect(getClientIp(req, scope)).toBe('203.0.113.8');
+      },
+    );
   });
 
   describe('per-client limit', () => {

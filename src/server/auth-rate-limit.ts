@@ -13,9 +13,9 @@
  * - Client identity comes from request headers ONLY behind a declared proxy
  *   (`TRUST_PROXY=1`). Without it every client-IP header is attacker-
  *   controlled: `x-real-ip` and `x-forwarded-for` are plain request headers,
- *   and a route handler cannot see the socket. The per-client bucket is then
- *   keyed by a best-effort peer address (see `getClientIp`) that a hostile
- *   client can still vary, so it is not what stops a brute-force run.
+ *   and a route handler cannot see the socket. The per-client `login` bucket
+ *   is then keyed by a best-effort peer address (see `getClientIp`) that a
+ *   hostile client can still vary, so it is not what stops a brute-force run.
  * - What stops it is the `login` ceiling: one counter shared by every client,
  *   which no header can move a request out of (see `LOGIN_GLOBAL_MAX`).
  */
@@ -44,11 +44,14 @@ export const RATE_LIMIT_MAX = 10; // max attempts per window per (scope, ip)
  * fresh bucket per request. This counter is the bound that holds regardless:
  * it has no client-supplied part in its key.
  *
- * The cost is the usual one of an account-level throttle: while someone keeps
- * the ceiling exhausted, nobody can log in (HTTP 429). Existing admin
- * sessions and API tokens keep working, and a successful login clears the
- * counter. It sits well above the per-client limit so that one client, which
- * is stopped at `RATE_LIMIT_MAX`, cannot exhaust it alone.
+ * The cost is the usual one of an account-level throttle: once the ceiling is
+ * reached nobody can log in until the window ends (HTTP 429, the correct
+ * password included — it is not even compared), and someone who keeps it
+ * exhausted keeps login shut. Existing admin sessions and API tokens keep
+ * working. A successful login clears the counter, so in normal use it only
+ * ever holds the failures since the last login. It sits well above the
+ * per-client limit so that one client, which is stopped at `RATE_LIMIT_MAX`,
+ * cannot exhaust it alone.
  */
 export const LOGIN_GLOBAL_MAX = 50;
 /**
@@ -58,7 +61,7 @@ export const LOGIN_GLOBAL_MAX = 50;
 const LOGIN_GLOBAL_KEY = 'ceiling:login';
 const RATE_LIMIT_CLEANUP_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes — sweep stale buckets
 
-type Scope = 'login' | 'token-validate' | 'logout';
+export type Scope = 'login' | 'token-validate' | 'logout';
 
 interface RateLimitState {
   attempts: Map<string, { count: number; resetAt: number; warned?: boolean }>;
@@ -128,7 +131,7 @@ export function checkAndRecordAuthAttempt(
       if (k === LOGIN_GLOBAL_KEY && !entry.warned) {
         entry.warned = true;
         console.warn(
-          `[security] Login ceiling reached: ${LOGIN_GLOBAL_MAX} login attempts from all clients within ${RATE_LIMIT_WINDOW_SEC / 60} minutes. Further logins are refused with 429 until the window ends or a login succeeds.`,
+          `[security] Login ceiling reached: ${LOGIN_GLOBAL_MAX} login attempts from all clients within ${RATE_LIMIT_WINDOW_SEC / 60} minutes. Every login is refused with 429 for the next ${Math.ceil((entry.resetAt - now) / 1000)} seconds.`,
         );
       }
       return { allowed: false, retryAfter: Math.ceil((entry.resetAt - now) / 1000) };
@@ -225,20 +228,26 @@ function untrustedPeerAddress(req: NextRequest): string | undefined {
 }
 
 /**
- * Bucket key for the per-client rate limit.
+ * Bucket key for the per-client rate limit of `scope`.
  *
  * - Under `TRUST_PROXY`: the client IP the proxy reports (`extractClientIp`).
- * - Otherwise: the best-effort peer address (`untrustedPeerAddress`), which a
- *   hostile client can vary. The `login` scope is still bounded by its shared
- *   ceiling; `token-validate` and `logout` guard 192-bit random tokens, where
- *   the limit is a cost control and not what keeps a guess from succeeding.
- * - Neither available: a per-request random key, i.e. no per-client limit for
- *   this request. Deliberately not one shared `'unknown'` bucket of
- *   `RATE_LIMIT_MAX`: ten requests would then lock out every caller of
- *   `/api/admin/session`, which the web UI calls on each page load.
+ * - Otherwise, for `login`: the best-effort peer address
+ *   (`untrustedPeerAddress`), which a hostile client can vary — the shared
+ *   ceiling is what bounds that.
+ * - Otherwise, for `token-validate` and `logout`, and whenever no address is
+ *   available: a per-request random key, i.e. no limit for this request.
+ *
+ * The last case is deliberate. A peer address that no proxy vouches for may
+ * be one address for everybody (a NAT in front of the container, a proxy that
+ * forwards no `x-forwarded-for`), and `/api/admin/session` runs under
+ * `token-validate` on every page load of the web UI: one shared bucket there
+ * lets ten requests with a junk token show every user a logged-out UI. Those
+ * two scopes guard 192-bit random tokens, so their limit is a cost control and
+ * not what keeps a guess from succeeding — unlike `login`, where a shared
+ * bucket at worst closes the login form, which the ceiling can do anyway.
  */
-export function getClientIp(req: NextRequest): string {
-  const ip = extractClientIp(req) ?? untrustedPeerAddress(req);
+export function getClientIp(req: NextRequest, scope: Scope): string {
+  const ip = extractClientIp(req) ?? (scope === 'login' ? untrustedPeerAddress(req) : undefined);
   if (ip) return ip;
   return `anon-${crypto.randomBytes(8).toString('hex')}`;
 }

@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
   // Per-IP throttle so this endpoint cannot be used as a fast brute-force
   // oracle for guessing API tokens (separate scope from the login limiter
   // so legitimate admin login isn't penalised by token-validate noise).
-  const ip = getClientIp(req);
+  const ip = getClientIp(req, 'token-validate');
   const limit = checkAndRecordAuthAttempt('token-validate', ip);
   if (!limit.allowed) {
     return NextResponse.json(
