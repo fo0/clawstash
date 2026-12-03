@@ -148,8 +148,9 @@ export async function parseJsonBody(
  * trusted proxy boundary, `x-forwarded-for` is attacker-controlled and a
  * spoofed value would poison the access log (every entry attributable to
  * an attacker-chosen IP). When `TRUST_PROXY` is set, the first XFF entry
- * (original client) is used; otherwise we read only `x-real-ip` and fall
- * back to undefined rather than logging spoofed values.
+ * (original client) is used, then `x-real-ip`; otherwise neither header is
+ * read — `x-real-ip` is as client-controlled as `x-forwarded-for` — and the
+ * IP is undefined rather than a spoofed value.
  */
 export function getRequestInfo(req: NextRequest): {
   ip: string | undefined;
