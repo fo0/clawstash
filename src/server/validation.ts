@@ -139,7 +139,7 @@ export function refineFileEncoding(
 ): void {
   if (file.encoding === 'base64' && !isValidBase64(file.content ?? '')) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: 'custom',
       path: ['content'],
       message: INVALID_BASE64_MESSAGE,
     });
@@ -199,10 +199,10 @@ const TagsSchema = z
   .array(z.string().min(1, 'Tag cannot be empty').max(MAX_TAG_LENGTH))
   .max(MAX_TAGS);
 
-// `z.record(z.unknown())` accepts arrays in Zod 3 (typeof [] === 'object').
-// Without the explicit Array.isArray refusal, an array submitted as
-// `metadata: [...]` would pass validation, then `safeParseMetadata` silently
-// drops it on read with no error to the caller. Reject up-front instead.
+// An array submitted as `metadata: [...]` must not pass validation:
+// `safeParseMetadata` would silently drop it on read with no error to the
+// caller. `z.record` refuses arrays itself; the explicit Array.isArray
+// refinement stays so the rule does not hang on that library detail.
 //
 // The `maxObjectDepth` refinement caps nested depth at MAX_METADATA_DEPTH —
 // metadata is meant for flat key/value bookkeeping (model, agent_id, purpose,
@@ -211,7 +211,7 @@ const TagsSchema = z
 // (frontend metadata editor, exports, version diffs) to walk arbitrarily
 // deep trees. Closes BACKLOG #27.
 const MetadataSchema = z
-  .record(z.unknown())
+  .record(z.string(), z.unknown())
   .refine((val) => !Array.isArray(val), {
     message: 'Metadata must be an object, not an array',
   })
@@ -347,11 +347,21 @@ export const ImportStashVersionFileRowSchema = z
 
 // --- Token Schema ---
 
+/**
+ * Upper bound on the `scopes` array of a token request. Four scopes exist and
+ * duplicates are folded away below, so this only has to be generous. It is
+ * here because every array a request can fill needs a `.max()`: Zod checks the
+ * length first and skips the elements of an oversized array, while an
+ * unbounded one collects an issue per bad element (GHSA-mrhx-c7xc-m3w5).
+ */
+export const MAX_TOKEN_SCOPES = 16;
+
 export const CreateTokenSchema = z.object({
   label: z.string().max(200).optional().default(''),
   scopes: z
     .array(z.enum(['read', 'write', 'admin', 'mcp']))
     .min(1)
+    .max(MAX_TOKEN_SCOPES)
     .transform((s) => [...new Set(s)])
     .optional(),
 });

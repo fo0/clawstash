@@ -104,7 +104,7 @@ Moved from `CLAUDE.md -> Key Patterns` (context budget, v1.56.0).
 - **`src/server/shared-text.ts`**: Shared text constants (`CLAWSTASH_PURPOSE`, `CLAWSTASH_PURPOSE_PLAIN`, `TOKEN_EFFICIENT_GUIDE`) used by OpenAPI, MCP spec, and MCP server description
 - **`src/server/tool-defs.ts`**: Single source of truth for all MCP tool definitions (name, description, Zod schema, return type). Consumed by mcp-server.ts, mcp-spec.ts, and `/api/mcp-tools`
 - **`src/server/agent-guide.ts`**: Single source of truth for the operational agent guidance -- limits (imported from validation.ts / the stores, never retyped), the endpoint map, the shared prose blocks (when to store, workflow, conventions, errors, maintenance), the compact MCP `instructions`, the SKILL.md (`GET /api/agent-skill`, MCP resource `clawstash://guide/skill`) and `/llms.txt`. mcp-spec.ts builds the onboarding guide from the same blocks; `get_server_info` returns the same limits + endpoints as JSON. Also home of `memoizeByBaseUrl`. Rule: new agent-facing prose goes here once, the surfaces only frame it -- and every number in it is an import
-- **`src/server/mcp-spec.ts`**: Uses `zodToJsonSchema()` to auto-convert Zod schemas from tool-defs.ts to JSON Schema for the spec output. Pulls data types from OpenAPI. No hand-written JSON Schema.
+- **`src/server/mcp-spec.ts`**: Uses Zod's own `z.toJSONSchema()` (target `openapi-3.0`) to auto-convert Zod schemas from tool-defs.ts to JSON Schema for the spec output. Pulls data types from OpenAPI. No hand-written JSON Schema.
 - **`src/server/openapi.ts`**: Uses `CLAWSTASH_PURPOSE_PLAIN` from shared-text.ts for `info.description`
 - **`src/components/api/api-data.ts`**: Contains only frontend-specific helpers (scope labels, config builders, `getRestConfigText()` which derives endpoints from OpenAPI JSON). No hardcoded tool or endpoint lists -- those come from the server.
 - **Data flow**: tool-defs.ts -> mcp-server.ts (registration) + mcp-spec.ts (JSON Schema) + /api/mcp-tools (summaries) -> frontend
@@ -297,7 +297,7 @@ Moved from `CLAUDE.md -> Key Patterns` (context budget, v1.56.0).
 ## MCP Spec Generator (src/server/mcp-spec.ts)
 
 - Generates comprehensive MCP specification as markdown text
-- Tool input schemas auto-derived from Zod schemas in `tool-defs.ts` via `zodToJsonSchema()` (no hand-written JSON Schema)
+- Tool input schemas auto-derived from Zod schemas in `tool-defs.ts` via `z.toJSONSchema()` (no hand-written JSON Schema)
 - Pulls data type schemas from OpenAPI spec (`getOpenApiSpec()`) for shared data model definitions
 - Served at `/api/mcp-spec` as `text/plain`
 - `getMcpOnboardingText(baseUrl)` wraps the MCP spec with self-onboarding instructions (quick start, recommended workflow)

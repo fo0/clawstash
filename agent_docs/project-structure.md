@@ -155,7 +155,7 @@ clawstash/
 │   │   ├── server-info.ts      # Pure `get_server_info` payload builder (MCP)
 │   │   ├── tool-defs.ts        # MCP tool definitions (Zod schemas + descriptions)
 │   │   ├── mcp-server.ts       # MCP server factory (imports tool-defs.ts, defines handlers)
-│   │   ├── mcp-spec.ts         # MCP spec generator (zodToJsonSchema + OpenAPI data types)
+│   │   ├── mcp-spec.ts         # MCP spec generator (z.toJSONSchema + OpenAPI data types)
 │   │   ├── mcp.ts              # MCP server stdio transport entry point
 │   │   ├── openapi.ts          # OpenAPI 3.0 schema generator
 │   │   ├── validation.ts       # Zod schemas for API input validation + size limits

@@ -34,7 +34,7 @@ Session-spanning project knowledge. **Read at session start, update during work.
 
 ## External Dependencies
 
-- **@modelcontextprotocol/sdk v1.x + Zod 4** — MCP SDK v1 uses `zod-to-json-schema` which is incompatible with Zod v4. Blocks Zod upgrade until MCP SDK v2 ships. (2026-02-15)
+- **Zod 4 (#348, 2026-12-03)** — on `zod ^4.6.6` since the GHSA-mrhx-c7xc-m3w5 fix; no 3.x release carries it. The installed MCP SDK (1.32, peer range `zod ^3.25 || ^4.0`) accepts Zod 4 (the 2026-02-15 "blocked until SDK v2" note was stale), and `mcp-spec.ts` uses `z.toJSONSchema(…, { target: 'openapi-3.0' })` — `zod-to-json-schema` is no longer a direct dependency (the SDK still brings its own). The advisory fix only short-circuits arrays that HAVE a `.max()`: an unbounded `z.array()` still collects one issue per bad element, so every request array carries a cap, pinned by `validation.test.ts` -> `oversized request arrays`. Default validation messages are Zod's and changed wording with the major; nothing may match on them.
 
 ## Archive
 

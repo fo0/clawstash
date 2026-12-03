@@ -2,13 +2,13 @@
  * MCP Spec Generator — produces the full MCP specification as markdown.
  *
  * Tool definitions come from tool-defs.ts (single source of truth).
- * Input schemas are auto-converted from Zod → JSON Schema via zodToJsonSchema.
+ * Input schemas are auto-converted from Zod → JSON Schema via z.toJSONSchema.
  * Data type schemas come from openapi.ts (shared with REST API).
  * Operational guidance (workflow, conventions, limits, errors, maintenance)
  * comes from agent-guide.ts, the same blocks the MCP `instructions`, the
  * SKILL.md and `get_server_info` use — so the three surfaces cannot drift.
  */
-import { zodToJsonSchema } from 'zod-to-json-schema';
+import { z } from 'zod';
 import { getOpenApiSpec } from './openapi';
 import { CLAWSTASH_PURPOSE, TOKEN_EFFICIENT_GUIDE } from './shared-text';
 import { TOOL_DEFS } from './tool-defs';
@@ -43,9 +43,9 @@ export const getMcpSpecText = memoizeByBaseUrl((baseUrl: string): string => {
     .map((name) => `### ${name}\n\`\`\`json\n${JSON.stringify(schemas[name], null, 2)}\n\`\`\``)
     .join('\n\n');
 
-  // Format tool definitions — input schemas auto-derived from Zod via zodToJsonSchema
+  // Format tool definitions — input schemas auto-derived from Zod via z.toJSONSchema
   const toolsSection = TOOL_DEFS.map((t) => {
-    const jsonSchema = zodToJsonSchema(t.schema, { target: 'openApi3' });
+    const jsonSchema = z.toJSONSchema(t.schema, { target: 'openapi-3.0' });
     // The required scope is part of the tool contract: `mcp` alone only opens
     // the transport, so an agent has to know which tools its token can call.
     const scopeLine =
