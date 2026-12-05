@@ -78,3 +78,5 @@ jobs:
             BUILD_BRANCH=${{ github.ref_name }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+        env:
+          DOCKER_BUILD_RECORD_RETENTION_DAYS: 7
