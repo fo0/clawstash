@@ -15,6 +15,19 @@ export const SCOPE_LABELS: Record<TokenScope, string> = {
 
 export const SCOPE_OPTIONS: TokenScope[] = ['read', 'write', 'admin', 'mcp'];
 
+/**
+ * Lifetimes the create-token form offers, as the `expiresInDays` the server
+ * takes (`CreateTokenSchema`, 1 to 3650). `null` = the token never expires,
+ * which is also what a request without the field means.
+ */
+export const TOKEN_EXPIRY_OPTIONS: { days: number | null; label: string }[] = [
+  { days: null, label: 'Never' },
+  { days: 7, label: '7 days' },
+  { days: 30, label: '30 days' },
+  { days: 90, label: '90 days' },
+  { days: 365, label: '1 year' },
+];
+
 export function buildMcpStreamableConfig(baseUrl: string) {
   return {
     mcpServers: {

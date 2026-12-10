@@ -406,6 +406,20 @@ export const MIGRATIONS: Migration[] = [
       }
     },
   },
+  {
+    version: 14,
+    name: 'add_api_tokens_expires_at',
+    up: (db) => {
+      // Optional lifetime for API tokens (CWE-613, security sweep #819;
+      // `TokenStore` in stores/token-store.ts). Additive and nullable: NULL
+      // means "never expires", which is what every token issued before this
+      // migration keeps — no existing client is cut off by the upgrade.
+      const columns = db.prepare('PRAGMA table_info(api_tokens)').all() as { name: string }[];
+      if (!columns.some((c) => c.name === 'expires_at')) {
+        db.exec('ALTER TABLE api_tokens ADD COLUMN expires_at TEXT');
+      }
+    },
+  },
 ];
 
 /**

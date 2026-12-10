@@ -31,8 +31,9 @@ API tokens authenticate REST API and MCP requests. Create them in the web GUI.
 1. Log in as admin
 2. Go to **Settings > API & Tokens**
 3. Enter a label and select scopes
-4. Click **Create Token**
-5. **Copy the token immediately** — it is only shown once
+4. Optionally pick a lifetime under **Expires** (7, 30, 90 days or 1 year) — the default is **Never**
+5. Click **Create Token**
+6. **Copy the token immediately** — it is only shown once
 
 ### Token Scopes
 
@@ -59,6 +60,34 @@ scope.
 A token for full agent use therefore carries **`read`, `write` and `mcp`** — the
 combination `/api/mcp-onboarding` and [docs/openclaw-onboarding-prompt.md](openclaw-onboarding-prompt.md)
 have always recommended.
+
+### Token Expiry
+
+A token can carry an optional lifetime. It is set when the token is created and cannot be
+changed afterwards — to extend access, create a new token and delete the old one.
+
+- **Default: no expiry.** A token created without a lifetime never expires. Tokens created
+  before this feature existed are of that kind and keep working unchanged.
+- **Over REST**, `POST /api/tokens` takes `expiresInDays`: a whole number of days from `1`
+  to `3650`, counted from the moment of creation on the server's clock. Leave it out (or
+  send `null`) for a token that never expires. Anything else — `0`, a negative number, a
+  fraction, a string, a date — is rejected with `400`. A relative number of days was chosen
+  over an absolute date so that the expiry never depends on the client's clock or time zone.
+- The create response and `GET /api/tokens` report the result as `expiresAt` (ISO 8601
+  timestamp, or `null` for "never"); the token list in the web GUI shows it per token.
+- **An expired token is rejected exactly like an unknown or deleted one**, on every path:
+  `403` from the REST routes, `401` from `/mcp`, `{"valid": false, "scopes": []}` from
+  `/api/tokens/validate`. Nothing in the response says that the token _was_ valid once.
+- An expired token is not removed automatically. It stays in the list, marked **Expired**,
+  until an admin deletes it — so it is visible why a client stopped working.
+
+```bash
+# A token for a CI job that stops working after 30 days
+curl -X POST http://localhost:3000/api/tokens \
+  -H "Authorization: Bearer cs_your_admin_token" \
+  -H "Content-Type: application/json" \
+  -d '{"label": "CI", "scopes": ["read", "write"], "expiresInDays": 30}'
+```
 
 ### Use a Token
 
@@ -101,6 +130,7 @@ Tokens are stored as SHA-256 hashes in the database — the plain token is only 
 
 - Tokens are hashed (SHA-256) before storage — they cannot be retrieved
 - Admin sessions expire based on `ADMIN_SESSION_HOURS`
+- API tokens never expire unless they were created with a lifetime (see [Token Expiry](#token-expiry)) — give tokens for temporary or third-party access one, and delete tokens that are no longer needed
 - An admin session is bound to the password it was issued under: after a change of `ADMIN_PASSWORD` it is rejected, including sessions without an expiry (`ADMIN_SESSION_HOURS=0`). Rotate the password to sign out every admin session at once. API tokens are not affected — delete those under **Settings → API & Tokens**
 - Without `ADMIN_PASSWORD`, the instance is fully open — suitable for local development only
 - Use HTTPS in production to protect tokens in transit

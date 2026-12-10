@@ -13,6 +13,7 @@ import {
   MAX_METADATA_DEPTH,
   MAX_RECORD_ID_LENGTH,
   MAX_TOKEN_SCOPES,
+  MAX_TOKEN_EXPIRY_DAYS,
   maxObjectDepth,
   hasUniqueFilenames,
   isValidFilename,
@@ -369,5 +370,40 @@ describe('oversized request arrays', () => {
       scopes: new Array(MAX_TOKEN_SCOPES).fill('read'),
     });
     expect(parsed.success && parsed.data.scopes).toEqual(['read']);
+  });
+});
+
+describe('CreateTokenSchema expiresInDays (#819)', () => {
+  it('is optional: a request without it, or with null, asks for no expiry', () => {
+    expect(CreateTokenSchema.parse({}).expiresInDays).toBeUndefined();
+    expect(CreateTokenSchema.parse({ label: 'x', scopes: ['read'] }).expiresInDays).toBeUndefined();
+    expect(CreateTokenSchema.parse({ expiresInDays: null }).expiresInDays).toBeNull();
+  });
+
+  it('accepts whole days from 1 to the maximum', () => {
+    for (const days of [1, 30, 365, MAX_TOKEN_EXPIRY_DAYS]) {
+      expect(CreateTokenSchema.parse({ expiresInDays: days }).expiresInDays).toBe(days);
+    }
+  });
+
+  it.each([
+    0,
+    -1,
+    0.5,
+    30.5,
+    MAX_TOKEN_EXPIRY_DAYS + 1,
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    '30',
+    '2027-01-01',
+    true,
+    [30],
+    {},
+  ])('rejects %j', (value) => {
+    const parsed = CreateTokenSchema.safeParse({ expiresInDays: value });
+    expect(parsed.success).toBe(false);
+    if (!parsed.success) {
+      expect(formatZodError(parsed.error)).toMatch(/^expiresInDays: /);
+    }
   });
 });

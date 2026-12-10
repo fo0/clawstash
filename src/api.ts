@@ -345,11 +345,16 @@ export const api = {
     return request('/api/tokens', { headers: getHeaders() });
   },
 
-  createToken(label: string, scopes: TokenScope[]): Promise<NewlyCreatedToken> {
+  /** `expiresInDays` omitted or `null` = a token that never expires. */
+  createToken(
+    label: string,
+    scopes: TokenScope[],
+    expiresInDays?: number | null,
+  ): Promise<NewlyCreatedToken> {
     return request('/api/tokens', {
       method: 'POST',
       headers: getHeaders(),
-      body: JSON.stringify({ label, scopes }),
+      body: JSON.stringify({ label, scopes, ...(expiresInDays ? { expiresInDays } : {}) }),
     });
   },
 

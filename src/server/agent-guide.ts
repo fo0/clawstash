@@ -177,7 +177,7 @@ export const AGENT_CONVENTIONS_MD = `- **name**: short and specific, the way a h
 /** How failures surface and how to react. */
 export const AGENT_ERRORS_MD = `- MCP tool failures are ordinary results with \`isError: true\` and a text that starts with \`Error:\` — read it, it names the cause (\`… not found\`, a validation message, or the missing scope).
 - A scope error means your token lacks \`read\` or \`write\` for that tool; the \`mcp\` scope alone only opens the transport. Ask the operator for a token with \`read\`, \`write\` and \`mcp\` — do not retry the same call.
-- REST: \`400\` carries \`{ "error": "<validation message>" }\`, \`401\` means no token was sent (the \`WWW-Authenticate\` header says how to authenticate), \`403\` means the token was sent but is invalid, revoked or lacks the scope — ask the operator to check the token, \`404\` unknown stash or file, \`429\` you hit the auth rate limit (honour \`Retry-After\`). Only \`POST /mcp\` answers an invalid token with \`401\`.
+- REST: \`400\` carries \`{ "error": "<validation message>" }\`, \`401\` means no token was sent (the \`WWW-Authenticate\` header says how to authenticate), \`403\` means the token was sent but is invalid, expired, revoked or lacks the scope — ask the operator to check the token, \`404\` unknown stash or file, \`429\` you hit the auth rate limit (honour \`Retry-After\`). Only \`POST /mcp\` answers an invalid token with \`401\`.
 - \`update_stash\` with \`files\` replaces **all** files — a missing entry deletes that file. Include every file you want to keep.`;
 
 /** Keeping the integration healthy over time. */

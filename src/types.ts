@@ -163,6 +163,8 @@ export interface TokenListItem {
   tokenPrefix: string;
   scopes: TokenScope[];
   createdAt: string;
+  /** ISO timestamp after which the server rejects the token; `null` = never expires. */
+  expiresAt: string | null;
 }
 
 export interface NewlyCreatedToken {
@@ -170,6 +172,7 @@ export interface NewlyCreatedToken {
   token: string;
   label: string;
   scopes: TokenScope[];
+  expiresAt: string | null;
 }
 
 export interface AdminSessionInfo {

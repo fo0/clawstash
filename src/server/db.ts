@@ -83,6 +83,7 @@ export type {
   TokenScope,
   ApiToken,
   ApiTokenListItem,
+  CreatedApiToken,
   CreateStashInput,
   UpdateStashInput,
   ListStashesOptions,
@@ -1425,8 +1426,8 @@ export class ClawStashDB {
   // === API Token Management ===
   // Delegated to TokenStore (src/server/stores/token-store.ts).
 
-  createApiToken(label: string, scopes: TokenScope[]) {
-    return this.tokens.createApiToken(label, scopes);
+  createApiToken(label: string, scopes: TokenScope[], expiresInDays?: number | null) {
+    return this.tokens.createApiToken(label, scopes, expiresInDays);
   }
 
   listApiTokens(): ApiTokenListItem[] {
