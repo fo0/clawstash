@@ -6,6 +6,7 @@ import {
   FILE_SIZE_DESCRIPTION,
   FILE_UPDATED_AT_DESCRIPTION,
 } from './file-encoding';
+import { MAX_TOKEN_EXPIRY_DAYS } from './validation';
 
 export interface OpenApiSpec {
   openapi: string;
@@ -18,6 +19,9 @@ export interface OpenApiSpec {
   paths: Record<string, unknown>;
   tags: Array<{ name: string; description: string }>;
 }
+
+const TOKEN_EXPIRES_AT_DESCRIPTION =
+  'When the token stops being accepted; null = it never expires. An expired token stays listed until it is deleted.';
 
 let specCache: { key: string; value: OpenApiSpec } | null = null;
 
@@ -760,6 +764,12 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
                               items: { type: 'string', enum: ['read', 'write', 'admin', 'mcp'] },
                             },
                             createdAt: { type: 'string', format: 'date-time' },
+                            expiresAt: {
+                              type: 'string',
+                              format: 'date-time',
+                              nullable: true,
+                              description: TOKEN_EXPIRES_AT_DESCRIPTION,
+                            },
                           },
                         },
                       },
@@ -775,7 +785,8 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
         post: {
           tags: ['Tokens'],
           summary: 'Create an API token',
-          description: 'Requires admin access. The token value is returned only once.',
+          description:
+            'Requires admin access. The token value is returned only once. Without expiresInDays the token never expires.',
           security: [{ bearerAuth: [] }],
           requestBody: {
             content: {
@@ -791,6 +802,14 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
                       type: 'array',
                       items: { type: 'string', enum: ['read', 'write', 'admin', 'mcp'] },
                       description: 'Token scopes',
+                    },
+                    expiresInDays: {
+                      type: 'integer',
+                      minimum: 1,
+                      maximum: MAX_TOKEN_EXPIRY_DAYS,
+                      nullable: true,
+                      description:
+                        'Optional lifetime in whole days, counted from creation. Omitted or null: the token never expires.',
                     },
                   },
                 },
@@ -812,6 +831,12 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
                       },
                       label: { type: 'string' },
                       scopes: { type: 'array', items: { type: 'string' } },
+                      expiresAt: {
+                        type: 'string',
+                        format: 'date-time',
+                        nullable: true,
+                        description: TOKEN_EXPIRES_AT_DESCRIPTION,
+                      },
                     },
                   },
                 },
@@ -839,7 +864,8 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
         post: {
           tags: ['Tokens'],
           summary: 'Validate a token',
-          description: 'Check if the provided Bearer token is valid and return its scopes.',
+          description:
+            'Check if the provided Bearer token is valid and return its scopes. An expired token answers like an unknown one: valid false, no scopes.',
           security: [{ bearerAuth: [] }],
           responses: {
             200: {

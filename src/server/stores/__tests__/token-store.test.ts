@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import crypto from 'crypto';
 import Database from 'better-sqlite3';
 import { TokenStore } from '../token-store';
@@ -23,7 +23,8 @@ function makeDb(): Database.Database {
     token_hash TEXT NOT NULL UNIQUE,
     token_prefix TEXT NOT NULL,
     scopes TEXT NOT NULL DEFAULT '["read"]',
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    expires_at TEXT
   );`);
   return db;
 }
@@ -139,5 +140,117 @@ describe('TokenStore', () => {
     ).run('m', 'mix', hash, raw.substring(0, 7), '["read","bogus","mcp"]', '2026-01-01T00:00:00Z');
     const v = store.validateApiToken(raw);
     expect(v).toEqual({ valid: true, scopes: ['read', 'mcp'], tokenId: 'm' });
+  });
+});
+
+/**
+ * Optional token lifetime (CWE-613, security sweep #819). The rules pinned
+ * here: no lifetime = never expires, the expiry is fixed at creation from the
+ * server clock, and an expired token answers exactly like an unknown one.
+ */
+describe('TokenStore expiry', () => {
+  const NOW = new Date('2026-12-10T12:00:00.000Z');
+  let db: Database.Database;
+  let store: TokenStore;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    db = makeDb();
+    store = new TokenStore(db);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** A row with a known raw token and an explicit `expires_at`. */
+  function insert(id: string, expiresAt: string | null): string {
+    const raw = 'cs_' + crypto.createHash('sha256').update(id).digest('hex').substring(0, 48);
+    db.prepare(
+      `INSERT INTO api_tokens (id, label, token_hash, token_prefix, scopes, created_at, expires_at)
+       VALUES (?, ?, ?, ?, '["read"]', '2026-01-01T00:00:00.000Z', ?)`,
+    ).run(
+      id,
+      id,
+      crypto.createHash('sha256').update(raw).digest('hex'),
+      raw.substring(0, 7),
+      expiresAt,
+    );
+    return raw;
+  }
+
+  const UNKNOWN = { valid: false, scopes: [] };
+
+  it('creates a token that never expires when no lifetime is given', () => {
+    for (const created of [
+      store.createApiToken('a', ['read']),
+      store.createApiToken('b', ['read'], null),
+      store.createApiToken('c', ['read'], undefined),
+    ]) {
+      expect(created.expiresAt).toBeNull();
+    }
+    expect(db.prepare('SELECT expires_at FROM api_tokens').all()).toEqual([
+      { expires_at: null },
+      { expires_at: null },
+      { expires_at: null },
+    ]);
+  });
+
+  it('fixes the expiry at creation, counted in days from the server clock', () => {
+    const created = store.createApiToken('ci', ['read'], 30);
+    expect(created.expiresAt).toBe('2027-01-09T12:00:00.000Z');
+    expect(db.prepare('SELECT expires_at FROM api_tokens WHERE id = ?').get(created.id)).toEqual({
+      expires_at: '2027-01-09T12:00:00.000Z',
+    });
+  });
+
+  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
+    'refuses the lifetime %s instead of issuing a never-expiring token',
+    (days) => {
+      expect(() => store.createApiToken('x', ['read'], days)).toThrow(RangeError);
+      expect(db.prepare('SELECT COUNT(*) AS n FROM api_tokens').get()).toEqual({ n: 0 });
+    },
+  );
+
+  it('accepts a token until its expiry and rejects it from then on', () => {
+    const raw = insert('t', '2026-12-10T12:00:01.000Z');
+    expect(store.validateApiToken(raw)).toEqual({ valid: true, scopes: ['read'], tokenId: 't' });
+
+    // The expiry instant itself is already outside the lifetime.
+    vi.setSystemTime(new Date('2026-12-10T12:00:01.000Z'));
+    expect(store.validateApiToken(raw)).toEqual(UNKNOWN);
+
+    vi.setSystemTime(new Date('2030-01-01T00:00:00.000Z'));
+    expect(store.validateApiToken(raw)).toEqual(UNKNOWN);
+  });
+
+  it('answers an expired token exactly like an unknown one', () => {
+    const expired = insert('old', '2026-12-10T11:59:59.999Z');
+    expect(store.validateApiToken(expired)).toEqual(store.validateApiToken('cs_' + '0'.repeat(48)));
+    expect(store.validateApiToken(expired)).toEqual(UNKNOWN);
+  });
+
+  it('never expires a token without an expiry', () => {
+    const raw = insert('forever', null);
+    vi.setSystemTime(new Date('2126-01-01T00:00:00.000Z'));
+    expect(store.validateApiToken(raw).valid).toBe(true);
+  });
+
+  it('treats an unreadable expiry as expired, not as "never"', () => {
+    for (const [id, value] of [
+      ['garbage', 'not a date'],
+      ['empty', ''],
+    ]) {
+      expect(store.validateApiToken(insert(id, value))).toEqual(UNKNOWN);
+    }
+  });
+
+  it('keeps an expired token in the listing, with its expiry, and does not touch the row', () => {
+    const expired = insert('old', '2026-12-01T00:00:00.000Z');
+    insert('forever', null);
+    store.validateApiToken(expired);
+    const byId = Object.fromEntries(store.listApiTokens().map((t) => [t.id, t.expiresAt]));
+    expect(byId).toEqual({ old: '2026-12-01T00:00:00.000Z', forever: null });
   });
 });

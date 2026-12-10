@@ -24,10 +24,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: formatZodError(parsed.error) }, { status: 400 });
   }
 
-  const { label, scopes } = parsed.data;
+  const { label, scopes, expiresInDays } = parsed.data;
   const resolvedScopes: TokenScope[] = scopes && scopes.length > 0 ? scopes : ['read'];
 
-  const result = getDb().createApiToken(label?.trim() || '', resolvedScopes);
+  // No `expiresInDays` (or `null`) = a token that never expires, as before.
+  const result = getDb().createApiToken(label?.trim() || '', resolvedScopes, expiresInDays);
 
   return NextResponse.json(result, { status: 201 });
 }

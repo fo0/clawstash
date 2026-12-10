@@ -151,6 +151,8 @@ export interface ApiToken {
   token_prefix: string;
   scopes: TokenScope[];
   created_at: string;
+  /** ISO timestamp after which the token is rejected; NULL = never expires. */
+  expires_at: string | null;
 }
 
 export interface ApiTokenListItem {
@@ -159,6 +161,18 @@ export interface ApiTokenListItem {
   tokenPrefix: string;
   scopes: TokenScope[];
   createdAt: string;
+  /** ISO timestamp after which the token is rejected; `null` = never expires. */
+  expiresAt: string | null;
+}
+
+/** Result of creating a token — the only place the raw `token` is returned. */
+export interface CreatedApiToken {
+  id: string;
+  token: string;
+  label: string;
+  scopes: TokenScope[];
+  /** ISO timestamp after which the token is rejected; `null` = never expires. */
+  expiresAt: string | null;
 }
 
 export interface CreateStashInput {

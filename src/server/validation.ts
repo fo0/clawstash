@@ -356,6 +356,14 @@ export const ImportStashVersionFileRowSchema = z
  */
 export const MAX_TOKEN_SCOPES = 16;
 
+/**
+ * Longest lifetime a token request may ask for, in days (ten years). A token
+ * that should live longer than that is created without `expiresInDays`, which
+ * is the explicit "never expires". The cap only keeps the date arithmetic in a
+ * sane range; it is not a policy that forces tokens to expire.
+ */
+export const MAX_TOKEN_EXPIRY_DAYS = 3650;
+
 export const CreateTokenSchema = z.object({
   label: z.string().max(200).optional().default(''),
   scopes: z
@@ -364,6 +372,12 @@ export const CreateTokenSchema = z.object({
     .max(MAX_TOKEN_SCOPES)
     .transform((s) => [...new Set(s)])
     .optional(),
+  // Optional lifetime (#819). A relative number of whole days rather than an
+  // absolute date: the expiry is then computed from the server clock alone —
+  // always in the future, no time-zone or clock-skew reading of a client
+  // timestamp. Omitted or `null` = the token never expires, which is what
+  // every client that predates the field sends.
+  expiresInDays: z.number().int().min(1).max(MAX_TOKEN_EXPIRY_DAYS).nullable().optional(),
 });
 
 // --- GitHub Backup Schemas (refs #108) ---
