@@ -389,6 +389,23 @@ export const MIGRATIONS: Migration[] = [
       }
     },
   },
+  {
+    version: 13,
+    name: 'add_admin_sessions_password_binding',
+    up: (db) => {
+      // Binds each admin session to the password it was issued under, so a
+      // rotated ADMIN_PASSWORD ends the sessions before it (security sweep
+      // #819; `sessionPasswordBinding` in stores/session-store.ts). Additive:
+      // existing rows keep the empty default, which no password matches —
+      // they stop validating and every admin signs in once more after the
+      // upgrade. The binding of an existing session cannot be backfilled: it
+      // is keyed by the raw token, and only its hash is stored.
+      const columns = db.prepare('PRAGMA table_info(admin_sessions)').all() as { name: string }[];
+      if (!columns.some((c) => c.name === 'password_binding')) {
+        db.exec("ALTER TABLE admin_sessions ADD COLUMN password_binding TEXT NOT NULL DEFAULT ''");
+      }
+    },
+  },
 ];
 
 /**

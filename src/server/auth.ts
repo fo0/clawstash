@@ -90,7 +90,9 @@ export function extractToken(req: NextRequest): string | null {
 export function validateAuth(db: ClawStashDB, token: string): AuthResult {
   // Check admin session token (csa_* prefix)
   if (token.startsWith('csa_')) {
-    const session = db.validateAdminSession(token);
+    // Checked against the password in force now: a session issued under a
+    // previous ADMIN_PASSWORD ends with the rotation (session-store.ts).
+    const session = db.validateAdminSession(token, ADMIN_PASSWORD());
     if (session.valid) {
       return {
         authenticated: true,

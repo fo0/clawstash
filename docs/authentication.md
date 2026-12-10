@@ -20,6 +20,7 @@ ADMIN_SESSION_HOURS=24  # Session duration (0 = no expiration)
 2. Enter the admin password on the login screen
 3. A session token is created and stored in your browser (localStorage)
 4. The session expires after `ADMIN_SESSION_HOURS` hours
+5. Changing `ADMIN_PASSWORD` ends every session that was started with the old password, on all devices — sign in again with the new one
 
 ## API Tokens
 
@@ -100,6 +101,7 @@ Tokens are stored as SHA-256 hashes in the database — the plain token is only 
 
 - Tokens are hashed (SHA-256) before storage — they cannot be retrieved
 - Admin sessions expire based on `ADMIN_SESSION_HOURS`
+- An admin session is bound to the password it was issued under: after a change of `ADMIN_PASSWORD` it is rejected, including sessions without an expiry (`ADMIN_SESSION_HOURS=0`). Rotate the password to sign out every admin session at once. API tokens are not affected — delete those under **Settings → API & Tokens**
 - Without `ADMIN_PASSWORD`, the instance is fully open — suitable for local development only
 - Use HTTPS in production to protect tokens in transit
 - The `admin` scope implies all other scopes

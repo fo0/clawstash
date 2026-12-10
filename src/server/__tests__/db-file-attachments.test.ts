@@ -54,7 +54,8 @@ describe('migration 12 (stash file attachment / encoding / updated_at)', () => {
       .run();
 
     const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect(applyPendingMigrations(raw)).toBe(1);
+    // Migration 12 and every later one are still pending at this point.
+    expect(applyPendingMigrations(raw)).toBe(MIGRATIONS.filter((x) => x.version >= 12).length);
     errSpy.mockRestore();
 
     expect(raw.prepare('SELECT attachment, encoding, updated_at FROM stash_files').get()).toEqual({
