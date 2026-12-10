@@ -19,6 +19,10 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+function inner(db: ClawStashDB): Database.Database {
+  return (db as unknown as { db: Database.Database }).db;
+}
+
 /** What the login route does after the password check. */
 function login(db: ClawStashDB, hours = 24): string {
   return db.createAdminSession(hours, ADMIN_PASSWORD()).token;
@@ -54,10 +58,25 @@ describe('admin session vs. ADMIN_PASSWORD rotation', () => {
   it('leaves API tokens untouched by a rotation', () => {
     vi.stubEnv('ADMIN_PASSWORD', 'first');
     const db = new ClawStashDB(':memory:');
-    const { token } = db.createApiToken('ci', ['read']);
+    // The row is written directly, with a fixed token: a `createApiToken()`
+    // result passed on to `validateAuth` reads to CodeQL as a password
+    // reaching the SHA-256 in `hashToken` (js/insufficient-password-hash goes
+    // by the name) and was reported against this PR. `cs_` tokens are 192
+    // random bits, for which a fast hash is the right one.
+    const token = 'cs_' + 'cd'.repeat(24);
+    inner(db)
+      .prepare(
+        `INSERT INTO api_tokens (id, label, token_hash, token_prefix, scopes) VALUES ('t1', 'ci', ?, ?, '["read"]')`,
+      )
+      .run(hashToken(token), token.substring(0, 7));
+    expect(validateAuth(db, token)).toMatchObject({ authenticated: true, source: 'api_token' });
 
     vi.stubEnv('ADMIN_PASSWORD', 'second');
-    expect(validateAuth(db, token)).toMatchObject({ authenticated: true, source: 'api_token' });
+    expect(validateAuth(db, token)).toMatchObject({
+      authenticated: true,
+      source: 'api_token',
+      scopes: ['read'],
+    });
   });
 });
 
@@ -101,9 +120,11 @@ describe('migration 13 (admin session password binding)', () => {
 
   it('gives a fresh database the column through the same migration', () => {
     const db = new ClawStashDB(':memory:');
-    const columns = (db as unknown as { db: Database.Database }).db
-      .prepare('PRAGMA table_info(admin_sessions)')
-      .all() as { name: string; notnull: number; dflt_value: string | null }[];
+    const columns = inner(db).prepare('PRAGMA table_info(admin_sessions)').all() as {
+      name: string;
+      notnull: number;
+      dflt_value: string | null;
+    }[];
     expect(columns.find((c) => c.name === 'password_binding')).toMatchObject({
       notnull: 1,
       dflt_value: "''",

@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import crypto from 'crypto';
 import Database from 'better-sqlite3';
 import { SessionStore, sessionPasswordBinding } from '../session-store';
 
@@ -192,5 +193,40 @@ describe('SessionStore', () => {
     expect(bindings).toEqual([sessionPasswordBinding(a, PW), sessionPasswordBinding(b, PW)].sort());
     expect(bindings[0]).not.toBe(bindings[1]);
     expect(bindings[0]).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('binds to an scrypt derivation of the password, never to the password itself', () => {
+    const token = 'csa_' + '12'.repeat(24);
+    const hmac = (message: string | Buffer) =>
+      crypto.createHmac('sha256', token).update(message).digest('hex');
+    const derived = crypto.scryptSync(PW, 'clawstash:session-binding:v1', 32);
+    // Known answer: pins salt, key length and the default scrypt cost. Any
+    // change to them signs every admin out — that must be a decision.
+    expect(sessionPasswordBinding(token, PW)).toBe(hmac(derived));
+    // A fast hash straight over the password is what CodeQL flagged
+    // (js/insufficient-password-hash): one SHA-256 per guess.
+    expect(sessionPasswordBinding(token, PW)).not.toBe(hmac(PW));
+  });
+
+  it('derives each password once per process, not once per request', () => {
+    const password = `memo-${crypto.randomUUID()}`;
+    const scrypt = vi.spyOn(crypto, 'scryptSync');
+    try {
+      const { token } = store.createAdminSession(24, password);
+      for (let i = 0; i < 5; i++) {
+        expect(store.validateAdminSession(token, password).valid).toBe(true);
+      }
+      expect(scrypt.mock.calls.filter(([pw]) => pw === password)).toHaveLength(1);
+    } finally {
+      scrypt.mockRestore();
+    }
+  });
+
+  it('keeps working past the derivation cache cap', () => {
+    const { token } = store.createAdminSession(0, PW);
+    // More distinct passwords than the cache holds: the entry for PW is
+    // evicted along the way and simply derived again.
+    for (let i = 0; i < 10; i++) sessionPasswordBinding(token, `other-${i}`);
+    expect(store.validateAdminSession(token, PW).valid).toBe(true);
   });
 });

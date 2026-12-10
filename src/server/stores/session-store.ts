@@ -22,21 +22,57 @@ import { hashToken } from './_token-hash';
  */
 
 /**
+ * Fixed, app-specific salt of the password derivation below. Not a secret and
+ * deliberately not per-install: the derived value never reaches the database
+ * (it is only the HMAC message), so the salt's one job is domain separation.
+ * Changing it — or the scrypt parameters — invalidates every issued session;
+ * bump the `v1` if that is ever intended.
+ */
+const BINDING_SALT = 'clawstash:session-binding:v1';
+
+/**
+ * scrypt of the admin password, memoised per process. Every authenticated
+ * admin request needs it and scrypt takes tens of milliseconds by design, so
+ * it is computed once per password value. Only the configured
+ * `ADMIN_PASSWORD` ever gets here (a login attempt is compared before a
+ * session is created), so the cache holds one entry in practice; the cap is
+ * there so a password changed many times in a long-lived process cannot grow it.
+ */
+const DERIVED_PASSWORD_CACHE_MAX = 8;
+const derivedPasswords = new Map<string, Buffer>();
+
+function derivePassword(password: string): Buffer {
+  let derived = derivedPasswords.get(password);
+  if (!derived) {
+    derived = crypto.scryptSync(password, BINDING_SALT, 32);
+    if (derivedPasswords.size >= DERIVED_PASSWORD_CACHE_MAX) derivedPasswords.clear();
+    derivedPasswords.set(password, derived);
+  }
+  return derived;
+}
+
+/**
  * Tie a session to the admin password in force when it was issued, so that
  * rotating `ADMIN_PASSWORD` ends every session issued before it (CWE-613,
  * security sweep #819). Without the binding a session outlived the password:
  * the rows sit in SQLite, so neither a restart nor the new password touched
  * them — an unlimited session (`ADMIN_SESSION_HOURS=0`) stayed valid forever.
  *
- * HMAC-SHA256 over the password, **keyed by the raw session token**. The
- * database only ever holds the token's hash, so the stored value cannot be
- * tested against password guesses from a database copy alone — unlike a plain
- * or salted password fingerprint, which would put a crackable verifier of the
- * admin password at rest for the first time. It also needs no shared state:
- * each process checks against the password it runs with.
+ * HMAC-SHA256, **keyed by the raw session token**, over an scrypt derivation
+ * of the password (`derivePassword`). Two layers on purpose:
+ *
+ * - The token key: the database only ever holds the token's hash, so the
+ *   stored value cannot be tested against password guesses from a database
+ *   copy alone — unlike a plain or salted password fingerprint, which would
+ *   put a verifier of the admin password at rest for the first time.
+ * - scrypt: whoever holds a database copy AND a raw session token can test
+ *   guesses, and then each one costs a full scrypt instead of one SHA-256.
+ *
+ * It needs no shared state: each process checks against the password it runs
+ * with.
  */
 export function sessionPasswordBinding(rawToken: string, password: string): string {
-  return crypto.createHmac('sha256', rawToken).update(password).digest('hex');
+  return crypto.createHmac('sha256', rawToken).update(derivePassword(password)).digest('hex');
 }
 
 function bindingMatches(stored: string, expected: string): boolean {
