@@ -141,6 +141,21 @@ export async function parseJsonBody(
 }
 
 /**
+ * Longest `User-Agent` kept per access-log / audit entry. Browser and agent
+ * user agents stay well below this (a current Chrome sends about 120
+ * characters); a longer value is cut, not rejected, so the request itself is
+ * unaffected.
+ */
+export const MAX_LOGGED_USER_AGENT_LENGTH = 512;
+
+/**
+ * Longest client address kept per access-log / audit entry. An IPv6 address
+ * is at most 45 characters in text form; the headroom covers a zone id or a
+ * `:port` suffix that some proxies append.
+ */
+export const MAX_LOGGED_IP_LENGTH = 64;
+
+/**
  * Extract IP and user agent from request headers for access logging.
  *
  * Honours the `TRUST_PROXY` opt-in to stay consistent with `getClientIp`
@@ -151,13 +166,25 @@ export async function parseJsonBody(
  * (original client) is used, then `x-real-ip`; otherwise neither header is
  * read — `x-real-ip` is as client-controlled as `x-forwarded-for` — and the
  * IP is undefined rather than a spoofed value.
+ *
+ * Both values are cut to a fixed length (`MAX_LOGGED_*`) before they leave
+ * this function, because every caller persists them: one `access_log` row per
+ * read, one `deletion_audit` row per delete, one `[audit]` line per admin
+ * import / export. `access_log` is capped by ROW COUNT (`MAX_ACCESS_LOG_ROWS`
+ * in `server/db.ts`), which bounds its size only while a row is small — and
+ * the caller picks the size of these two columns: a `User-Agent` may fill
+ * Node's whole header budget (16 KB by default), and under `TRUST_PROXY` the
+ * first `X-Forwarded-For` entry passes through as written. Uncapped, a token
+ * that holds nothing but `read` (anyone, in open mode) could grow a log sized
+ * for about 3 MB to several hundred MB of database file, and have
+ * `/api/stashes/:id/access-log` return megabytes per call.
  */
 export function getRequestInfo(req: NextRequest): {
   ip: string | undefined;
   userAgent: string | undefined;
 } {
   return {
-    ip: extractClientIp(req),
-    userAgent: req.headers.get('user-agent') || undefined,
+    ip: extractClientIp(req)?.slice(0, MAX_LOGGED_IP_LENGTH),
+    userAgent: req.headers.get('user-agent')?.slice(0, MAX_LOGGED_USER_AGENT_LENGTH) || undefined,
   };
 }
