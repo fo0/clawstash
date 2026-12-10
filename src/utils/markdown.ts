@@ -1,6 +1,7 @@
 import { Marked } from 'marked';
 import { escapeHtml } from './html';
 import { wrapCodeBlockWithCopy } from './code-copy';
+import { restrictMarkdownClasses } from './markdown-classes';
 
 /**
  * Test whether an attribute value carries a script-bearing URL scheme.
@@ -174,6 +175,10 @@ export function sanitizeHtml(html: string): string {
         el.removeAttribute(attr.name);
       }
     }
+    // Reduce `class` to what the Markdown renderers emit themselves. Raw HTML
+    // in a stash could otherwise borrow any rule of the app's stylesheet —
+    // the same UI-redress reach `style` had. Rules: `markdown-classes.ts`.
+    restrictMarkdownClasses(el);
     // Force `rel="noopener noreferrer"` on every anchor carrying a `target`
     // other than `_self`. The markdown link renderers (above, and the file-
     // Markdown one in StashViewer) already emit it, but `marked` passes RAW

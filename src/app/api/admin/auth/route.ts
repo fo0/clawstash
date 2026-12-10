@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
   resetAuthAttempts('login', ip);
 
   const hours = ADMIN_SESSION_HOURS();
-  const session = getDb().createAdminSession(hours);
+  const session = getDb().createAdminSession(hours, password);
 
   return NextResponse.json({
     token: session.token,

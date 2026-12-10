@@ -1444,12 +1444,12 @@ export class ClawStashDB {
   // === Admin Session Management ===
   // Delegated to SessionStore (src/server/stores/session-store.ts).
 
-  createAdminSession(hours: number) {
-    return this.sessions.createAdminSession(hours);
+  createAdminSession(hours: number, password: string) {
+    return this.sessions.createAdminSession(hours, password);
   }
 
-  validateAdminSession(token: string) {
-    return this.sessions.validateAdminSession(token);
+  validateAdminSession(token: string, password: string) {
+    return this.sessions.validateAdminSession(token, password);
   }
 
   deleteAdminSession(token: string): boolean {
