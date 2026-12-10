@@ -76,6 +76,7 @@ Moved from `CLAUDE.md -> Key Patterns` (context budget, v1.56.0).
 - Admin login via `ADMIN_PASSWORD` env variable (password-based, not static token)
 - Session duration configurable via `ADMIN_SESSION_HOURS` (default: 24, 0 = unlimited)
 - Admin sessions stored as SHA-256 hashes in `admin_sessions` table with expiry
+- A session is bound to the admin password it was issued under: `password_binding` = HMAC-SHA256 of the password keyed by the raw session token (`sessionPasswordBinding`, `stores/session-store.ts`, migration 13). `validateAuth` passes the current `ADMIN_PASSWORD`; a mismatch -- a rotated password, or an unbound row from before the migration -- deletes the row and fails. Keyed by the token on purpose: the DB holds only the token hash, so no crackable verifier of the admin password is stored. Consequence: a binding cannot be recomputed or bulk-checked without the raw token
 - Scope hierarchy: admin implies all, write implies read
 - Auth functions work with `NextRequest` objects (adapted from Express middleware)
 - When `ADMIN_PASSWORD` is not set, all features are open (dev mode)
@@ -238,6 +239,7 @@ Moved from `CLAUDE.md -> Key Patterns` (context budget, v1.56.0).
 - `format.ts`: `formatDate()`, `formatDateTime()`, `formatRelativeTime()` -- centralized date formatting used by Sidebar, StashViewer, StashCard, TokensTab
 - `code-copy.ts`: Copy-button scaffold for fenced code blocks in rendered Markdown -- `wrapCodeBlockWithCopy()` (markup), `findCodeCopyTarget()` (click resolver), `setCodeCopyState()` (transient feedback). See "Markdown Code Copy" below.
 - `markdown.ts`: `renderDescriptionMarkdown(content, { codeCopyButtons? })` -- renders stash descriptions as sanitized Markdown HTML (Marked + DOMParser sanitization, external links in new tab). Used by StashViewer (with copy buttons) and StashCard (without -- the card is a clamped teaser with no handler attached).
+- `markdown-classes.ts`: class allowlist applied by `sanitizeHtml()` -- raw HTML in Markdown keeps a `class` only if a Markdown renderer emits it, on the element and in the position the renderer uses (`code-block`, `code-copy-btn`, `code-copy-icon`, `heading-anchor`, `mermaid-placeholder`, `language-*` on `<code>`, `token` + the Prism token names `app.css` styles). Everything else is dropped so stash content cannot borrow app CSS (#819). A new class in renderer output, or a new `.token.<name>` rule in `app.css`, needs an entry there -- `markdown-classes.test.ts` pins the token list against the stylesheet.
 - `mermaid.ts`: `renderMermaid(code)` -- lazy-loads the `mermaid` lib via dynamic `import()`, initializes once with `theme: 'dark'` + `securityLevel: 'strict'`, returns `{svg?, error?}` (no throw). Shared by `<MermaidDiagram>` (`.mmd` files) and the inline ` ```mermaid ` markdown hydration effect in StashViewer.
 
 ## Mermaid Rendering (src/utils/mermaid.ts, src/utils/mermaid-hydrate.ts, src/components/MermaidDiagram.tsx, src/components/MarkdownBody.tsx)
