@@ -90,10 +90,17 @@ Every file in `files[]` carries these fields (create / update accept the first t
 
 | Endpoint               | Method | Auth       | Description                                                         |
 | ---------------------- | ------ | ---------- | ------------------------------------------------------------------- |
-| `/api/tokens`          | GET    | admin      | List API tokens                                                     |
+| `/api/tokens`          | GET    | admin      | List API tokens (metadata incl. `expiresAt`, never the token value) |
 | `/api/tokens`          | POST   | admin      | Create API token                                                    |
 | `/api/tokens/:id`      | DELETE | admin      | Delete API token                                                    |
 | `/api/tokens/validate` | POST   | any Bearer | Validate a Bearer token (per-IP rate-limited: 10 attempts / 15 min) |
+
+> **Token expiry:** `POST /api/tokens` takes `label`, `scopes` and an optional
+> `expiresInDays` (integer, `1`–`3650`, counted from creation). Without it — or with `null` —
+> the token never expires. The response and every entry of `GET /api/tokens` carry
+> `expiresAt` (ISO 8601 timestamp or `null`). An expired token is answered exactly like an
+> unknown one (`403` on REST, `401` on `/mcp`, `valid: false` from `/api/tokens/validate`) and
+> stays listed until it is deleted. Details: [authentication.md → Token Expiry](authentication.md#token-expiry).
 
 ### Admin
 

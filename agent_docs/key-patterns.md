@@ -30,7 +30,7 @@ Moved from `CLAUDE.md -> Key Patterns` (context budget, v1.56.0).
 - `getAllMetadataKeys()` aggregates unique keys across all stashes
 - `getTagGraph(options?)` returns tag nodes with counts + co-occurrence edges; supports focus tag with BFS depth traversal, min_weight, min_count, and limit filters
 - `access_log` table tracks all read/write access per stash (source: api/mcp/ui); bounded by `MAX_ACCESS_LOG_ROWS = 20_000` (oldest rows pruned, same `id NOT IN (… ORDER BY … LIMIT n)` shape as `backup_log`). Because it is written on every request the prune is amortised over `ACCESS_LOG_PRUNE_INTERVAL = 500` inserts instead of running per insert, so the table stays ≤ cap + interval
-- `api_tokens` table stores API tokens (SHA-256 hashed, with scopes and prefix)
+- `api_tokens` table stores API tokens (SHA-256 hashed, with scopes, prefix and an optional `expires_at` from migration 14)
 - **Version History**: `stash_versions` + `stash_version_files` tables track every version of a stash
 - `stashes` table has `version` column (integer, starts at 1, incremented on every update)
 - `createStash()` sets `version=1` AND creates a v1 record in `stash_versions` (initial state stored for comparison)
@@ -98,6 +98,7 @@ Moved from `CLAUDE.md -> Key Patterns` (context budget, v1.56.0).
 - Token format: `cs_` prefix + 48 hex chars (24 random bytes)
 - Tokens stored as SHA-256 hashes in the database
 - Admin protection via shared auth (admin session or API token with admin scope)
+- **Optional expiry (#819, migration 14):** `api_tokens.expires_at` is nullable, NULL = never expires -- the state of every token from before the migration and the default of a create without a lifetime, on purpose (no existing client is cut off; a default lifetime would be a behaviour change that needs the owner). `POST /api/tokens` takes `expiresInDays` (integer, 1 to `MAX_TOKEN_EXPIRY_DAYS` = 3650, `validation.ts`), a relative value so the expiry comes from the server clock alone; `TokenStore.createApiToken` turns it into the ISO timestamp and refuses a non-positive / non-finite value itself rather than issuing a never-expiring token. The single check is `TokenStore.validateApiToken` (`isExpired`): every auth path -- `checkScope` / `checkAdmin`, `/mcp`, `/api/tokens/validate`, `/api/admin/session` -- reads its result, and an expired token returns exactly what an unknown one does (`{ valid: false, scopes: [] }`), so no route can tell the two apart. An unparsable `expires_at` counts as expired (fail closed, like a corrupt `scopes` row). Validation stays a pure read: an expired row is **not** deleted (unlike an expired admin session) -- it stays in `GET /api/tokens` with its `expiresAt`, the GUI marks it "Expired", an admin deletes it. The expiry is fixed at creation; there is no update route. The GUI offers presets as chips (`TOKEN_EXPIRY_OPTIONS`, `components/api/api-data.ts`; "Never" preselected) and judges "expired" against the time the list was fetched, not a clock read during render
 - Scopes: read, write, admin, mcp. `read < write < admin` is a ladder (`hasScope()` in `auth.ts`); `mcp` sits outside it as a **transport gate** for `/mcp` -- it grants no data access, and every MCP tool is authorized by `read`/`write` exactly like the REST routes
 
 ## Spec Architecture (Single Source of Truth)
