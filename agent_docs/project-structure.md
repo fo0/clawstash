@@ -213,6 +213,7 @@ clawstash/
 │   │   ├── html.ts             # HTML sanitization helpers
 │   │   ├── link-click.ts       # `isModifiedClick()` -- let the browser handle Ctrl/Cmd/Shift/middle-click on SPA `<a href>` rows
 │   │   ├── markdown.ts         # Markdown rendering for descriptions (Marked + sanitization)
+│   │   ├── markdown-classes.ts # Class allowlist for sanitized Markdown HTML (renderer-emitted classes only)
 │   │   ├── mermaid.ts          # Lazy-loaded Mermaid renderer (shared util for .mmd files + inline ```mermaid blocks)
 │   │   ├── mermaid-hydrate.ts  # Hydrate inline ```mermaid placeholders inside rendered Markdown HTML
 │   │   ├── mermaid-zoom.ts     # Per-diagram zoom persistence in localStorage (LRU-capped)
