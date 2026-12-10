@@ -44,6 +44,7 @@ describe('TokensTab failed token list load', () => {
           tokenPrefix: 'cs_abcd',
           scopes: ['read'],
           createdAt: '2026-10-01T10:00:00.000Z',
+          expiresAt: null,
         },
       ],
     });

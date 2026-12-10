@@ -7,6 +7,7 @@ import SpecPreview from './SpecPreview';
 import {
   SCOPE_LABELS,
   SCOPE_OPTIONS,
+  TOKEN_EXPIRY_OPTIONS,
   buildAgentOnboardingPrompt,
   getRestConfigText,
 } from './api-data';
@@ -28,6 +29,16 @@ import { DELETE_CONFIRM_TIMEOUT_MS } from '../../utils/constants';
  * `z.string().max(200)` in server/validation.ts).
  */
 const MAX_TOKEN_LABEL_LENGTH = 200;
+
+/**
+ * Mirrors the server's rule (`isExpired` in server/stores/token-store.ts): a
+ * token is expired from its `expiresAt` on, and an unreadable date counts as
+ * expired.
+ */
+function isTokenExpired(expiresAt: string, nowMs: number): boolean {
+  const at = Date.parse(expiresAt);
+  return !Number.isFinite(at) || at <= nowMs;
+}
 
 interface Props {
   baseUrl: string;
@@ -56,6 +67,11 @@ export default function TokensTab({
   const [loadFailed, setLoadFailed] = useState(false);
   const [label, setLabel] = useState('');
   const [selectedScopes, setSelectedScopes] = useState<TokenScope[]>(['read']);
+  // Lifetime of the token being created, in days; null = never expires.
+  const [expiresInDays, setExpiresInDays] = useState<number | null>(null);
+  // When the list on screen was fetched. "Expired" is judged against this,
+  // not against a clock read during render.
+  const [listedAt, setListedAt] = useState(0);
   const [creating, setCreating] = useState(false);
   const [newlyCreated, setNewlyCreated] = useState<NewlyCreatedToken | null>(null);
   const { copyNotice, copyFailed, handleCopy } = useCopyToast();
@@ -86,6 +102,7 @@ export default function TokensTab({
       const result = await api.listTokens();
       if (mountedRef.current) {
         setTokens(result.tokens || []);
+        setListedAt(Date.now());
         setLoadFailed(false);
       }
     } catch (err) {
@@ -110,11 +127,13 @@ export default function TokensTab({
       const result = await api.createToken(
         label.trim() || '',
         selectedScopes.length > 0 ? selectedScopes : ['read'],
+        expiresInDays,
       );
       if (mountedRef.current) {
         setNewlyCreated(result);
         setLabel('');
         setSelectedScopes(['read']);
+        setExpiresInDays(null);
       }
       await loadTokens();
     } catch (err) {
@@ -131,7 +150,7 @@ export default function TokensTab({
     } finally {
       if (mountedRef.current) setCreating(false);
     }
-  }, [label, selectedScopes, loadTokens]);
+  }, [label, selectedScopes, expiresInDays, loadTokens]);
 
   const handleDeleteToken = useCallback(
     async (id: string) => {
@@ -337,6 +356,24 @@ export default function TokensTab({
               </div>
             </div>
           </div>
+          <div className="form-group">
+            <span className="form-label" id="token-expiry-label">
+              Expires
+            </span>
+            <div className="api-scope-buttons" role="group" aria-labelledby="token-expiry-label">
+              {TOKEN_EXPIRY_OPTIONS.map((option) => (
+                <button
+                  key={option.label}
+                  type="button"
+                  className={`api-scope-btn ${expiresInDays === option.days ? 'active' : ''}`}
+                  onClick={() => setExpiresInDays(option.days)}
+                  aria-pressed={expiresInDays === option.days}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </div>
           {selectedScopes.length === 0 && (
             <p className="api-hint" role="status" style={{ marginTop: 0 }}>
               Select at least one scope to create a token.
@@ -445,7 +482,23 @@ export default function TokensTab({
               <div key={token.id} className="api-token-item">
                 <div className="api-token-info">
                   <div className="api-token-label">{token.label || 'Unnamed Token'}</div>
-                  <div className="api-token-meta">Created: {formatDateTime(token.createdAt)}</div>
+                  <div className="api-token-meta">
+                    Created: {formatDateTime(token.createdAt)} &middot;{' '}
+                    {token.expiresAt === null ? (
+                      <span className="api-token-expiry">Expires: never</span>
+                    ) : isTokenExpired(token.expiresAt, listedAt) ? (
+                      <span
+                        className="api-token-expiry api-token-expired"
+                        title="The server rejects this token. Delete it and create a new one."
+                      >
+                        Expired: {formatDateTime(token.expiresAt)}
+                      </span>
+                    ) : (
+                      <span className="api-token-expiry">
+                        Expires: {formatDateTime(token.expiresAt)}
+                      </span>
+                    )}
+                  </div>
                   <div className="api-token-scopes">
                     {token.scopes.map((scope) => (
                       <span key={scope} className="api-scope-badge">

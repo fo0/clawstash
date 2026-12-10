@@ -43,6 +43,7 @@ function renderTab() {
     token: FRESH_TOKEN,
     label: 'Agent token',
     scopes: ['read', 'write', 'mcp'],
+    expiresAt: null,
   });
   render(<TokensTab baseUrl={BASE} openApiJson="{}" mcpSpec="{}" />);
 }

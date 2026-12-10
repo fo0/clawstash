@@ -4180,6 +4180,19 @@ textarea.code-editor-plain.code-editor-wrap {
   margin-top: 2px;
 }
 
+/* The expiry wraps as one piece on a narrow row, never between its label and
+   its date. */
+.api-token-expiry {
+  white-space: nowrap;
+}
+
+/* An expired token stays listed until it is deleted; the date turns into the
+   one emphasis of its row. */
+.api-token-expired {
+  color: var(--accent-red-text);
+  font-weight: 600;
+}
+
 .api-token-scopes {
   display: flex;
   flex-wrap: wrap;
