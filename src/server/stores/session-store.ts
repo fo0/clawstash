@@ -38,17 +38,17 @@ const BINDING_SALT = 'clawstash:session-binding:v1';
  * session is created), so the cache holds one entry in practice; the cap is
  * there so a password changed many times in a long-lived process cannot grow it.
  */
-const DERIVED_PASSWORD_CACHE_MAX = 8;
-const derivedPasswords = new Map<string, Buffer>();
+const BINDING_KEY_CACHE_MAX = 8;
+const bindingKeys = new Map<string, Buffer>();
 
-function derivePassword(password: string): Buffer {
-  let derived = derivedPasswords.get(password);
-  if (!derived) {
-    derived = crypto.scryptSync(password, BINDING_SALT, 32);
-    if (derivedPasswords.size >= DERIVED_PASSWORD_CACHE_MAX) derivedPasswords.clear();
-    derivedPasswords.set(password, derived);
+function bindingKeyFor(password: string): Buffer {
+  let key = bindingKeys.get(password);
+  if (!key) {
+    key = crypto.scryptSync(password, BINDING_SALT, 32);
+    if (bindingKeys.size >= BINDING_KEY_CACHE_MAX) bindingKeys.clear();
+    bindingKeys.set(password, key);
   }
-  return derived;
+  return key;
 }
 
 /**
@@ -58,10 +58,10 @@ function derivePassword(password: string): Buffer {
  * the rows sit in SQLite, so neither a restart nor the new password touched
  * them — an unlimited session (`ADMIN_SESSION_HOURS=0`) stayed valid forever.
  *
- * HMAC-SHA256, **keyed by the raw session token**, over an scrypt derivation
- * of the password (`derivePassword`). Two layers on purpose:
+ * HMAC-SHA256 over the **raw session token**, keyed by an scrypt derivation
+ * of the password (`bindingKeyFor`). Two layers on purpose:
  *
- * - The token key: the database only ever holds the token's hash, so the
+ * - The raw token: the database only ever holds the token's hash, so the
  *   stored value cannot be tested against password guesses from a database
  *   copy alone — unlike a plain or salted password fingerprint, which would
  *   put a verifier of the admin password at rest for the first time.
@@ -72,7 +72,7 @@ function derivePassword(password: string): Buffer {
  * with.
  */
 export function sessionPasswordBinding(rawToken: string, password: string): string {
-  return crypto.createHmac('sha256', rawToken).update(derivePassword(password)).digest('hex');
+  return crypto.createHmac('sha256', bindingKeyFor(password)).update(rawToken).digest('hex');
 }
 
 function bindingMatches(stored: string, expected: string): boolean {

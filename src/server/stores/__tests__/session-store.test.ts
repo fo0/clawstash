@@ -197,13 +197,13 @@ describe('SessionStore', () => {
 
   it('binds to an scrypt derivation of the password, never to the password itself', () => {
     const token = 'csa_' + '12'.repeat(24);
-    const hmac = (message: string | Buffer) =>
-      crypto.createHmac('sha256', token).update(message).digest('hex');
+    const hmac = (key: string | Buffer) =>
+      crypto.createHmac('sha256', key).update(token).digest('hex');
     const derived = crypto.scryptSync(PW, 'clawstash:session-binding:v1', 32);
     // Known answer: pins salt, key length and the default scrypt cost. Any
     // change to them signs every admin out — that must be a decision.
     expect(sessionPasswordBinding(token, PW)).toBe(hmac(derived));
-    // A fast hash straight over the password is what CodeQL flagged
+    // A fast keyed hash straight from the password is what CodeQL flagged
     // (js/insufficient-password-hash): one SHA-256 per guess.
     expect(sessionPasswordBinding(token, PW)).not.toBe(hmac(PW));
   });
