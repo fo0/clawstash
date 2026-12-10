@@ -56,22 +56,66 @@ export interface CodeCopyTarget {
   code: string;
 }
 
+/** True when `el` carries no attribute outside `allowed`. */
+function hasOnlyAttributes(el: Element, allowed: readonly string[]): boolean {
+  return [...el.attributes].every((attr) => allowed.includes(attr.name));
+}
+
+/**
+ * Text of a `<code>` element shaped the way the renderers emit it — text and
+ * (nested) Prism `<span>`s carrying at most `class` / `title` — or null for
+ * any other content.
+ *
+ * `textContent` alone is not safe to copy: user Markdown may hand-write the
+ * whole copy scaffold as raw HTML and put text in it that is in the DOM but
+ * not on screen (`<span hidden>`, `popover`, a closed `<dialog>`, `<canvas>`
+ * fallback content), so the clipboard would receive a command the reader
+ * never saw — pastejacking. Skipping such nodes is no better: text that is
+ * shown but left out of the copy turns `rm -rf /tmp/x` into `rm -rf /`. A
+ * block that is not renderer-shaped is therefore not a copy target at all.
+ *
+ * Deliberately structural instead of `innerText`: that would need layout,
+ * which jsdom does not have, so the rule could not be tested.
+ */
+function rendererCodeText(node: Element): string | null {
+  let text = '';
+  for (const child of node.childNodes) {
+    if (child.nodeType === 3) {
+      text += child.nodeValue ?? '';
+    } else if (child.nodeType === 1) {
+      const el = child as Element;
+      if (el.tagName !== 'SPAN' || !hasOnlyAttributes(el, ['class', 'title'])) return null;
+      const inner = rendererCodeText(el);
+      if (inner === null) return null;
+      text += inner;
+    }
+  }
+  return text;
+}
+
 /**
  * Resolve a click inside a rendered-Markdown container to a copy target.
  *
  * Returns null for every click that is not on a copy button, or on a button
- * that has no code block (user Markdown may contain raw HTML that happens to
- * carry the class — such a button simply does nothing).
+ * whose block is not the renderer's `div.code-block > pre > code` with plain
+ * highlighted text in it (user Markdown may contain raw HTML that carries the
+ * classes — such a button simply does nothing; see `rendererCodeText`).
  */
 export function findCodeCopyTarget(target: Element | null, root: Element): CodeCopyTarget | null {
   if (!target || typeof target.closest !== 'function') return null;
   const button = target.closest<HTMLElement>(`.${CODE_COPY_BTN_CLASS}`);
   if (!button || !root.contains(button)) return null;
-  const code = button.closest(`.${CODE_BLOCK_CLASS}`)?.querySelector('pre code');
-  if (!code) return null;
+  const code = button.closest(`.${CODE_BLOCK_CLASS}`)?.querySelector(':scope > pre > code');
+  const pre = code?.parentElement;
+  // `<pre hidden>` / `<code popover>` would hide the whole block that is copied.
+  if (!code || !pre || !hasOnlyAttributes(pre, []) || !hasOnlyAttributes(code, ['class'])) {
+    return null;
+  }
+  const text = rendererCodeText(code);
+  if (text === null) return null;
   // The renderer appends a trailing newline inside <code>; strip it so the
   // clipboard holds exactly the source the user sees.
-  return { button, code: (code.textContent ?? '').replace(/\n$/, '') };
+  return { button, code: text.replace(/\n$/, '') };
 }
 
 /**
