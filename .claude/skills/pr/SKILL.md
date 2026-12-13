@@ -27,12 +27,15 @@ metadata:
 gh auth status && gh repo view --json name,owner
 ```
 
-If `gh` is missing or unauthenticated, check for the **GitHub MCP server** before giving up — Claude Code web/remote
-sessions ship `mcp__github__*` tools instead of the CLI, and an unattended routine must not stall there:
+A cloud session's proxy can serve `gh` over REST alone: the check above fails there — GraphQL comes back
+`HTTP 403` — while `gh api repos/{owner}/{repo}` answers. That session works through `gh api` and looks no further.
+Only where `gh` is missing or answers nothing, check for the **GitHub MCP server** before giving up — Claude Code
+web/remote sessions ship `mcp__github__*` tools instead of the CLI, and an unattended routine must not stall there:
 
 | Available            | Do this                                                                                  |
 |----------------------|------------------------------------------------------------------------------------------|
 | `gh`                 | Use the commands as written below (preferred — least round-trips)                          |
+| `gh`, REST only      | `gh api repos/{owner}/{repo}` answers while the check above fails: same workflow, every `gh` call below that fails this way as its `gh api` REST call — the default branch is that answer's `default_branch`. What REST cannot give (a review thread's resolved state) the report names as not read |
 | GitHub MCP only      | Same workflow through the `mcp__github__*` tools the session lists; a PR's CI state comes from its check runs. `git push` still runs over plain git |
 | Neither              | Print `No GitHub access (gh CLI or GitHub MCP required).` and stop — do NOT fall back to manual PR creation via web |
 
@@ -108,9 +111,10 @@ Always print the detected phase before acting: `Detected: no PR exists → creat
    ```bash
    BASE=$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)
    git log "origin/$BASE..HEAD" --oneline
+   git log "origin/$BASE..HEAD" --format=%b | grep -E '^Closes #[0-9]+$'  # issues a commit finished
    ```
 
-   Format — the `Closes` line carries the work's issue (*Rules → Issue linking*):
+   Format — one `Closes` line per issue the work finishes (*Rules → Issue linking*):
    ```markdown
    ## Summary
    - <1-3 bullet points from commit subjects, deduplicated>
@@ -128,9 +132,10 @@ Always print the detected phase before acting: `Detected: no PR exists → creat
 
 1. `gh pr view --json number,url,body,state,baseRefName` — load existing PR.
 2. **Push first** if local is ahead: `git push` (no force unless user explicitly requested).
-3. Re-derive Summary from commits since base — the `Closes #n` / `Refs #n` lines stay (*Rules → Issue linking*):
+3. Re-derive Summary from commits since base — the `Closes #n` / `Refs #n` lines stay, and an issue a new commit closes in a line of its own or only mentions joins them (*Rules → Issue linking*):
    ```bash
    git log "origin/$BASE..HEAD" --oneline
+   git log "origin/$BASE..HEAD" --format=%b | grep -E '^Closes #[0-9]+$'
    ```
 4. **Preserve user-edited sections:** if PR body contains text outside `## Summary` and `## Test plan` blocks (e.g. screenshots, manual notes), keep them untouched. Only update Summary bullets and Test plan if it's still empty.
 5. `gh pr edit <number> --body "$(cat <<'EOF' ... EOF)"`
@@ -172,7 +177,7 @@ Pre-flight:
 gh pr merge <number> --squash --delete-branch  # adjust strategy + branch flag per project
 ```
 
-5. **Base is not the default branch** (`gh pr view --json baseRefName` against `gh repo view --json defaultBranchRef`): GitHub ignores `Closes #n` there, so comment on the work's issue in **English** (what was merged into which base) and close it (`agent_docs/autonomy.md → Issue-based work`).
+5. **Base is not the default branch** (`gh pr view --json baseRefName` against `gh repo view --json defaultBranchRef`): GitHub ignores `Closes #n` there, so comment on the work's issue in **English** (what was merged into which base) and close it; every other issue the body closes gets the same comment and is closed too (`agent_docs/autonomy.md → Issue-based work`).
 
 Report: `Merged PR #N (<strategy>). Branch deleted.`
 
@@ -183,7 +188,7 @@ Report: `Merged PR #N (<strategy>). Branch deleted.`
 - **Never force-push** to update PR — use `gh pr edit` for body, `git push` (no force) for code unless user explicitly requests force-with-lease.
 - **Every push passes the identity check first** — `done` step 7, `agent_docs/autonomy.md → Commit identity`; a commit whose author or committer differs from the configured identity is never pushed.
 - **Never merge automatically.** Explicit `/pr merge` required (its Routine exception included).
-- **Issue linking:** the work's issue (`CLAUDE.md → Git Conventions → Issues`) → `Closes #<n>` in the PR body Summary section; any other `#<n>` the commit messages reference → `Refs #<n>`. No issue yet → create it before `gh pr create`; none possible → its would-be title there instead (`agent_docs/autonomy.md → Issue-based work`).
+- **Issue linking:** the work's issue (`CLAUDE.md → Git Conventions → Issues`) → `Closes #<n>` in the PR body Summary section; any other `#<n>` the commit messages reference → `Refs #<n>`. A commit message with a line `Closes #<n>` of its own finished that issue — `lhf` writes the line once a picked issue is committed — so it is the work's too: `Closes #<n>`; a bare `(#<n>)` stays `Refs`, in any session. No issue yet → create it before `gh pr create`; none possible → its would-be title there instead (`agent_docs/autonomy.md → Issue-based work`).
 - **Branch-name → title heuristics:**
   - `feat/X` or `feature/X` → `feat: X`
   - `fix/X` or `bugfix/X` → `fix: X`
