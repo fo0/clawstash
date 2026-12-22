@@ -58,18 +58,18 @@ TypeScript 6 (strict, ESM) · Next.js 16 App Router + React 19 · Node `^22.23.4
 
 When refactoring is allowed to happen at all, plus the principles: `agent_docs/refactoring_guidelines.md`. This section is only the candidate list -- it is not a work queue.
 
-> Line counts below were last measured 2026-09-23 and are refreshed on each optimizer run. Regenerate with:
+> Line counts below were last measured 2026-12-22 and are refreshed on each optimizer run. Regenerate with:
 > `find src -name '*.ts' -o -name '*.tsx' | xargs wc -l | sort -rn | head -15`
 
 - **`src/components/StashGraphCanvas.tsx` (~2060)** -- Pure layout/draw/physics helpers mixed with the React component; extract-module candidate (issue #486, ex-BACKLOG #103). Its sibling `GraphViewer.tsx` (~1758) already had its helpers moved to `src/components/graph/graph-utils.ts` (issue #485, 2026-11-06).
-- **`src/components/StashViewer.tsx` (~1967 lines)** -- Largest frontend component outside the two graph canvases. File display, TOC, access-log tab and metadata display could be extracted into sub-components (BACKLOG #106).
-- **`src/server/db.ts` (~1643 lines)** -- Largest server file. Token/session, version history and FTS logic have already been split into `src/server/stores/` (`TokenStore`, `SessionStore`, `VersionStore`, `SearchStore`, `BackupStore`); `ClawStashDB` now delegates to them. Further extraction (e.g. tag-graph / relations) is optional and low priority.
-- **`src/server/openapi.ts` (~1207 lines)** -- Large schema definition (one big function). Could adopt `@asteasolutions/zod-to-openapi` to generate from the Zod schemas in `tool-defs.ts` (issue #466, ex-BACKLOG #105).
-- **`src/App.tsx` (~1385 lines)** -- App shell: routing, global hotkeys, modal/dirty-state contracts (see MEMORY.md). Splitting it is risky -- the hotkey/overlay contract lives here; only with an explicit request.
-- **`src/components/Settings.tsx` (~965 lines)** -- Could extract the Welcome Dashboard and Storage Stats sections into dedicated sub-components within the existing `settings/` directory (BACKLOG #106).
-- **`src/components/Sidebar.tsx` (~981 lines)** / **`src/server/backup/backup-service.ts` (~614 lines)** -- Over the ~500-line mark but cohesive; low priority.
-- **`src/components/editor/StashEditor.tsx` (~1222 lines)** / **`src/components/VersionHistory.tsx` (~667)** / **`src/components/SearchOverlay.tsx` (~518)** / **`src/api.ts` (~506)** -- Over the ~500-line mark; first listed 2026-09-23, not yet assessed for a split.
-- **`src/languages.ts` (~373 lines)** -- Extension map and content-based detection heuristics are large but stable. Low priority.
+- **`src/components/StashViewer.tsx` (~2348 lines)** -- Largest frontend component. File display, TOC, access-log tab and metadata display could be extracted into sub-components (BACKLOG #106).
+- **`src/server/db.ts` (~1730 lines)** -- Largest server file. Token/session, version history and FTS logic have already been split into `src/server/stores/` (`TokenStore`, `SessionStore`, `VersionStore`, `SearchStore`, `BackupStore`); `ClawStashDB` now delegates to them. Further extraction (e.g. tag-graph / relations) is optional and low priority.
+- **`src/server/openapi.ts` (~1291 lines)** -- Large schema definition (one big function). Could adopt `@asteasolutions/zod-to-openapi` to generate from the Zod schemas in `tool-defs.ts` (issue #466, ex-BACKLOG #105).
+- **`src/App.tsx` (~1531 lines)** -- App shell: routing, global hotkeys, modal/dirty-state contracts (see MEMORY.md). Splitting it is risky -- the hotkey/overlay contract lives here; only with an explicit request.
+- **`src/components/Settings.tsx` (~1012 lines)** -- Could extract the Welcome Dashboard and Storage Stats sections into dedicated sub-components within the existing `settings/` directory (BACKLOG #106).
+- **`src/components/Sidebar.tsx` (~1034 lines)** / **`src/server/backup/backup-service.ts` (~629 lines)** -- Over the ~500-line mark but cohesive; low priority.
+- **`src/components/editor/StashEditor.tsx` (~1543 lines)** / **`src/components/VersionHistory.tsx` (~735)** / **`src/components/SearchOverlay.tsx` (~647)** / **`src/components/api/TokensTab.tsx` (~574)** / **`src/api.ts` (~532)** / **`src/server/tool-defs.ts` (~514)** / **`src/server/validation.ts` (~502)** -- Over the ~500-line mark, not yet assessed for a split.
+- **`src/languages.ts` (~383 lines)** -- Extension map and content-based detection heuristics are large but stable. Low priority.
 
 ## Linter scope
 

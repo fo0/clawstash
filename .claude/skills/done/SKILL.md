@@ -40,7 +40,7 @@ Classify:
 Run **this project's** format-write command, exactly as CLAUDE.md → *Commands* names it. It MUST run before the rest of the chain — formatting drift introduced during the session otherwise reaches CI and fails the format check there.
 
 - If no format-write command is listed in CLAUDE.md, skip this step (project has no formatter configured).
-- If formatting changed files, **stage them with `git add -u` so they go into the upcoming commit (step 6)** — do NOT split formatting into its own commit.
+- If formatting changed files of this work, they go into the upcoming commit (step 6), staged by path — do NOT split formatting into its own commit.
 - Re-run `git status --porcelain` after formatting to see what changed.
 
 ### 4. Run automated checks
@@ -51,7 +51,7 @@ Execute the project's check chain from CLAUDE.md → *Commands*, in the order st
 
 ### 5. Verify scope
 
-Run `git status` and verify no unexpected `.claude/**`, `CLAUDE.md`, `AGENTS.md`, or `agent_docs/**` changes are staged — if a tool (or anything else) touched them and they weren't the point of the task, revert with `git checkout -- <paths>` before committing. A project skill this work wrote or corrected under `agent_docs/memory_process.md → Project skills` is expected, not reverted.
+Run `git status` and verify no unexpected `.claude/**`, `CLAUDE.md`, `AGENTS.md`, or `agent_docs/**` changes are staged — if a tool (or anything else) touched them and they weren't the point of the task, unstage them with `git restore --staged -- <paths>` and name them in the report — never discard them, they may be the user's own edits. A line the *Documentation Rules* or a context-budget move of this session called for is the point of the task. A project skill this work wrote or corrected under `agent_docs/memory_process.md → Project skills` is expected, not reverted.
 
 ### 5b. Context budget check
 
@@ -73,6 +73,7 @@ An ADR this work wrote or changed: its file over 8,000 chars (`wc -c`) → move 
 
 - Follow project's commit message convention (Conventional Commits if defined)
 - Reference the work's issue if it has one (`CLAUDE.md → Git Conventions → Issues`), e.g. `feat: add X (#42)`
+- Stage this work's own changes by path; what step 5 unstaged stays out of the commit — never `git add -A` or `git commit -a` here.
 - **Main branch:** if uncommitted diff is large/unfocused → ask user before committing. Unattended (`$CLAUDE_CODE_REMOTE=true`) nobody answers: leave it uncommitted, report the `git diff --stat` as the open point, and finish the steps that do not depend on it (CLAUDE.md → *Autonomy*).
 
 ### 7. Push

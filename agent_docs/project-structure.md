@@ -9,6 +9,7 @@ clawstash/
 ├── tsconfig.json               # TypeScript config (strict, ES2022, Next.js plugin, @/* path alias)
 ├── next.config.ts              # Next.js config (standalone output, better-sqlite3 external)
 ├── vitest.config.ts            # Vitest config (node env, @/* alias, src/**/*.{test,spec}.{ts,tsx})
+├── vitest.setup.ts             # Vitest setup file: in-memory Storage where Node's own shadows jsdom's (development-notes.md)
 ├── eslint.config.js            # ESLint 9 flat config -- correctness rules only, never formatting (development-notes.md -> Linter scope)
 ├── Dockerfile                  # Multi-stage Docker build (Node 26-slim, Next.js standalone)
 ├── .dockerignore               # Docker build-context excludes (node_modules, data, .git, *.md, .claude, agent_docs, ...)
@@ -36,13 +37,14 @@ clawstash/
 │   ├── refactoring_guidelines.md  # Refactoring principles and rules
 │   ├── coding-conventions.md   # Conventions beyond CLAUDE.md's short list (not restated)
 │   ├── development-notes.md    # Runtime quirks, Docker/CI notes, refactoring candidates
-│   ├── key-patterns.md         # Full pattern reference (CLAUDE.md keeps the top 3)
+│   ├── key-patterns.md         # Full pattern reference, index of the top 3 first (CLAUDE.md only points here)
 │   ├── env-vars.md             # Full environment-variable reference + secrets locations
+│   ├── deployment.md           # Agent scope of a deploy (operator guide: docs/deployment.md)
 │   ├── context_budget.md       # Char budgets for CLAUDE/MEMORY/SCRATCHPAD + offload ladder
 │   ├── adr_template.md         # ADR format and triggers
 │   ├── ci_formatting_guard.md  # Optional husky + lint-staged pre-commit formatting guard
 │   ├── hooks_catalog.md        # Claude Code hook catalog (Tier-1 hooks in .claude/settings.json)
-│   ├── mcp_catalog.md          # Project-intended and common MCP servers
+│   ├── mcp_catalog.md          # Project-intended MCP servers, trigger allowlist, reach of unattended runs
 │   ├── diagram_prompt.md       # Architecture diagram generation instructions
 │   ├── autonomy.md             # Full wording behind the compact CLAUDE.md sections (languages, modes, autonomy, handoff)
 │   ├── testing.md              # Test setup, patterns and the constraints pointer
@@ -63,7 +65,7 @@ clawstash/
 ├── .claude/
 │   ├── settings.json           # Tier-1 hooks (session start, context budget, quality-config guard) + trigger allowlist
 │   ├── loop.md                 # Default prompt for a bare `/loop`
-│   ├── agents/                 # Orca seats: fable-{high,medium}, opus-{high,xhigh,max,medium}
+│   ├── agents/                 # Orca seats: opus-{high,xhigh,max,medium}
 │   └── skills/                 # Agent workflow skills: done, pr, basic-review, basic-sec-review, rollback, ci, stuck, beacon, scheduler, orca, lhf, ui-mockup, bug-roundtrip, verify
 ├── .github/
 │   ├── dependabot.yml          # Weekly npm + github-actions update PRs
@@ -76,7 +78,8 @@ clawstash/
 │       ├── docs-format.yml     # Prettier-Markdown check on `**.md` (PRs + pushes to main)
 │       └── branch-cleanup.yml  # Manual dispatch: deletes merged branches (repo-housekeeping)
 ├── scripts/
-│   └── generate-build-info.js  # Prebuild script: generates build metadata (git branch, commit, date)
+│   ├── generate-build-info.js  # Prebuild script: generates build metadata (git branch, commit, date)
+│   └── verify-html-preview-copy.mjs  # Opt-in browser acceptance of the HTML preview's copy buttons (README.md)
 ├── public/                     # Next.js static assets
 ├── src/
 │   ├── middleware.ts            # Next.js middleware (CORS, security headers)
@@ -151,6 +154,7 @@ clawstash/
 │   │   ├── auth-rate-limit.ts  # In-memory per-IP rate limiter (login, token-validate, session)
 │   │   ├── log-sanitize.ts     # Strip control/bidi chars from request-derived values (IP, UA) before logging
 │   │   ├── detect-language.ts  # Filename → language tag (server persistence)
+│   │   ├── file-encoding.ts    # Per-file encoding + attachment rules (base64 check, decoded size, raw content types)
 │   │   ├── shared-text.ts      # Shared text constants (PURPOSE, TOKEN_EFFICIENT_GUIDE)
 │   │   ├── agent-guide.ts      # Single source of the agent-facing text (MCP instructions, SKILL.md, onboarding guide, /llms.txt)
 │   │   ├── server-info.ts      # Pure `get_server_info` payload builder (MCP)
@@ -199,8 +203,12 @@ clawstash/
 │   │   ├── access-log-filter.ts  # Client-side source filtering (api / mcp / ui chips) for the Access Log tab
 │   │   ├── array-move.ts       # Move one array item; keeps the editor's files and row ids in step
 │   │   ├── archived.ts         # localStorage persistence for the "show archived" dashboard toggle
+│   │   ├── attachment.ts       # Viewer rules for attachment / base64 files (card instead of rendering)
+│   │   ├── auto-collapse.ts    # Per-browser "auto-collapse long files" threshold for the viewer
+│   │   ├── binary.ts           # Base64 decode / size / download helpers, text-vs-binary decision on upload
 │   │   ├── clipboard.ts        # Copy-to-clipboard with fallback for non-HTTPS
 │   │   ├── code-copy.ts        # Copy-button markup emitted into the Markdown blob + shared click-target resolver
+│   │   ├── code-lines.ts       # Line numbers for the raw code view (splits the highlighted blob per line)
 │   │   ├── constants.ts        # Shared client/server constants
 │   │   ├── contrast.ts         # Pick a readable label colour for text drawn onto canvas node shapes
 │   │   ├── download.ts         # Client-side text-file download via a temporary object URL (no server round-trip)
@@ -212,6 +220,7 @@ clawstash/
 │   │   ├── graph-nav.ts        # Pure decision for leaving the graph view -- origin stash vs. dashboard
 │   │   ├── highlight.ts        # Split text into matched/unmatched segments to <mark> search terms
 │   │   ├── html.ts             # HTML sanitization helpers
+│   │   ├── html-preview.ts     # Builds the `srcDoc` document of an HTML file's preview iframe
 │   │   ├── link-click.ts       # `isModifiedClick()` -- let the browser handle Ctrl/Cmd/Shift/middle-click on SPA `<a href>` rows
 │   │   ├── markdown.ts         # Markdown rendering for descriptions (Marked + sanitization)
 │   │   ├── markdown-classes.ts # Class allowlist for sanitized Markdown HTML (renderer-emitted classes only)
@@ -224,6 +233,7 @@ clawstash/
 │   │   ├── quick-search-gate.ts # Whether Ctrl/Cmd/Alt+K may toggle the quick-search overlay right now
 │   │   ├── recent-searches.ts  # Recent quick-search queries MRU list (localStorage) for the search overlay
 │   │   ├── recent-views.ts     # Recently-viewed stashes MRU list (localStorage) for the search overlay
+│   │   ├── settings-route.ts   # Settings section <-> `/settings/...` path (deep links)
 │   │   ├── sidebar-width.ts    # Persisted sidebar width (localStorage) + clamp/bounds helpers
 │   │   ├── sort.ts             # Dashboard sort-order state + pure sort helper
 │   │   ├── stash-bundle.ts     # One stash as one text blob: "Copy All" text + bundle download filename
@@ -245,6 +255,12 @@ clawstash/
 │   │   ├── StashCard.tsx       # Individual stash card component
 │   │   ├── StashBackupControls.tsx  # Per-stash backup opt-out toggle + last-synced status
 │   │   ├── StashViewer.tsx     # Stash detail view with file display, TOC, access log, version history
+│   │   ├── viewer/             # StashViewer sub-components
+│   │   │   ├── AttachmentCard.tsx # File card shown in place of an attachment's content
+│   │   │   ├── FileUpdatedAt.tsx # "updated 3d ago" next to a file name
+│   │   │   ├── HtmlPreview.tsx # Sandboxed iframe preview of an HTML file (no allow-scripts)
+│   │   │   ├── html-preview-copy.ts # App-owned copy behavior bound to the preview document's `data-clawstash-copy` buttons
+│   │   │   └── __tests__/      # Viewer sub-component unit tests (vitest)
 │   │   ├── StashGraphCanvas.tsx # Stash graph canvas component
 │   │   ├── VersionHistory.tsx  # Version history list, Confluence-style inline comparison radios, restore button
 │   │   ├── VersionDiff.tsx     # GitHub-style diff view (green/red) using jsdiff
@@ -259,7 +275,8 @@ clawstash/
 │   │   │   ├── CommitLink.tsx  # Short-SHA link to a backup commit on GitHub
 │   │   │   ├── RelativeTime.tsx # Human-readable relative-time display (e.g. "3 minutes ago")
 │   │   │   └── Spinner.tsx     # Loading spinner animation
-│   │   ├── settings/           # Settings sub-components (GitHub backup)
+│   │   ├── settings/           # Settings sub-components (GitHub backup, viewer preference)
+│   │   │   ├── AutoCollapseCard.tsx # Auto-collapse threshold for long files (utils/auto-collapse.ts)
 │   │   │   ├── BackupSection.tsx # Settings → GitHub Backup: tab container (Connection / Target & Schedule / Activity / Sync Log)
 │   │   │   ├── BackupConnectCard.tsx # GitHub connection (OAuth device flow + PAT fallback)
 │   │   │   ├── BackupTargetCard.tsx # Target repo/branch, schedule, delete mode, commit author form
@@ -279,13 +296,15 @@ clawstash/
 │   │   │   └── __tests__/      # API sub-component unit tests (vitest: api-data)
 │   │   └── editor/             # Stash editor sub-components
 │   │       ├── StashEditor.tsx # Main create/edit form with file management
+│   │       ├── AttachmentCard.tsx # Card in place of the code editor for a binary file
 │   │       ├── FileCodeEditor.tsx # PrismJS code editor wrapper
 │   │       ├── TagCombobox.tsx # Tag input with autocomplete dropdown
 │   │       ├── MetadataEditor.tsx # Key-value editor with suggestions
 │   │       └── __tests__/      # Editor unit tests (vitest: FileCodeEditor, StashEditor.duplicate, metadata-entries)
 │   └── styles/
-│       └── app.css             # Global styles (CSS custom properties)
+│       ├── app.css             # Global styles (CSS custom properties)
+│       └── editor-attachments.css # Editor attachment switch + binary file card
 └── data/                       # SQLite database directory (gitignored)
 ````
 
-<!-- Generated by claude-code-optimizer v1.97.0 -->
+<!-- Generated by claude-code-optimizer v1.104.2 -->

@@ -25,8 +25,10 @@ git status --porcelain
 git log -1 --pretty='%H %s'
 git log @{u}..HEAD --oneline 2>/dev/null  # local-only commits
 git log HEAD..@{u} --oneline 2>/dev/null  # behind upstream
-gh pr list --head $(git rev-parse --abbrev-ref HEAD) --json number,state 2>/dev/null
+gh pr list --head $(git rev-parse --abbrev-ref HEAD) --state all --json number,state,headRefOid
 ```
+
+A failed lookup is unknown, never "no merged PR": read it another way first (`.claude/skills/pr/SKILL.md` → *Prerequisites*), and if none answers, say so in the detection line; unattended, stop there and report instead of running Phase C. With several PRs, an open one comes first. A merged PR is the target only when the user names it or HEAD is still its `headRefOid`: commits pushed after the merge belong to Phase C.
 
 Decision matrix:
 
@@ -34,7 +36,7 @@ Decision matrix:
 |-----------------------------------------|------------------------------------------|
 | Uncommitted local changes only          | Phase A (discard working tree, opt-in)   |
 | Local commits, not pushed               | Phase B (reset back N commits)           |
-| Pushed commits on feature branch        | Phase C (revert + push, or force-with-lease — explicit) |
+| Pushed commits on feature branch, PR not merged | Phase C (revert + push, or force-with-lease — explicit) |
 | Pushed to main + bad commit on top      | Phase D (revert + push)                  |
 | Merged PR causing breakage              | Phase E (revert PR via gh)               |
 | Branch deleted by mistake               | Phase F (restore from reflog / origin)   |

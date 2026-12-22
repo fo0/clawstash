@@ -51,7 +51,7 @@ Moved from `CLAUDE.md -> Key Patterns` (context budget, v1.56.0).
 
 - **CORS**: Permissive `Access-Control-Allow-Origin: *` on all `/api/*` and `/mcp` routes -- required for AI agent access from any origin (localhost, LAN, remote)
 - **Preflight**: OPTIONS requests return 204 with CORS headers
-- **Security headers** on all routes: `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-DNS-Prefetch-Control: off`, `X-Frame-Options: DENY`, `Permissions-Policy` (camera/mic/geo/payment off), and a minimal **additive CSP** (`base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'`) that deliberately omits `script-src`/`style-src`/`default-src` (a full nonce-based CSP is tracked in BACKLOG #118)
+- **Security headers** on all routes: `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-DNS-Prefetch-Control: off`, `X-Frame-Options: DENY`, `Permissions-Policy` (camera/mic/geo/payment off), and a minimal **additive CSP** (`base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'`) that deliberately omits `script-src`/`style-src`/`default-src` (a full nonce-based CSP is tracked in issue #349)
 - **HSTS is conditional**: `Strict-Transport-Security: max-age=31536000` is emitted only when the request is genuinely HTTPS -- direct TLS or `TRUST_PROXY=1` + `x-forwarded-proto: https`. Plain-HTTP/LAN deployments (the documented default) never receive it, so browsers are not pinned away from `http://host:3000`
 - **Rate limiting** lives in `src/server/auth-rate-limit.ts` (NOT in middleware) so the success path can clear the per-IP counter. Invoked from:
   - `/api/admin/auth` (POST): 10 attempts / 15 min per IP, recorded only on real attempts; cleared on successful login. On top of that a **login ceiling** of 50 attempts / 15 min across all clients (`DEFAULT_LOGIN_GLOBAL_MAX`; env `LOGIN_GLOBAL_MAX`, `0` = off, read per attempt via `resolveLoginGlobalMax`), reset by a successful login as well -- the only bound a client cannot leave by changing its headers, at the price that nobody can log in once it is reached until the window ends (sessions and API tokens keep working)
@@ -177,13 +177,13 @@ Moved from `CLAUDE.md -> Key Patterns` (context budget, v1.56.0).
 
 ## Search Overlay (src/components/SearchOverlay.tsx)
 
-- Alt+K global keyboard shortcut opens a centered search overlay (similar to GitHub's command palette)
+- Ctrl/Cmd+K (or Alt+K, the original binding) opens a centered search overlay from anywhere (similar to GitHub's command palette)
 - Global `keydown` listener in App.tsx toggles `searchOpen` state
 - Debounced search (200ms) using the existing `api.listStashes()` endpoint with limit of 12 results
 - Keyboard navigation: Arrow Up/Down to move selection, Enter to open stash, Escape to close
 - Mouse: click result to open, click backdrop to close
 - Shows stash name, description preview (truncated to 100 chars), tags (max 3 + overflow count), file count, relative time
-- Visual Alt+K badge displayed in sidebar search input as discoverability hint
+- Shortcut badge in the sidebar search input as discoverability hint -- `useQuickSearchHint()` labels it `⌘K` on Apple platforms, `Ctrl+K` elsewhere
 - Accessible: `role="dialog"`, `aria-label`, focus management (auto-focus input on open)
 - Resets state (query, results, active index) on each open
 
@@ -255,8 +255,8 @@ Moved from `CLAUDE.md -> Key Patterns` (context budget, v1.56.0).
 - **Inline hydration is also orphan-proof (defence in depth).** `hydrateMermaidPlaceholders` claims each placeholder **synchronously** (`data-mermaid-rendered`, so re-entrant calls skip in-flight nodes) and writes the SVG when the lazy render resolves, guarded **only by `document.contains(el)`** — never by a React-effect `cancelled` flag. **Do not** render inline blocks via React components portaled into the placeholder nodes — React re-creates a `dangerouslySetInnerHTML` subtree on every parent re-render, which detaches the portal (verified; tried and reverted).
 - File extensions `.mmd` / `.mermaid` registered in `src/server/detect-language.ts` (server-side persistence) and `src/languages.ts` (frontend display + `RENDERABLE_LANGUAGES` set)
 - Errors render inline as `.mermaid-error` blocks (red border, message + source echoed) -- no app crash
-- Toggle Raw / Preview reuses the existing `renderPreview` toggle (Mermaid is part of `RENDERABLE_LANGUAGES`)
-- Theme: ClawStash is dark-only today; `mermaid.initialize` is called once with `theme: 'dark'`. Re-render hook is in place (deps include `renderedContent`/`renderPreview`/`activeTab`) so future theme switching can re-init + force re-hydration trivially.
+- Raw / Preview is the viewer's per-file toggle (`renderOverrides`; Mermaid is part of `RENDERABLE_LANGUAGES`)
+- Theme: ClawStash is dark-only today; `mermaid.initialize` is called once with `theme: 'dark'`. The hydration effect re-runs on `renderedContent` / `renderOverrides` / `activeTab` / `collapsedFiles` / `maximizedFileId`, so future theme switching can re-init + force re-hydration trivially.
 - **Zoom/pan toolbar** for the standalone `.mmd` viewer (`MermaidDiagram` component): + / - / Fit / 1:1 / Reset / Fullscreen buttons, current zoom % display, mouse-wheel zoom with Ctrl/Cmd modifier, pinch zoom on touch, drag to pan. Keyboard shortcuts (`+` / `-` / `0` / `f` / `Esc`) when the viewer has focus or is fullscreen. Initial render auto-fits to width; persistent zoom per stash file via `localStorage["clawstash_mermaid_zoom_${stash.id}:${filename}"]`. Powered by `react-zoom-pan-pinch`. Inline ` ```mermaid ` blocks in Markdown intentionally stay as static SVGs (separate DOM hydration path; small diagrams in practice).
 
 ## Markdown Code Copy (src/utils/code-copy.ts, src/hooks/useCodeBlockCopy.ts)
@@ -290,7 +290,7 @@ Moved from `CLAUDE.md -> Key Patterns` (context budget, v1.56.0).
 - **The stdio entrypoint has its own door:** `createLocalStdioMcpServer(db)` (no `auth`, no `baseUrl`) is the only way to a full-trust server. `LOCAL_STDIO_AUTH` (full local trust, no token to check) is module-private behind it, so a request-served module cannot import full trust and pass it to `createMcpServer` -- it can only pass the scopes its own caller holds
 - Tool definitions (name, scope, description, Zod schema) imported from `tool-defs.ts` -- only handlers are defined in mcp-server.ts
 - **Scope gating lives in the local `register()` helper**, the only path to `server.registerTool` -- a new tool cannot bypass it. Required scope comes from `def.scope` in tool-defs.ts, checked with `hasScope()` from `auth.ts` (same ladder as REST: `admin` implies all, `write` implies `read`). `mcp` is a transport gate, never a capability; a denied call returns a normal tool error (`isError: true`), never an exception. "Only path" is enforced, not just asserted: `mcp-server-scopes.test.ts` fails if `.registerTool(` appears more than once in the file, if `LOCAL_STDIO_AUTH` is exported again, or if any module under `src/app/**` mentions it
-- Passes `def.schema.shape` to `server.tool()` (MCP SDK expects raw Zod shape, not ZodObject)
+- Passes `def.schema.shape` as `inputSchema` to `server.registerTool()` (MCP SDK expects raw Zod shape, not ZodObject)
 - Streamable HTTP transport at `/mcp` endpoint (Next.js route handler in `src/app/mcp/route.ts`)
 - Stdio transport via `npm run mcp` for local CLI integration (`src/server/mcp.ts`)
 - Token-efficient design: `read_stash` returns metadata + file sizes by default (no content)
@@ -306,7 +306,7 @@ Moved from `CLAUDE.md -> Key Patterns` (context budget, v1.56.0).
 - `getMcpOnboardingText(baseUrl)` wraps the MCP spec with self-onboarding instructions (quick start, recommended workflow)
 - Onboarding served at `/api/mcp-onboarding` as `text/plain` (no auth required) for initial AI self-onboarding via REST
 - `getMcpRefreshText(baseUrl)` wraps the MCP spec with update-focused framing for connected AI agents
-- MCP `refresh_tools` tool returns the refresh text so connected AIs can periodically update their tool knowledge
+- MCP `refresh_tools` tool returns the refresh text for a connected AI whose call failed on an unknown tool or argument, or whose instance was just upgraded -- not a routine call, the response is the whole spec
 
 ## GitHub Backup (src/server/backup/, src/server/stores/backup-store.ts)
 
