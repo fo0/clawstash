@@ -68,9 +68,10 @@ session-scoped cron dies with it, which is the one case where `send_later` earns
 - **No self check-in while a subscription already covers it.** A PR this session subscribed to with
   `subscribe_pr_activity` wakes the session on CI results, reviews and comments. Creating a `send_later` check-in, a
   Routine or a cron for that same PR adds nothing to what the events deliver — only a permission prompt on the web
-  surface and one more job to clean up. **Subscription active → no timer**, on any surface. The cost of that rule is
-  accepted deliberately and stated here so nobody re-adds the timer as a "fix": webhooks do not cover everything (CI
-  success and merge-conflict transitions are the known gaps), so when one never arrives the session does not come back on
+  surface and one more job to clean up. **Subscription active → no timer**, on any surface. One exception: work that goes on once
+  the checks are green (a roundtrip, an ordered merge) keeps one check-in beside it, because the event for green does not come in every case. The cost of that rule is
+  accepted deliberately and stated here so nobody re-adds the timer as a "fix": webhooks do not cover everything (cancelled
+  check suites, commit statuses without a check run and merge conflicts are the known gaps), so when one never arrives the session does not come back on
   its own — the next user message picks the PR up instead. A timer is still right where no subscription exists at all: a
   long Docker build, a GHCR publish, an external queue, a PR whose subscription was refused or unavailable. Say once, in
   the report, that watching is event-driven — an unattended run that silently stops watching looks like a run that forgot.
