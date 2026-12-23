@@ -114,7 +114,7 @@ Moved from `CLAUDE.md -> Key Patterns` (context budget, v1.56.0).
 ## OpenAPI Schema (src/server/openapi.ts)
 
 - Dynamic base URL from request headers
-- Documents all stash, token, and system endpoints
+- Documents the stash, token, backup and system endpoints; the version, stash-graph and admin routes are still missing (issue #456)
 - Uses shared purpose text from `shared-text.ts`
 - Served at `/api/openapi`
 
@@ -133,7 +133,7 @@ Moved from `CLAUDE.md -> Key Patterns` (context budget, v1.56.0).
 - Login gate: shows `LoginScreen` when `ADMIN_PASSWORD` is set and user not authenticated
 - Admin session token stored in localStorage for remember-me
 - View modes: `home | view | edit | new | settings | graph`
-- URL routing via `pushState` / `popstate`: `/stash/:id`, `/new`, `/settings`, `/graph`
+- URL routing via `pushState` / `popstate`: `/stash/:id`, `/stash/:id/edit`, `/stash/:id/graph`, `/new`, `/settings`, `/settings/<section>` (`utils/settings-route.ts`), `/graph`
 - Stash list loaded via `useEffect` with search/filter dependencies
 - Tags loaded separately from stashes (stable callback, refreshed on save/delete)
 - Tag filter state (`filterTag`) shared between Sidebar dropdown and Dashboard tag clicks
