@@ -204,12 +204,14 @@ export function middleware(req: NextRequest) {
   return response;
 }
 
+// Every path, on purpose. The usual Next.js exclusion of `_next/static`,
+// `_next/image` and `favicon.ico` is a prefix match on the URL, not a check
+// that the file exists: whatever is not a real asset falls through to
+// `src/app/[...slug]/page.tsx`, which answers 200 with the complete app. A URL
+// under an excluded prefix therefore served the login form and the UI without
+// `X-Frame-Options` and the CSP. Real assets only gain the security headers;
+// they keep the `Cache-Control: immutable` that Next.js sets. Do not add an
+// exclusion back without making the paths under it stop rendering the app.
 export const config = {
-  matcher: [
-    // API and MCP routes (CORS + security headers + rate limiting)
-    '/api/:path*',
-    '/mcp',
-    // Pages (security headers only) — excludes static assets
-    '/((?!_next/static|_next/image|favicon.ico).*)',
-  ],
+  matcher: '/:path*',
 };
