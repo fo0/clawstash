@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { isBodyRefusal, readBody, withBodyShare } from '../request-body';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import { discardBody, isBodyRefusal, readBody, withBody } from '../request-body';
 import { MAX_IMPORT_SIZE, MAX_REQUEST_SIZE } from '../validation';
 
 /** Bodies are read before anything else limits them, so the bounds are here. */
@@ -27,6 +27,7 @@ function upload(mb: number, { length, gate }: { length?: number; gate?: Promise<
   const init = { method: 'POST', body, headers, duplex: 'half' };
   return { req: new Request('http://localhost/', init as RequestInit), sent: () => sent };
 }
+const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
 const post = (body: string | Uint8Array<ArrayBuffer>) =>
   new Request('http://localhost/', { method: 'POST', body });
 
@@ -72,21 +73,37 @@ describe('the memory large bodies share', () => {
   it('is taken by two stashes at once, however they are sent; small ones always pass', async () => {
     let open = () => {};
     const gate = new Promise<void>((resolve) => (open = resolve));
-    const first = readBody(upload(50, { length: 50 * MB, gate }).req);
-    const chunked = upload(50, { gate });
-    const second = readBody(chunked.req);
-    while (chunked.sent() < 50) await new Promise((resolve) => setTimeout(resolve, 5));
+    const bodies = [upload(50, { length: 50 * MB, gate }), upload(50, { gate })];
+    const [first, second] = bodies.map(({ req }) => readBody(req));
+    while (bodies.some(({ sent }) => sent() < 50)) await tick();
 
     const busy = { status: 503, message: expect.stringMatching(/Try again/) };
     expect(await readBody(upload(11, { length: 11 * MB }).req)).toEqual(busy);
     expect(await readBody(upload(11).req)).toEqual(busy);
-    expect(await withBodyShare(upload(1).req, 11 * MB, async () => 'read')).toEqual(busy);
+    expect(await withBody(upload(11).req, MAX_IMPORT_SIZE, () => 'read')).toEqual(busy);
     expect(await readBody(upload(10).req)).toHaveProperty('text');
 
     open();
     expect(isBodyRefusal(await first)).toBe(false);
     expect(isBodyRefusal(await second)).toBe(false);
-    expect(await withBodyShare(upload(1).req, MAX_IMPORT_SIZE, async () => 'read')).toBe('read');
+    expect(await withBody(upload(100).req, MAX_IMPORT_SIZE, () => 'read')).toBe('read');
+  });
+
+  it('counts what arrived, not what was declared', async () => {
+    let open = () => {};
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    const slow = [1, 2, 3].map(() => upload(1, { length: 50 * MB, gate }));
+    const held = slow.map(({ req }) => readBody(req));
+    while (slow.some(({ sent }) => sent() < 1)) await tick();
+    expect(await readBody(upload(50, { length: 50 * MB }).req)).toHaveProperty('text');
+    expect(await withBody(upload(100).req, MAX_IMPORT_SIZE, () => 'read')).toBe('read');
+    open();
+    await Promise.all(held);
+  });
+
+  it('is held until the body is used', async () => {
+    const inside = await withBody(upload(100).req, MAX_IMPORT_SIZE, () => readBody(upload(11).req));
+    expect(inside).toMatchObject({ status: 503 });
   });
 
   it('is given back when a body breaks off or is refused', async () => {
@@ -104,6 +121,35 @@ describe('the memory large bodies share', () => {
       init.headers = headers;
       expect(await readBody(upload(51).req)).toMatchObject({ status: 413 });
     }
-    expect(await withBodyShare(upload(1).req, MAX_IMPORT_SIZE, async () => 'read')).toBe('read');
+    expect(await withBody(upload(100).req, MAX_IMPORT_SIZE, () => 'read')).toBe('read');
+  });
+});
+
+describe('what is still read of a refused request', () => {
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
+  afterEach(() => void vi.useRealTimers());
+  const never = new Promise<void>(() => {});
+
+  it('is all of it for a known caller', async () => {
+    const { req, sent } = upload(120);
+    expect(await discardBody(req)).toBe(true);
+    expect(sent()).toBe(120);
+  });
+
+  it('is one request at most when anyone may have sent it', async () => {
+    const whole = upload(50);
+    expect(await discardBody(whole.req, true)).toBe(true);
+    const more = upload(80);
+    expect(await discardBody(more.req, true)).toBe(false);
+    expect(more.sent()).toBeLessThan(55);
+    expect(await discardBody(new Request('http://localhost/'), true)).toBe(true);
+  });
+
+  it('is what comes within seconds when anyone may have sent it', async () => {
+    const silent = discardBody(upload(1, { gate: never }).req, true);
+    const login = readBody(upload(3, { gate: never }).req, MB);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await silent).toBe(false);
+    expect(await login).toMatchObject({ status: 413, close: true });
   });
 });

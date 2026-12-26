@@ -382,6 +382,8 @@ export const ImportStashVersionRowSchema = z.object({
   change_summary: JsonStringSchema.nullable().optional(),
   // Absent in exports from before migration 15.
   started_at: IsoDateStringSchema.nullable().optional(),
+  // Absent in exports from before migration 17.
+  state_written: z.string().max(MAX_STATE_LENGTH).nullable().optional(),
 });
 
 export const ImportStashVersionFileRowSchema = z

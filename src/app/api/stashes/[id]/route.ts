@@ -14,7 +14,7 @@ type Params = { params: Promise<{ id: string }> };
 
 // GET /api/stashes/:id
 export async function GET(req: NextRequest, { params }: Params) {
-  const scope = checkScope(req, 'read');
+  const scope = await checkScope(req, 'read');
   if (!scope.ok) return scope.response;
 
   const stashId = requireStashId((await params).id);
@@ -32,7 +32,7 @@ export async function GET(req: NextRequest, { params }: Params) {
 
 // PATCH /api/stashes/:id
 export async function PATCH(req: NextRequest, { params }: Params) {
-  const scope = checkScope(req, 'write');
+  const scope = await checkScope(req, 'write');
   if (!scope.ok) return scope.response;
 
   const body = await parseJsonBody(req);
@@ -86,7 +86,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 // entry would be immediately removed with the stash. The deletion is instead
 // recorded in the non-cascading deletion_audit table (BACKLOG #42).
 export async function DELETE(req: NextRequest, { params }: Params) {
-  const scope = checkScope(req, 'write');
+  const scope = await checkScope(req, 'write');
   if (!scope.ok) return scope.response;
 
   const stashId = requireStashId((await params).id);

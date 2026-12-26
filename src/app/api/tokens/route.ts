@@ -6,14 +6,14 @@ import { CreateTokenSchema, formatZodError } from '@/server/validation';
 
 // GET /api/tokens - List tokens
 export async function GET(req: NextRequest) {
-  const admin = checkAdmin(req);
+  const admin = await checkAdmin(req);
   if (!admin.ok) return admin.response;
   return NextResponse.json({ tokens: getDb().listApiTokens() });
 }
 
 // POST /api/tokens - Create token
 export async function POST(req: NextRequest) {
-  const admin = checkAdmin(req);
+  const admin = await checkAdmin(req);
   if (!admin.ok) return admin.response;
 
   const body = await parseJsonBody(req);

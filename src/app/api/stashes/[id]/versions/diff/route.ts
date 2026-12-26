@@ -11,7 +11,7 @@ import {
 type Params = { params: Promise<{ id: string }> };
 
 export async function GET(req: NextRequest, { params }: Params) {
-  const scope = checkScope(req, 'read');
+  const scope = await checkScope(req, 'read');
   if (!scope.ok) return scope.response;
 
   const stashId = requireStashId((await params).id);

@@ -6,7 +6,7 @@ import { checkScope, parsePositiveInt, resolveStashId } from '@/app/api/_helpers
 // Error messages stored in the log are redacted at write time, so nothing
 // here can leak the token.
 export async function GET(req: NextRequest) {
-  const scope = checkScope(req, 'read');
+  const scope = await checkScope(req, 'read');
   if (!scope.ok) return scope.response;
 
   const params = req.nextUrl.searchParams;

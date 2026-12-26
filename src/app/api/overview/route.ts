@@ -4,7 +4,7 @@ import { checkScope, parseSince } from '@/app/api/_helpers';
 
 // GET /api/overview[?since=] — the main stashes with their ties and what changed
 export async function GET(req: NextRequest) {
-  const scope = checkScope(req, 'read');
+  const scope = await checkScope(req, 'read');
   if (!scope.ok) return scope.response;
 
   const from = parseSince(req.nextUrl.searchParams.get('since'));

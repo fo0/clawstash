@@ -11,7 +11,7 @@ import { redactSecrets } from '@/server/backup/backup-crypto';
 // (admin). Returns the user code + verification URI; the device code stays
 // server-side in the session store.
 export async function POST(req: NextRequest) {
-  const admin = checkAdmin(req);
+  const admin = await checkAdmin(req);
   if (!admin.ok) return admin.response;
 
   const body = await parseJsonBody(req);

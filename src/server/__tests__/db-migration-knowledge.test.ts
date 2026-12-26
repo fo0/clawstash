@@ -60,7 +60,7 @@ const NEW_TABLES = [
   'stash_ties',
 ];
 const NEW_COLUMNS: Record<string, string[]> = {
-  stash_versions: ['started_at'],
+  stash_versions: ['started_at', 'state_written'],
   access_log: ['client'],
   stashes: ['state_written', 'files_removed_at'],
 };

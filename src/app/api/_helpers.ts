@@ -5,7 +5,7 @@ import { isTrustedProxy, extractClientIp } from '@/server/auth-rate-limit';
 import { isAmbiguousStashIdError } from '@/server/db';
 import type { TokenScope } from '@/server/db';
 import { isLinkError } from '@/server/knowledge/link-store';
-import { BODY_RETRY_AFTER, isBodyRefusal, readBody } from '@/server/request-body';
+import { BODY_RETRY_AFTER, discardBody, isBodyRefusal, readBody } from '@/server/request-body';
 import type { BodyRefusal } from '@/server/request-body';
 import { MomentSchema } from '@/server/validation';
 
@@ -45,30 +45,36 @@ function forbiddenResponse(message: string) {
   return NextResponse.json({ error: message }, { status: 403 });
 }
 
+/**
+ * Every 401 and 403 for the caller goes through this: it takes the body in
+ * first, within bounds, so that the answer reaches a client that is still
+ * sending (see `discardBody`).
+ */
+export async function refuseCaller(req: Request, response: NextResponse): Promise<NextResponse> {
+  if (!(await discardBody(req, true))) response.headers.set('Connection', 'close');
+  return response;
+}
+
+/**
+ * 401 without a Bearer token, 403 with one that may not do this. Another
+ * Authorization scheme (e.g. Basic) counts as no token.
+ */
+async function denied(req: NextRequest, forbidden: string) {
+  const response = extractToken(req) ? forbiddenResponse(forbidden) : unauthenticatedResponse();
+  return { ok: false as const, response: await refuseCaller(req, response) };
+}
+
 /** `client` is the caller's name for `logAccess`; see `callerLabel` before sending it anywhere. */
-export function checkScope(req: NextRequest, scope: TokenScope) {
+export async function checkScope(req: NextRequest, scope: TokenScope) {
   const db = getDb();
   const auth = requireScopeAuth(db, req, scope);
   if (auth) return { ok: true as const, auth, client: callerLabel(db, auth) };
-  const token = extractToken(req);
-  if (!token) {
-    return { ok: false as const, response: unauthenticatedResponse() };
-  }
-  return { ok: false as const, response: forbiddenResponse(FORBIDDEN_SCOPE_MESSAGE) };
+  return denied(req, FORBIDDEN_SCOPE_MESSAGE);
 }
 
-export function checkAdmin(req: NextRequest) {
-  const db = getDb();
-  const auth = requireAdminAuth(db, req);
-  if (auth) return { ok: true as const };
-  // Mirror checkScope(): use extractToken() so non-Bearer Authorization
-  // schemes (e.g. Basic) are treated as "no Bearer token present" and
-  // surface 401 (Authentication required) rather than 403.
-  const token = extractToken(req);
-  if (!token) {
-    return { ok: false as const, response: unauthenticatedResponse() };
-  }
-  return { ok: false as const, response: forbiddenResponse(FORBIDDEN_ADMIN_MESSAGE) };
+export async function checkAdmin(req: NextRequest) {
+  if (requireAdminAuth(getDb(), req)) return { ok: true as const };
+  return denied(req, FORBIDDEN_ADMIN_MESSAGE);
 }
 
 export function getAccessSource(req: NextRequest): 'ui' | 'api' {
@@ -134,8 +140,11 @@ export function parseNonNegativeInt(value: string | null): number | undefined {
 }
 
 /** Headers of an answer that says why a body was not read. */
-export function refusalHeaders({ status }: BodyRefusal): Record<string, string> {
-  return status === 503 ? { 'Retry-After': BODY_RETRY_AFTER } : {};
+export function refusalHeaders({ status, close }: BodyRefusal): Record<string, string> {
+  return {
+    ...(status === 503 && { 'Retry-After': BODY_RETRY_AFTER }),
+    ...(close && { Connection: 'close' }),
+  };
 }
 
 export function refusedBody(refusal: BodyRefusal): NextResponse {

@@ -10,7 +10,7 @@ import { getBackupScheduler } from '@/server/backup/backup-scheduler';
 // write scope: it cannot change WHERE data goes — the target repo is
 // admin-configured.
 export async function POST(req: NextRequest) {
-  const scope = checkScope(req, 'write');
+  const scope = await checkScope(req, 'write');
   if (!scope.ok) return scope.response;
 
   // Lenient body handling: an empty body means "back up everything".

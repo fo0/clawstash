@@ -8,14 +8,14 @@ import { buildBackupSettingsResponse } from '../_helpers';
 
 // GET /api/backup/settings — current backup configuration (admin)
 export async function GET(req: NextRequest) {
-  const admin = checkAdmin(req);
+  const admin = await checkAdmin(req);
   if (!admin.ok) return admin.response;
   return NextResponse.json(buildBackupSettingsResponse(getDb()));
 }
 
 // PUT /api/backup/settings — replace backup configuration (admin)
 export async function PUT(req: NextRequest) {
-  const admin = checkAdmin(req);
+  const admin = await checkAdmin(req);
   if (!admin.ok) return admin.response;
 
   const body = await parseJsonBody(req);

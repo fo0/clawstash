@@ -10,7 +10,7 @@ export function agentState(metadata: Metadata): string {
  * it there. `written` is the text the last one stored (`stashes.state_written`).
  */
 export function holdsOwnState({ state }: Metadata, written: string | null): boolean {
-  return state !== undefined && (typeof state !== 'string' || state !== written);
+  return state !== undefined && (typeof state !== 'string' || state.trim() !== written);
 }
 
 /**

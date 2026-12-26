@@ -13,11 +13,11 @@ vi.mock('@/server/singleton', async () => {
   return { getDb: () => db };
 });
 
-/** Large requests: refused in words, and read only for a caller with a token. */
+/** Large requests: refused in words, and kept only for a caller with a token. */
 const MB = 1024 * 1024;
 let reads: number;
 
-/** Declares `length` bytes and counts whether anyone reads them. */
+/** Declares `length` bytes and counts the reads. */
 function request(path: string, length: number, body = '{}') {
   const stream = new ReadableStream<Uint8Array>(
     {
@@ -66,13 +66,31 @@ describe('a request above the limit', () => {
   });
 });
 
-it('without a token nothing is read', async () => {
-  vi.stubEnv('ADMIN_PASSWORD', 'correct horse battery staple');
-  for (const route of [create, update, importZip, mcp]) {
-    expect((await route(request('/', 40 * MB))).status).toBe(401);
-  }
-  expect(reads).toBe(0);
-  expect((await login(request('/api/admin/auth', 40 * MB))).status).toBe(413);
+describe('without a token', () => {
+  beforeEach(() => void vi.stubEnv('ADMIN_PASSWORD', 'correct horse battery staple'));
+
+  // A client that closes the connection after sending would lose it otherwise.
+  it('the 401 comes after the end of the body', async () => {
+    for (const route of [create, update, importZip, mcp]) {
+      reads = 0;
+      const res = await route(request('/', 40 * MB));
+      expect(res.status).toBe(401);
+      expect(res.headers.get('Connection')).toBeNull();
+      expect(reads).toBe(1);
+    }
+    expect((await login(request('/api/admin/auth', 40 * MB))).status).toBe(413);
+  });
+
+  it('a body that does not end is left, and the connection with it', async () => {
+    const part = new Uint8Array(MB);
+    const pull = (controller: ReadableStreamDefaultController) => controller.enqueue(part);
+    for (const route of [create, update, importZip, mcp, login]) {
+      const init = { method: 'POST', body: new ReadableStream({ pull }), duplex: 'half' };
+      const res = await route(new NextRequest('http://localhost:3000/', init as never));
+      expect(res.status).toBe(route === login ? 413 : 401);
+      expect(res.headers.get('Connection')).toBe('close');
+    }
+  });
 });
 
 describe('POST /mcp', () => {

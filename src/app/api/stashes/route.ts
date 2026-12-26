@@ -14,7 +14,7 @@ import { parseListParams } from './_list-params';
 
 // GET /api/stashes - List stashes (FTS5 ranked search when search query is present)
 export async function GET(req: NextRequest) {
-  const scope = checkScope(req, 'read');
+  const scope = await checkScope(req, 'read');
   if (!scope.ok) return scope.response;
 
   const params = parseListParams(req.nextUrl.searchParams);
@@ -46,7 +46,7 @@ export async function GET(req: NextRequest) {
 
 // POST /api/stashes - Create stash
 export async function POST(req: NextRequest) {
-  const scope = checkScope(req, 'write');
+  const scope = await checkScope(req, 'write');
   if (!scope.ok) return scope.response;
 
   const db = getDb();

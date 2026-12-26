@@ -5,7 +5,7 @@ import { checkScope, parsePositiveInt } from '@/app/api/_helpers';
 const VALID_MODES = new Set(['relations', 'timeline', 'versions']);
 
 export async function GET(req: NextRequest) {
-  const scope = checkScope(req, 'read');
+  const scope = await checkScope(req, 'read');
   if (!scope.ok) return scope.response;
 
   const { searchParams } = req.nextUrl;

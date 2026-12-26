@@ -8,7 +8,7 @@ const DEFAULT_DAYS = 30;
 // (at most 90 days). `read` like the access log it is counted from: the names of
 // the callers are token labels.
 export async function GET(req: NextRequest) {
-  const scope = checkScope(req, 'read');
+  const scope = await checkScope(req, 'read');
   if (!scope.ok) return scope.response;
 
   const days = parsePositiveInt(req.nextUrl.searchParams.get('days')) ?? DEFAULT_DAYS;

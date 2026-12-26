@@ -9,7 +9,7 @@ import { GitHubClient } from '@/server/backup/github-client';
 // GET /api/backup/github/branches?owner=&repo= — branch list + default
 // branch of a candidate target repo (admin).
 export async function GET(req: NextRequest) {
-  const admin = checkAdmin(req);
+  const admin = await checkAdmin(req);
   if (!admin.ok) return admin.response;
 
   const owner = req.nextUrl.searchParams.get('owner') || '';

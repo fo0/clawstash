@@ -31,7 +31,7 @@ export async function GET(req: NextRequest) {
     if (!isAuthEnabled()) {
       stats = db.getStats();
     } else {
-      const scope = checkScope(req, 'read');
+      const scope = await checkScope(req, 'read');
       if (scope.ok) {
         stats = db.getStats();
       }

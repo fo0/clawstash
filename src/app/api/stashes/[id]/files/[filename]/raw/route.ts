@@ -7,7 +7,7 @@ import { binaryContentType } from '@/server/file-encoding';
 type Params = { params: Promise<{ id: string; filename: string }> };
 
 export async function GET(req: NextRequest, { params }: Params) {
-  const scope = checkScope(req, 'read');
+  const scope = await checkScope(req, 'read');
   if (!scope.ok) return scope.response;
 
   // Next.js hands dynamic route params over already percent-decoded, so

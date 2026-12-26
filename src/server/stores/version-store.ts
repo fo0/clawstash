@@ -21,12 +21,14 @@ import { fileSizeSql, toFileEncoding, type FileEncoding } from '../file-encoding
  * `restoreStashVersion` needs to call `updateStash` (which still lives on
  * ClawStashDB because it touches stashes / stash_files / FTS sync). The
  * store therefore accepts an `update` callback in its constructor; the
- * caller wires it to ClawStashDB.updateStash.bind(db).
+ * caller wires it to `ClawStashDB`.
  */
 export type StashUpdater = (
   stashId: string,
   input: UpdateStashInput,
-  createdBy?: string,
+  createdBy: string,
+  /** `state_written` of the version restored. */
+  stateWritten: string | null,
 ) => Stash | null;
 
 /**
@@ -321,6 +323,8 @@ export class VersionStore {
     description: string;
     tagsJson: string;
     metadataJson: string;
+    /** `stashes.state_written` as it is with this metadata. */
+    stateWritten: string | null;
     version: number;
     createdBy: string;
     createdAt: string;
@@ -340,8 +344,8 @@ export class VersionStore {
     this.db
       .prepare(
         `
-      INSERT INTO stash_versions (id, stash_id, name, description, tags, metadata, version, created_by, created_at, change_summary, started_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO stash_versions (id, stash_id, name, description, tags, metadata, version, created_by, created_at, change_summary, started_at, state_written)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `,
       )
       .run(
@@ -356,6 +360,7 @@ export class VersionStore {
         args.createdAt,
         args.changeSummaryJson,
         args.startedAt,
+        args.stateWritten,
       );
 
     const insertVersionFile = this.db.prepare(`
@@ -446,14 +451,20 @@ export class VersionStore {
     const restore = this.db.transaction(() => {
       const versionData = this.getStashVersion(stashId, version, getStash);
       if (!versionData) return null;
+      const stateWritten = this.db
+        .prepare(
+          `SELECT state_written FROM stash_versions WHERE stash_id = @stashId AND version = @version
+           UNION ALL SELECT state_written FROM stashes WHERE id = @stashId AND version = @version`,
+        )
+        .pluck()
+        .get({ stashId, version }) as string | null;
       return this.update(
         stashId,
         {
           name: versionData.name,
           description: versionData.description,
           tags: versionData.tags,
-          // With a `state` key in any case: without one the present state stays.
-          metadata: { state: undefined, ...versionData.metadata },
+          metadata: versionData.metadata,
           files: versionData.files.map((f) => ({
             filename: f.filename,
             content: f.content,
@@ -463,6 +474,7 @@ export class VersionStore {
           })),
         },
         createdBy,
+        stateWritten,
       );
     });
     return restore.immediate();

@@ -26,6 +26,8 @@ const shared = globalThis as unknown as { __clawstashLargeBodies?: number };
 export interface BodyRefusal {
   status: 413 | 503;
   message: string;
+  /** Not all of the body was read, so the answer has to close the connection. */
+  close?: boolean;
 }
 
 export function isBodyRefusal(value: object): value is BodyRefusal {
@@ -86,68 +88,110 @@ class Share {
   }
 }
 
+type BodyReader = ReadableStreamDefaultReader<Uint8Array>;
+
+/** How much of a refused request is still read when anyone may have sent it. */
+const FROM_ANYONE = { bytes: MAX_REQUEST_SIZE, ms: 5000 };
+
+/** False when the bounds were reached before the end. */
+function drain(reader?: BodyReader, bounds?: typeof FROM_ANYONE): Promise<boolean> {
+  if (!reader) return Promise.resolve(true);
+  let late = false;
+  const pump = async () => {
+    for (let size = 0; !late && size <= (bounds?.bytes ?? Infinity);) {
+      const { done, value } = await reader.read();
+      if (done) return true;
+      size += value.byteLength;
+    }
+    return false;
+  };
+  return new Promise((resolve) => {
+    // One race for all of it: a race for every part would keep every part.
+    const timer =
+      bounds &&
+      setTimeout(() => {
+        late = true;
+        resolve(false);
+      }, bounds.ms);
+    void pump()
+      .catch(() => false)
+      .then(resolve)
+      .finally(() => clearTimeout(timer));
+  });
+}
+
 /**
  * Reads what a refused request still sends and throws it away. A client that
  * sends first and reads the answer after it would otherwise see a closed
- * connection instead of the reason.
+ * connection instead of the reason. Of a caller `fromAnyone`, without a valid
+ * token, only so much; false when there was more. The answer then has to close
+ * the connection, or Node.js reads on.
  */
-export async function discardBody(req: Request): Promise<void> {
-  const reader = req.body?.getReader();
-  while (reader && !(await reader.read()).done);
+export async function discardBody(req: Request, fromAnyone = false): Promise<boolean> {
+  return drain(req.body?.getReader(), fromAnyone ? FROM_ANYONE : undefined);
 }
 
-/** Runs `read` while the body of `req`, of `size` bytes, has its share. */
-export async function withBodyShare<T>(
+/** The parts of a body, or why it was refused; `share` grows with what arrives. */
+async function receive(
   req: Request,
-  size: number,
-  read: () => Promise<T>,
+  limit: number,
+  share: Share,
+): Promise<Uint8Array[] | BodyRefusal> {
+  const reader = req.body?.getReader();
+  const refuse = async (refusal: BodyRefusal): Promise<BodyRefusal> => {
+    const ended = await drain(reader, limit < MAX_REQUEST_SIZE ? FROM_ANYONE : undefined);
+    return ended ? refusal : { ...refusal, close: true };
+  };
+  if (Number(req.headers.get('content-length')) > limit) return refuse(tooLarge(limit));
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  while (reader) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value);
+    size += value.byteLength;
+    // What arrived counts, not what is declared: a declaration costs nothing,
+    // and two that never send it would keep out every other large body.
+    if (size <= limit && share.resize(size)) continue;
+    parts.length = 0;
+    share.release();
+    return refuse(size > limit ? tooLarge(limit) : BUSY);
+  }
+  return parts;
+}
+
+/**
+ * Runs `take` with the parts of the body; they have their share until that is
+ * done. A read that breaks off throws. A `limit` below `MAX_REQUEST_SIZE` is for
+ * a route anyone may call.
+ */
+export async function withBody<T>(
+  req: Request,
+  limit: number,
+  take: (parts: Uint8Array[]) => T | Promise<T>,
 ): Promise<T | BodyRefusal> {
   const share = new Share();
-  if (!share.resize(size)) {
-    await discardBody(req);
-    return BUSY;
-  }
   try {
-    return await read();
+    const parts = await receive(req, limit, share);
+    return Array.isArray(parts) ? await take(parts) : parts;
   } finally {
     share.release();
   }
 }
 
-/** The JSON body as text, or why it was not read. A read that breaks off throws. */
-export async function readBody(
+/** The JSON body as text, or why it was not read; see `withBody`. */
+export function readBody(
   req: Request,
   limit = MAX_REQUEST_SIZE,
 ): Promise<{ text: string } | BodyRefusal> {
-  const share = new Share();
-  const fits = (size: number) =>
-    size > limit ? tooLarge(limit) : share.resize(size) ? undefined : BUSY;
-  try {
-    const declared = Number(req.headers.get('content-length'));
-    let refusal = fits(declared);
-    let chunks: Uint8Array[] = [];
-    let size = 0;
-    const reader = req.body?.getReader();
-    while (reader) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      // As in `discardBody`.
-      if (refusal) continue;
-      size += value.byteLength;
-      refusal = fits(Math.max(size, declared));
-      chunks.push(value);
-      if (refusal) {
-        chunks = [];
-        share.release();
-      }
+  return withBody(req, limit, (parts) => {
+    const body = Buffer.concat(parts);
+    parts.length = 0;
+    if (body.length > MAX_STRUCTURE && structureBytes(body) > MAX_STRUCTURE) {
+      return TOO_MUCH_STRUCTURE;
     }
-    if (refusal) return refusal;
-    const body = Buffer.concat(chunks);
-    if (size > MAX_STRUCTURE && structureBytes(body) > MAX_STRUCTURE) return TOO_MUCH_STRUCTURE;
     const text = body.toString('utf8');
     // `Request.json()` drops a byte order mark as well.
     return { text: text.startsWith('\uFEFF') ? text.slice(1) : text };
-  } finally {
-    share.release();
-  }
+  });
 }

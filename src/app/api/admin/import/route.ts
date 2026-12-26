@@ -10,7 +10,7 @@ import {
   checkPlaceRows,
 } from '@/server/import-knowledge';
 import { sanitizeLogValue, quoteLogValue } from '@/server/log-sanitize';
-import { discardBody, isBodyRefusal, withBodyShare } from '@/server/request-body';
+import { discardBody, isBodyRefusal, withBody } from '@/server/request-body';
 import {
   MAX_IMPORT_SIZE,
   MAX_IMPORT_UNCOMPRESSED_SIZE,
@@ -41,7 +41,7 @@ export const runtime = 'nodejs';
  * full reset order. Closes BACKLOG #83.
  */
 export async function POST(req: NextRequest) {
-  const admin = checkAdmin(req);
+  const admin = await checkAdmin(req);
   if (!admin.ok) return admin.response;
 
   try {
@@ -67,7 +67,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Import file too large (max 100MB)' }, { status: 413 });
     }
 
-    const formData = await withBodyShare(req, contentLength, () => req.formData());
+    // Not `req.formData()`: the memory large bodies share is counted as they arrive.
+    const { headers } = req;
+    const formData = await withBody(req, MAX_IMPORT_SIZE, (parts) => {
+      const body = new ReadableStream({
+        pull(controller) {
+          const part = parts.shift();
+          if (part) controller.enqueue(part);
+          else controller.close();
+        },
+      });
+      return new Response(body, { headers }).formData();
+    });
     if (isBodyRefusal(formData)) return refusedBody(formData);
     const file = formData.get('file');
     if (!file || !(file instanceof Blob)) {

@@ -3,7 +3,7 @@ import { getDb } from '@/server/singleton';
 import { checkScope, parsePositiveInt, parseNonNegativeInt } from '@/app/api/_helpers';
 
 export async function GET(req: NextRequest) {
-  const scope = checkScope(req, 'read');
+  const scope = await checkScope(req, 'read');
   if (!scope.ok) return scope.response;
 
   const { searchParams } = req.nextUrl;

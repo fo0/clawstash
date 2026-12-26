@@ -14,7 +14,7 @@ import { formatExportTimestamp } from '@/utils/format';
 export const runtime = 'nodejs';
 
 export async function GET(req: NextRequest) {
-  const admin = checkAdmin(req);
+  const admin = await checkAdmin(req);
   if (!admin.ok) return admin.response;
 
   try {

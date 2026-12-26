@@ -9,7 +9,7 @@ import { SeenSchema, formatZodError } from '@/server/validation';
 
 // GET /api/seen
 export async function GET(req: NextRequest) {
-  const scope = checkScope(req, 'read');
+  const scope = await checkScope(req, 'read');
   if (!scope.ok) return scope.response;
 
   const { knowledge } = getDb();
@@ -18,7 +18,7 @@ export async function GET(req: NextRequest) {
 
 // PUT /api/seen — `until` is `as_of` of the answer that was looked at
 export async function PUT(req: NextRequest) {
-  const scope = checkScope(req, 'write');
+  const scope = await checkScope(req, 'write');
   if (!scope.ok) return scope.response;
 
   const body = await parseJsonBody(req);

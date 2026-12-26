@@ -4,7 +4,7 @@ import { createMcpServer } from '@/server/mcp-server';
 import { getDb } from '@/server/singleton';
 import { callerLabel, requireScopeAuth } from '@/server/auth';
 import { isBodyRefusal, readBody } from '@/server/request-body';
-import { getBaseUrl, bearerChallenge, refusalHeaders } from '@/app/api/_helpers';
+import { getBaseUrl, bearerChallenge, refusalHeaders, refuseCaller } from '@/app/api/_helpers';
 
 function jsonRpcError(
   code: number,
@@ -29,13 +29,11 @@ export async function POST(req: NextRequest) {
     // Bearer form is RFC 6750 §3. `requireScopeAuth` collapses "no token" and
     // "token without the mcp scope" into one null, so the bare challenge (no
     // `error=` parameter) is the accurate one here.
-    return jsonRpcError(
-      -32000,
-      'Authentication required. Provide a Bearer token with MCP scope.',
-      401,
-      {
+    return refuseCaller(
+      req,
+      jsonRpcError(-32000, 'Authentication required. Provide a Bearer token with MCP scope.', 401, {
         'WWW-Authenticate': bearerChallenge(),
-      },
+      }),
     );
   }
 

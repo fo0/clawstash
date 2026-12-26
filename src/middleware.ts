@@ -116,12 +116,15 @@ export function middleware(req: NextRequest) {
 // The one exception are requests with a body to `/api/` and `/mcp`. For a
 // request that goes through a middleware Next.js reads the whole body into
 // memory before any route runs, so before any token is checked, and cuts it at
-// `experimental.proxyClientMaxBodySize` (10 MB) without an error: a larger
-// stash came out as "Invalid JSON body". Past the middleware the route checks
+// `experimental.proxyClientMaxBodySize` without an error (10 MB by default): a
+// larger stash came out as "Invalid JSON body". Past the middleware the route checks
 // the token first and then reads the body with a limit of its own
 // (`src/server/request-body.ts`). Such an answer has the same headers from
 // `headers()` in `next.config.ts`, only HSTS is missing: whether to send it is
 // known at runtime, and a browser has it from the page that sends the request.
+//
+// `next.config.ts` sets that size to next to nothing, so a route that takes a
+// body has to be left out here.
 //
 // Next.js reads this object at build time: literals only.
 export const config = {
