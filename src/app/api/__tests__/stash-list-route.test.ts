@@ -128,6 +128,8 @@ describe('GET /api/stashes with the new parameters', () => {
     for (const id of [six.id, six.id, seven.id]) getDb().logAccess(id, 'api', 'read');
     getDb().logAccess(seven.id, 'api', 'read_versions');
     getDb().logAccess(seven.id, 'api', 'update');
+    // `reads` of a row does not count the web GUI, so the order must not either.
+    for (let i = 0; i < 3; i++) getDb().logAccess(seven.id, 'ui', 'read');
     expect(await names('sort=reads')).toEqual(['six', 'seven', 'five']);
     expect(await names('sort=reads&dir=asc')).toEqual(['five', 'seven', 'six']);
   });
@@ -157,6 +159,14 @@ describe('GET /api/stashes with the new parameters', () => {
       for (const { id } of untouched) expect(seen).toContain(id);
     },
   );
+
+  it('has no next page after a last one that is full', async () => {
+    for (const name of ['a', 'b', 'c', 'd']) create(name);
+    const { next } = await list('sort=name&limit=2');
+    const last = await list(`limit=2&after=${next}`);
+    expect(last).toMatchObject({ stashes: [{ name: 'c' }, { name: 'd' }], next: null });
+    expect(await list('sort=name&limit=4')).toMatchObject({ total: 4, next: null });
+  });
 
   it('survives the deletion of the stash a page ended with', async () => {
     for (const name of ['a', 'b', 'c', 'd']) create(name);

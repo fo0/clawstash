@@ -111,4 +111,18 @@ describe('activity', () => {
     ]);
     expect(top).toHaveLength(10);
   });
+
+  it('counts the web GUI by day and as a caller, but not for the most read stashes', () => {
+    const other = db.createStash({ name: 'Keycloak', files: [] }).id;
+    for (let i = 0; i < 3; i++) log('ui', 'read');
+    log('mcp', 'read');
+    for (let i = 0; i < 2; i++) db.logAccess(other, 'api', 'read_file:a.md');
+    const { days, clients, top } = activity(1);
+    expect(days).toMatchObject([{ reads: 6 }]);
+    expect(clients).toContainEqual({ name: 'Web', via: 'ui', reads: 3, writes: 0 });
+    expect(top).toEqual([
+      { id: other, sign: 'Keycloak', reads: 2 },
+      { id, sign: 'Caddy', reads: 1 },
+    ]);
+  });
 });

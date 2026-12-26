@@ -364,8 +364,8 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
             source: { type: 'string', enum: ['api', 'mcp', 'ui'] },
             action: { type: 'string' },
             timestamp: { type: 'string', format: 'date-time' },
-            ip: { type: 'string' },
-            user_agent: { type: 'string' },
+            ip: { type: 'string', nullable: true },
+            user_agent: { type: 'string', nullable: true },
             client: {
               type: 'string',
               nullable: true,

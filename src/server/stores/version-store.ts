@@ -441,8 +441,9 @@ export class VersionStore {
     // Wrap fetch + write in a single transaction so a concurrent updateStash
     // between the version snapshot read and the restore write cannot silently
     // win (which would leave the user with neither the requested version nor
-    // their previous content).
-    return this.db.transaction(() => {
+    // their previous content). It takes the write lock first: SQLite does not
+    // wait for it once the transaction has read something.
+    const restore = this.db.transaction(() => {
       const versionData = this.getStashVersion(stashId, version, getStash);
       if (!versionData) return null;
       return this.update(
@@ -462,6 +463,7 @@ export class VersionStore {
         },
         createdBy,
       );
-    })();
+    });
+    return restore.immediate();
   }
 }

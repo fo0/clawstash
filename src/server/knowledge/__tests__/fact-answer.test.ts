@@ -50,6 +50,19 @@ describe('answer', () => {
     ]);
   });
 
+  it('nothing for a query too long for the search, and at once', () => {
+    stash('A', table('| Service | Version |', '| Caddy | 2.11.5 |'));
+    const long = (count: number) => `Caddy${'!'.repeat(count)}`;
+    expect(answers(long(1000))).toEqual(['Caddy · 2.11.5']);
+    expect(db.searchStashes(long(1000)).total).toBe(1);
+    const start = performance.now();
+    for (const query of [long(3000), `${long(50_000)}x`, `Caddy ${'x '.repeat(1500)}`]) {
+      expect(answers(query)).toEqual([]);
+      expect(db.searchStashes(query).total).toBe(0);
+    }
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+
   it('newest first, one row per stash, at most as many as asked for', () => {
     stash('A', table('| Service | Version |', '| Caddy | 2.11.5 |'));
     stash('B', table('| Service | Version |', '| Caddy | 2.11.7 |'));

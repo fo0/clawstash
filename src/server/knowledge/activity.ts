@@ -1,6 +1,6 @@
 import type { Activity } from '../../knowledge-types';
 import type { Knowledge } from './index';
-import { isReadSql } from './reads';
+import { isAgentReadSql, isReadSql } from './reads';
 
 const MAX_DAYS = 90;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -19,6 +19,7 @@ const VIA_NAMES: Record<Client['via'], string> = { mcp: 'MCP', api: 'REST', ui: 
  * number of rows, so on a busy store the first days may lie before its start.
  *
  * Looking at versions is neither a read nor a write, as in every other count.
+ * `top` counts reads by agents only, as `StashExtras.reads` does.
  */
 export function readActivity({ db, names }: Knowledge, days: number): Activity {
   const count = Math.min(MAX_DAYS, Math.max(1, Math.trunc(days) || 1));
@@ -50,7 +51,7 @@ export function readActivity({ db, names }: Knowledge, days: number): Activity {
   const top = db
     .prepare(
       `SELECT l.stash_id AS id, COUNT(*) AS reads FROM access_log l
-       WHERE l.timestamp >= ? AND ${isReadSql('l')}
+       WHERE l.timestamp >= ? AND ${isAgentReadSql('l')}
        GROUP BY 1 ORDER BY reads DESC, id LIMIT ?`,
     )
     .all(since, MAX_TOP) as { id: string; reads: number }[];

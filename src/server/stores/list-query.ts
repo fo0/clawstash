@@ -1,8 +1,9 @@
 import type Database from 'better-sqlite3';
 import type { StashFileInfo, StashListItem } from '../db-types';
 import { fileSizeSql } from '../file-encoding';
+import { changedAtSql } from '../knowledge/changed-at';
 import { endedSql } from '../knowledge/ended';
-import { isReadSql } from '../knowledge/reads';
+import { isAgentReadSql } from '../knowledge/reads';
 import { clampPagination, rowToStashListItem } from './_parsers';
 import { tagLikePattern } from './search-store';
 
@@ -22,20 +23,15 @@ const DEFAULT_PAGE = 50;
 /** Fewer than in the plain list: what is known about a stash is read per row. */
 export const MAX_FOUND_PAGE = 200;
 
-/** `StashExtras.changed_at`: the newest file date. */
-const CHANGED_AT = `COALESCE(NULLIF(
-  (SELECT MAX(f.updated_at) FROM stash_files f WHERE f.stash_id = s.id), ''
-), s.created_at)`;
-
 /** The value a stash is sorted by; `sign`, its short name, is not in the store. */
 const SORT_KEYS: Record<ListSort, string> = {
   updated: 's.updated_at',
-  changed: CHANGED_AT,
+  changed: changedAtSql('s'),
   created: 's.created_at',
   name: 's.name',
   sign: `''`,
   size: `(SELECT COALESCE(SUM(${fileSizeSql('f')}), 0) FROM stash_files f WHERE f.stash_id = s.id)`,
-  reads: `(SELECT COUNT(*) FROM access_log l WHERE l.stash_id = s.id AND ${isReadSql('l')})`,
+  reads: `(SELECT COUNT(*) FROM access_log l WHERE l.stash_id = s.id AND ${isAgentReadSql('l')})`,
 };
 
 /** `Übersicht` beside `Uhr`, `Note 2` before `Note 10`, whatever the case. SQLite knows neither. */
@@ -131,7 +127,7 @@ export class ListQuery {
     }
     if (ended !== undefined) conditions.push(`${ended ? '' : 'NOT '}${endedSql('s')}`);
     if (changed) {
-      conditions.push(`${CHANGED_AT} ${changed.is ? '>' : '<='} ?`);
+      conditions.push(`${changedAtSql('s')} ${changed.is ? '>' : '<='} ?`);
       params.push(changed.since);
     }
     const where = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';

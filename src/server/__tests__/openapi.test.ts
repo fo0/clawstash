@@ -78,6 +78,16 @@ describe('who may call a route', () => {
   });
 });
 
+it('says what the access log leaves empty', () => {
+  const { properties } = spec.components.schemas.AccessLogEntry as {
+    properties: Record<string, { nullable?: boolean }>;
+  };
+  // MCP writes neither, a request without `TRUST_PROXY` no address.
+  for (const field of ['ip', 'user_agent', 'client']) {
+    expect(properties[field].nullable, field).toBe(true);
+  }
+});
+
 it('refers only to parts it has', () => {
   const refs = [...JSON.stringify(spec).matchAll(/"\$ref":"([^"]+)"/g)].map(([, to]) => to);
   expect(refs.length).toBeGreaterThan(0);

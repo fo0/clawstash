@@ -58,10 +58,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: formatZodError(parsed.error) }, { status: 400 });
   }
 
-  const result = writeWithLinks(() => db.createStash(parsed.data));
+  const source = getAccessSource(req);
+  const result = writeWithLinks(() => db.createStash(parsed.data, source));
   if ('error' in result) return result.error;
   const stash = result.written;
-  const source = getAccessSource(req);
   const { ip, userAgent } = getRequestInfo(req);
   db.logAccess(stash.id, source, 'create', ip, userAgent, scope.client);
   return NextResponse.json({ ...stash, ...db.knowledge.echo(stash.id) }, { status: 201 });

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ClawStashDB, type StashMutationEvent } from '../db';
 import { isLinkError } from '../knowledge/link-store';
-import { CreateStashSchema, UpdateStashSchema } from '../validation';
+import { CreateStashSchema, ImportStashRowSchema, UpdateStashSchema } from '../validation';
 import { dump } from './fixtures/dump';
 
 /**
@@ -78,6 +78,7 @@ describe('a write of only state or links', () => {
     expect(db.knowledge.db.prepare('SELECT * FROM stashes WHERE id = ?').get(proxy)).toEqual({
       ...row,
       metadata: '{"owner":"ops","nested":{"a":[1,null]},"state":"Runs on 2.11.9."}',
+      state_written: 'Runs on 2.11.9.',
     });
     expect(column('SELECT metadata FROM stashes WHERE id <> ?', proxy)).toEqual(others);
     expect(events).toEqual([{ action: 'update', stashId: proxy, name: 'Caddy' }]);
@@ -229,6 +230,15 @@ describe('state and links beside content', () => {
     expect(column('SELECT created_by FROM stash_links')).toEqual(['mcp']);
   });
 
+  it('an update without any field makes no version', () => {
+    const id = create('Caddy');
+    watch();
+    const before = dump(db.knowledge.db);
+    expect(db.updateStash(id, {})).toEqual(db.getStash(id));
+    expect(dump(db.knowledge.db)).toEqual(before);
+    expect(events).toEqual([]);
+  });
+
   it('a restore brings back the state of that version and leaves the links', () => {
     const login = create('Keycloak');
     const id = create('Caddy', { state: 'One.' });
@@ -253,6 +263,61 @@ describe('a state written while version 1 is live', () => {
     expect(db.getStashVersion(id, 1)!.metadata).toEqual({ owner: 'ops', state: 'One.' });
     expect(db.restoreStashVersion(id, 1)!).toMatchObject({ version: 3, state: 'One.' });
     expect(db.getStashVersion(id, 2)!.metadata).toEqual({ owner: 'ops', state: 'Two, later.' });
+  });
+});
+
+describe("a user's own text in metadata.state", () => {
+  const long = 'Waits for the new disk. '.repeat(40);
+
+  it.each([
+    ['a text', 'active', 'Runs.'],
+    ['a text that is removed', 'active', ''],
+    ['one longer than a state can be', long, 'Runs.'],
+    ['one with space around it', ' active ', 'Runs.'],
+    ['a blank one', '  ', 'Runs.'],
+    ['null', null, 'Runs.'],
+  ])('stays in the history: %s', (_what, own, state) => {
+    const metadata = { state: own, owner: 'ops' };
+    const later = create('B');
+    db.updateStash(later, { metadata });
+    for (const id of [create('A', { metadata }), later]) {
+      const { version } = db.getStash(id)!;
+      expect(db.setStashNotes(id, { state })).toMatchObject({
+        changed: 'update',
+        stash: { version: version + 1 },
+      });
+      expect(db.getStash(id)!.metadata).toEqual({ owner: 'ops', ...(state && { state }) });
+      expect(db.getStashVersion(id, version)!.metadata).toEqual(metadata);
+      // From here on it is a state.
+      expect(db.setStashNotes(id, { state: 'Moved.' })!.stash.version).toBe(version + 1);
+      expect(db.setStashNotes(id, { state: '' })!.stash.version).toBe(version + 1);
+    }
+  });
+
+  it('is told from a state after other writes as well', () => {
+    const id = create('Caddy', { state: 'One.' });
+    db.updateStash(id, { metadata: { owner: 'ops', state: 'One.' } });
+    expect(db.setStashNotes(id, { state: 'Two.' })).toMatchObject({ changed: 'state' });
+    db.updateStash(id, { name: 'Caddy 2', state: 'Three.' });
+    expect(db.setStashNotes(id, { state: 'Four.' })).toMatchObject({ changed: 'state' });
+    db.updateStash(id, { metadata: { state: 'mine' } });
+    expect(db.setStashNotes(id, { state: 'Five.' })).toMatchObject({ changed: 'update' });
+    expect(db.getStashVersion(id, 4)!.metadata).toEqual({ state: 'mine' });
+  });
+
+  it('is still told from a state after export and import', () => {
+    const own = create('Own', { metadata: { state: 'mine' } });
+    const written = create('Written', { state: 'Runs.' });
+    db.updateStash(written, { files: [] });
+    const data = db.exportAllData();
+    const [row] = data.stashes;
+    expect(ImportStashRowSchema.safeParse(row).success).toBe(true);
+    expect(ImportStashRowSchema.safeParse({ ...row, state_written: {} }).success).toBe(false);
+    db.importAllData(data);
+    // The date a file went included.
+    expect(db.exportAllData().stashes).toEqual(data.stashes);
+    expect(db.setStashNotes(own, { state: 'x' })).toMatchObject({ changed: 'update' });
+    expect(db.setStashNotes(written, { state: 'x' })).toMatchObject({ changed: 'state' });
   });
 });
 

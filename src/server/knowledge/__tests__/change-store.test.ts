@@ -80,11 +80,28 @@ describe('since', () => {
   });
 
   it('a stash without files changed when it was created', () => {
-    const id = create(4, 'Empty');
-    on(6);
-    db.updateStash(id, { files: [] });
+    on(4);
+    const { id } = db.createStash({ name: 'Empty', files: [] });
     expect(changes().since(at(3), 10).items).toMatchObject([{ id, kind: 'new', at: at(4) }]);
     expect(changes().since(at(5), 10).total).toBe(0);
+  });
+
+  it('a stash changed when a file went, and no more when the next write keeps all', () => {
+    on(1);
+    const files = ['a.md', 'b.md', 'c.md'].map((filename) => ({ filename, content: 'x' }));
+    const { id } = db.createStash({ name: 'A', files });
+    on(4);
+    db.updateStash(id, { files: files.slice(1) });
+    const gone = { id, kind: 'changed', at: at(4), from: 1, to: 2, values: [] };
+    expect(changes().since(at(3), 10)).toMatchObject({ items: [gone], total: 1 });
+    expect(changes().one(id, at(3))).not.toHaveProperty('file');
+    expect(db.findStashes({ changed: { since: at(3), is: true } }).total).toBe(1);
+    on(6);
+    db.updateStash(id, { files: files.slice(1), name: 'B' });
+    expect(changes().since(at(5), 10).total).toBe(0);
+    on(7);
+    db.updateStash(id, { files: [] });
+    expect(changes().since(at(5), 10).items).toMatchObject([{ id, at: at(7), to: 4 }]);
   });
 
   it('takes a date in any form', () => {
@@ -212,7 +229,27 @@ describe('values', () => {
 });
 
 describe('seen', () => {
+  it('in the future means now, and hides no write that comes after', () => {
+    const [id, other] = [create(2, 'A'), create(2, 'B')];
+    on(9);
+    changes().setSeen(at(9));
+    // The clock ran ahead and was put right.
+    on(3);
+    expect(changes().seen()).toBe(at(3));
+    expect(db.knowledge.since()).toBe(at(3));
+    write(4, id, 'Limit: 2 MB');
+    on(5);
+    const changed = () =>
+      changes()
+        .since(db.knowledge.since(), 10)
+        .items.map((item) => item.id);
+    expect(changed()).toEqual([id]);
+    write(6, other, 'Limit: 3 MB');
+    expect(changed()).toEqual([other, id]);
+  });
+
   it('keeps one date and returns the one before', () => {
+    on(6);
     expect(changes().seen()).toBeNull();
     expect(changes().setSeen(at(3))).toBeNull();
     expect(changes().seen()).toBe(at(3));

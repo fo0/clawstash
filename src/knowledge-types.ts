@@ -95,7 +95,7 @@ export interface StashExtras {
   sign: string;
   state: string;
   state_by: StateSource;
-  /** Newest change of one of its files. */
+  /** When one of its files last changed or went. */
   changed_at: string;
   reads: number;
   /** Archived, replaced by another stash, or named so. */

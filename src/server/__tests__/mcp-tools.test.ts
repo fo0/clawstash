@@ -263,6 +263,7 @@ describe('writes with state and links', () => {
       state: 'Caddy runs 2.11.9.',
       links: [{ to: page.id, as: 'see' }],
     });
+    expect(db.exportAllData().stash_links).toMatchObject([{ created_by: 'mcp' }]);
   });
 
   it('makes no version of state and links alone, and logs what it was', async () => {
@@ -274,6 +275,7 @@ describe('writes with state and links', () => {
     const state = { id: short(id), state: 'Done.' };
     expect(await agent.json('update_stash', state)).toEqual({ ...base, saved: true });
     expect(await agent.json('update_stash', state)).toEqual({ ...base, unchanged: true });
+    expect(await agent.json('update_stash', { id })).toEqual({ ...base, unchanged: true });
     expect(
       await agent.json('update_stash', { id, links: [{ to: short(hub.id), as: 'part_of' }] }),
     ).toEqual({

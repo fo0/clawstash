@@ -540,6 +540,25 @@ export const MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    version: 17,
+    name: 'state_and_file_removal',
+    up: (db) => {
+      // `state_written`: the text the last `state` write stored. While
+      // `metadata.state` still says the same, it is no field of the user and may
+      // be replaced without a version. Kept as text, not as a flag, so that a
+      // write by a server that does not know the column cannot leave it wrong.
+      //
+      // `files_removed_at`: when an update last left out a file, whose own date
+      // went with its row.
+      //
+      // NULL for every row there is: nobody knows either of them.
+      db.exec(`
+        ALTER TABLE stashes ADD COLUMN state_written TEXT;
+        ALTER TABLE stashes ADD COLUMN files_removed_at TEXT;
+      `);
+    },
+  },
 ];
 
 /** Migrations the store has not seen, oldest first. */

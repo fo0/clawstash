@@ -10,7 +10,7 @@ import graph14 from './fixtures/graph-14.json';
 import { LOGIN, LONG, NOTES, OLD, PROXY, createStore14 } from './fixtures/store-14';
 
 /**
- * Migrations 15 and 16 (#860) on a store as an existing install has it. They
+ * Migrations 15 to 17 (#860) on a store as an existing install has it. They
  * cannot be taken back, so everything that was there is compared value for
  * value.
  */
@@ -62,6 +62,7 @@ const NEW_TABLES = [
 const NEW_COLUMNS: Record<string, string[]> = {
   stash_versions: ['started_at'],
   access_log: ['client'],
+  stashes: ['state_written', 'files_removed_at'],
 };
 const NEW_INDEXES = [
   'idx_stash_fact_keys_fact',
@@ -80,7 +81,7 @@ const startsOf = (id: string) =>
       .all(id),
   );
 
-describe('migrations 15 and 16', () => {
+describe('migrations 15 to 17', () => {
   it('leave every column of every old table as it was', () => {
     const { columns, rows } = read((db) => {
       const old = columnsOf(db);
@@ -233,7 +234,7 @@ describe('migrations 15 and 16', () => {
     const first = read((db) => {
       expect(db.pragma('foreign_key_check')).toEqual([]);
       expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
-      expect(appliedVersions(db)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
+      expect(appliedVersions(db)).toEqual(Array.from({ length: 17 }, (_, i) => i + 1));
       return { rows: dump(db), schema: schemaOf(db) };
     });
     migrate();
@@ -280,7 +281,7 @@ describe('two processes that open an old store at once', () => {
     // The other process migrates after this one has seen that there is work.
     const transaction = web.transaction.bind(web);
     vi.spyOn(web, 'transaction').mockImplementationOnce(((work: () => unknown) => {
-      expect(applyPendingMigrations(stdio)).toBe(2);
+      expect(applyPendingMigrations(stdio)).toBe(3);
       return transaction(work);
     }) as typeof web.transaction);
     expect(applyPendingMigrations(web)).toBe(0);
@@ -292,7 +293,7 @@ describe('two processes that open an old store at once', () => {
     const log = vi.spyOn(console, 'error').mockImplementationOnce(() => {
       expect(() => stdio.exec('BEGIN IMMEDIATE')).toThrow(/locked/);
     });
-    expect(applyPendingMigrations(web)).toBe(2);
+    expect(applyPendingMigrations(web)).toBe(3);
     expect(log.mock.results[0].type).toBe('return');
   });
 

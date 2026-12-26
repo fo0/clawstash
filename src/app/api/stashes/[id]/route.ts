@@ -56,11 +56,11 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   // them in ONE transaction, so that `archived` and `backup_enabled` sent
   // together can never leave one flag flipped and the other not (BACKLOG #114).
   // Alongside content fields they pass through to updateStash, for the same
-  // reason: a thrown content change must not leave a flag flipped.
+  // reason: a thrown content change must not leave a flag flipped. A PATCH
+  // without any field changes nothing.
   const hasContent = Object.values(content).some((value) => value !== undefined);
-  const hasNotes = [state, links, archived, backup_enabled].some((value) => value !== undefined);
   const result = writeWithLinks(() => {
-    if (!hasContent && hasNotes) {
+    if (!hasContent) {
       return db.setStashNotes(id, { state, links, archived, backup_enabled }, source);
     }
     const stash = db.updateStash(id, parsed.data, source);

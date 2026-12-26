@@ -110,6 +110,32 @@ describe('mentions', () => {
     expect(named(text)).toEqual([second]);
   });
 
+  it('of a new name are looked for in up to a million characters', () => {
+    const long = `harbour log\n${'tide '.repeat(80_000)}`;
+    const texts = [1, 2, 3, 4].map((i) => create(`Text ${i}`, long));
+    later();
+    const id = create('Harbour log');
+    expect(texts.map((text) => named(text).length).sort()).toEqual([0, 1, 1, 1]);
+    // A write of the text itself reads it whatever the others say.
+    for (const text of texts) db.updateStash(text, { description: 'Again.' });
+    expect(texts.map((text) => named(text))).toEqual(Array(4).fill([id]));
+  });
+
+  it('are not looked for when a new name is too short to be found', () => {
+    create('Text', 'stash tide, a b');
+    vi.spyOn(db.knowledge.ties, 'compute').mockImplementation(() => {});
+    const prepare = vi.spyOn(db.knowledge.db, 'prepare');
+    const lookups = () =>
+      prepare.mock.calls.filter(([sql]) => sql.startsWith('SELECT stash_id FROM stashes_fts'))
+        .length;
+    later();
+    create('Tide');
+    create('A B');
+    expect(lookups()).toBe(0);
+    create('Harbour');
+    expect(lookups()).toBeGreaterThan(0);
+  });
+
   it('see a name that another process has written', async () => {
     const { mkdtempSync, rmSync } = await import('node:fs');
     const { join } = await import('node:path');

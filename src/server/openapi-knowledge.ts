@@ -50,7 +50,7 @@ export const LINKS_INPUT = {
     'Links to other stashes. Replaces the whole set, like tags. An unknown target is a 400 that names it.',
 };
 export const NOTES_RULE =
-  '`state`, `links`, `archived` and `backup_enabled` without a content field make no new version: `version`, `updated_at` and the file dates stay.';
+  '`state`, `links`, `archived` and `backup_enabled` without a content field make no new version: `version`, `updated_at` and the file dates stay. Only a `state` that replaces or removes a `metadata.state` that no `state` wrote makes one, so that yours stays in the history.';
 
 export const LIST_PARAMS = [
   query(
@@ -64,7 +64,7 @@ export const LIST_PARAMS = [
   query(
     'sort',
     { type: 'string', enum: [...LIST_SORTS], default: 'updated' },
-    '`changed` is `changed_at`, the newest file date; `updated` also moves with a new name or new tags. `sign` is the short name. Names sort without regard to case and with numbers in order.',
+    '`changed` is `changed_at`; `updated` also moves with a new name or new tags. `sign` is the short name. Names sort without regard to case and with numbers in order.',
   ),
   query(
     'dir',
@@ -74,7 +74,7 @@ export const LIST_PARAMS = [
   query(
     'after',
     text(),
-    '`next` of the page before, instead of `page`: no stash is lost or repeated while others write',
+    '`next` of the page before, instead of `page`: while others write, only a stash whose own place in the order moves can be missed or repeated',
   ),
 ];
 export const LIST_RULE = `Any of \`ids\`, \`ended\`, \`since\`, \`changed\`, \`sort\`, \`dir\` and \`after\` adds the fields of \`StashExtras\` to every item and \`next\` to the list, with at most ${MAX_FOUND_PAGE} items per page. Without them the answer is the plain list. Of these, a search takes \`since\` only.`;
@@ -181,7 +181,7 @@ export const knowledgeSchemas: Record<string, Schema> = {
       enum: ['agent', 'page', ''],
       description: 'Written by an agent, or the first sentence of the page',
     },
-    changed_at: date('Newest change of one of its files'),
+    changed_at: date('When one of its files last changed or went'),
     reads: count('Reads by agents, through REST or MCP; those of the web GUI do not count'),
     ended: flag('Archived, replaced by another stash, or named so'),
     belongs: orNull(ref('BelongsTo')),
@@ -264,7 +264,10 @@ export const knowledgeSchemas: Record<string, Schema> = {
         writes: count(),
       }),
     ),
-    top: list(object({ id: text(), sign: text(SIGN), reads: count() }), 'The most read stashes'),
+    top: list(
+      object({ id: text(), sign: text(SIGN), reads: count() }),
+      'The stashes agents read most; reads in the web GUI do not count',
+    ),
   }),
   Seen: object({
     until: orNull(date('What was set; null while nothing is')),

@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3';
 import type { Stash } from '../db-types';
-import { NameIndex, wordsOf } from './name-index';
+import { MIN_LENGTH, NameIndex, wordsOf } from './name-index';
 import { splitName } from './rules/names';
 import { digest } from './rules/text';
 import { readForRules } from './stash-reader';
@@ -10,6 +10,8 @@ export const NAMED = { full: 0.6, head: 0.3 } as const;
 
 /** Texts read again because a name is new to them. */
 const MAX_TEXTS = 60;
+/** Characters of files read again for one new name; it happens inside the write. */
+const MAX_TEXT = 1_000_000;
 /** A head found in more other texts than this is a common thing, not the stash. */
 const MAX_HEAD_USES = 4;
 
@@ -19,7 +21,8 @@ const MAX_HEAD_USES = 4;
  *
  * A text is searched for the names of all stashes when it is indexed. When a
  * name is new, the texts indexed before are looked up and searched again. Both
- * ways end in the same rows, so ties do not depend on which stash came first.
+ * ways end in the same rows, so ties do not depend on which stash came first, as
+ * far as the limits above reach.
  */
 export class Mentions {
   private names = new NameIndex();
@@ -45,10 +48,14 @@ export class Mentions {
     const older = this.db
       .prepare('SELECT n FROM stash_index WHERE stash_id = ? AND indexed_at <= ?')
       .pluck();
+    let left = MAX_TEXT;
     for (const other of this.textsWith(id, name)) {
+      if (left <= 0) return;
       const n = older.get(other, updated_at) as number | undefined;
       const stash = n === undefined ? null : readForRules(this.db, other);
-      if (stash) this.replaceRows(n!, other, digest(stash).text);
+      if (!stash) continue;
+      this.replaceRows(n!, other, digest(stash).text);
+      for (const file of stash.files) left -= file.content.length;
     }
   }
 
@@ -71,10 +78,13 @@ export class Mentions {
   /** Stashes whose text may hold the name, or its head where that can count. */
   private textsWith(id: string, name: string): Set<string> {
     const [head] = splitName(name);
-    const rare = textsSaying(this.db, head, id, MAX_HEAD_USES + 1);
+    // `NameIndex` finds no shorter ones either.
+    const isName = name.length >= MIN_LENGTH && wordsOf(name).length > 1;
+    const isHead = head.length >= MIN_LENGTH;
+    const rare = isHead ? textsSaying(this.db, head, id, MAX_HEAD_USES + 1) : [];
     return new Set([
-      ...(wordsOf(name).length > 1 ? textsSaying(this.db, name, id, MAX_TEXTS) : []),
-      ...textsSaying(this.db, `stash ${head}`, id, MAX_TEXTS),
+      ...(isName ? textsSaying(this.db, name, id, MAX_TEXTS) : []),
+      ...(isHead ? textsSaying(this.db, `stash ${head}`, id, MAX_TEXTS) : []),
       ...(rare.length <= MAX_HEAD_USES ? rare : []),
     ]);
   }

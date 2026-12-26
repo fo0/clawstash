@@ -1,7 +1,7 @@
 import { splitName } from './rules/names';
 
 /** Shorter names and heads stand in too many texts by chance. */
-const MIN_LENGTH = 5;
+export const MIN_LENGTH = 5;
 /** Signs that `digest` takes out of a text, also from within a word. */
 const REMOVED_SIGNS = /[„“”‘’"'`*_]/g;
 const WORD = /[\p{L}\p{M}\p{N}]+/u;

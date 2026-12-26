@@ -99,8 +99,8 @@ export interface StashListResponse {
 // === The list with everything the table shows ===
 
 /**
- * `sign` is the short name, as the table shows it. `changed` is `changed_at`, the
- * newest file date; `updated` also moves with a new name or new tags.
+ * `sign` is the short name, as the table shows it. `changed` is `changed_at`;
+ * `updated` also moves with a new name or new tags.
  */
 export type StashSort = 'updated' | 'changed' | 'created' | 'name' | 'sign' | 'size' | 'reads';
 
@@ -122,7 +122,10 @@ export interface StashQuery {
   dir?: 'asc' | 'desc';
   /** Default 50, at most 200. */
   limit?: number;
-  /** `next` of the page before; paging this way loses no row while others write. */
+  /**
+   * `next` of the page before. While others write, paging this way misses or
+   * repeats only a row whose own place in the order moves.
+   */
   after?: string;
 }
 
@@ -218,8 +221,8 @@ export interface AccessLogEntry {
   source: 'api' | 'mcp' | 'ui';
   action: string;
   timestamp: string;
-  ip?: string;
-  user_agent?: string;
+  ip?: string | null;
+  user_agent?: string | null;
   /** Label of the API token that called; `null` for a session, open mode and older rows. */
   client?: string | null;
 }

@@ -82,6 +82,17 @@ describe('PATCH /api/stashes/:id with state and links', () => {
     expect(events).toEqual([]);
   });
 
+  it('makes no version of a PATCH without any field', async () => {
+    const before = getDb().getStash(id)!;
+    const res = await patch(id, {});
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(before);
+    expect(getDb().getStash(id)).toEqual(before);
+    expect(actions(id)).toEqual([]);
+    expect(events).toEqual([]);
+    expect((await patch(NOBODY, {})).status).toBe(404);
+  });
+
   it('takes both away again', async () => {
     await patch(id, { state: 'Runs.', links: [{ to: target, as: 'see' }] });
     const stash = await (await patch(id, { state: '', links: [] })).json();
@@ -121,8 +132,8 @@ describe('PATCH /api/stashes/:id with state and links', () => {
     });
   });
 
-  it('logs an update where the state takes the place of a field of the user', async () => {
-    await patch(id, { metadata: { state: { open: 2 } } });
+  it.each([{ open: 2 }, 'open'])('logs an update where the state replaces %j', async (own) => {
+    await patch(id, { metadata: { state: own } });
     const stash = await (await patch(id, { state: 'Runs.' })).json();
     expect(stash).toMatchObject({ version: 3, state: 'Runs.', related: [], check: [] });
     expect(actions(id)).toEqual(['update', 'update']);
@@ -174,6 +185,7 @@ describe('POST /api/stashes with state and links', () => {
       check: [],
     });
     expect(actions(stash.id)).toEqual(['create']);
+    expect(getDb().exportAllData().stash_links).toMatchObject([{ created_by: 'ui' }]);
   });
 
   it('creates nothing when a link does not fit', async () => {

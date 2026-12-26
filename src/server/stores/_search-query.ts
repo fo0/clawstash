@@ -5,7 +5,8 @@ import { withoutMarks } from './_search-markers';
 // Every token of a phrase opens its own index iterator, so the limit counts the
 // parts FTS5 will look up, not the words the user typed: a single dotted word
 // can hold hundreds of parts.
-const MAX_QUERY_LENGTH = 2000;
+/** Shared by everything that looks a query up: a longer one finds nothing. */
+export const MAX_QUERY_LENGTH = 2000;
 const MAX_QUERY_TOKENS = 50;
 
 /** The limit of `limitOverlappingPhrases`, for words of which any may match. */

@@ -139,8 +139,8 @@ export interface AccessLogEntry {
   source: 'api' | 'mcp' | 'ui';
   action: string;
   timestamp: string;
-  ip?: string;
-  user_agent?: string;
+  ip?: string | null;
+  user_agent?: string | null;
   /** Label of the API token that called; `null` for a session, open mode and older rows. */
   client?: string | null;
 }

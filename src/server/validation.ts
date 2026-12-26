@@ -325,6 +325,9 @@ export const ImportStashRowSchema = z.object({
   backup_enabled: z.union([z.boolean(), z.number().int(), z.null()]).optional(),
   created_at: IsoDateStringSchema.nullable().optional(),
   updated_at: IsoDateStringSchema.nullable().optional(),
+  // Absent in exports from before migration 17.
+  state_written: z.string().max(MAX_STATE_LENGTH).nullable().optional(),
+  files_removed_at: IsoDateStringSchema.nullable().optional(),
 });
 
 // Filenames from an import archive go through the same `isValidFilename`

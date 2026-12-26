@@ -157,7 +157,8 @@ export function registerStashTools(
   };
 
   register('create_stash', async ({ name, description, files, tags, metadata, state, links }) => {
-    const stash = db.createStash({ name, description, files, tags, metadata, state, links });
+    const input = { name, description, files, tags, metadata, state, links };
+    const stash = db.createStash(input, 'mcp');
     log(stash.id, 'create');
     return jsonResult(formatWrite(stash, echo(stash.id)));
   });
@@ -166,15 +167,14 @@ export function registerStashTools(
     const { name, description, files, tags, metadata } = input;
     const content = { name, description, files, tags, metadata };
     const hasContent = Object.values(content).some((value) => value !== undefined);
-    const hasNotes = state !== undefined || links !== undefined;
-    if (hasContent || !hasNotes) {
+    if (hasContent) {
       const stash = db.updateStash(id, { ...content, state, links }, 'mcp');
       if (!stash) return stashNotFoundResult(id);
       log(id, 'update');
       return jsonResult(formatWrite(stash, echo(id, RELATED_AFTER_UPDATE)));
     }
 
-    // State and links alone make no new version.
+    // State and links alone make no new version, nor does a call without any field.
     const written = db.setStashNotes(id, { state, links }, 'mcp');
     if (!written) return stashNotFoundResult(id);
     const { stash, changed } = written;

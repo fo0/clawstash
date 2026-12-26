@@ -1,4 +1,5 @@
 import type { MapLine, MapSign, Overview } from '../../knowledge-types';
+import { changedAtSql } from './changed-at';
 import { endedSql } from './ended';
 import type { Knowledge } from './index';
 import { LINE_WEIGHT } from './map-rank';
@@ -111,9 +112,7 @@ function runningIds({ db }: Knowledge): string[] {
   return db
     .prepare(
       `SELECT s.id FROM stashes s WHERE NOT ${endedSql('s')}
-       ORDER BY COALESCE(
-         (SELECT MAX(f.updated_at) FROM stash_files f WHERE f.stash_id = s.id), s.created_at
-       ) DESC, s.id`,
+       ORDER BY ${changedAtSql('s')} DESC, s.id`,
     )
     .pluck()
     .all() as string[];

@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3';
 import type { ChangedStash } from '../../knowledge-types';
 import { BackupStore } from '../stores/backup-store';
 import type { StashCard, StashCards } from './cards';
+import { changedAtSql } from './changed-at';
 import { changeOfFiles, versionAt, type BaseVersion, type FileChange } from './change-files';
 import type { MapStore } from './map-store';
 import { readSeen, SEEN_KEY } from './seen';
@@ -25,18 +26,13 @@ export class ChangeStore {
     this.settings = new BackupStore(db);
   }
 
-  /** Stashes with a file changed after `iso`, newest first. */
+  /** Stashes with a file changed or removed after `iso`, newest first. */
   since(iso: string, limit: number): { items: ChangedStash[]; total: number } {
     const since = toStoredDate(iso);
-    // A stash without files changed when it was created.
     const ids = this.db
       .prepare(
-        `SELECT id FROM (
-           SELECT stash_id AS id, MAX(updated_at) AS at FROM stash_files GROUP BY stash_id
-           UNION ALL
-           SELECT s.id, s.created_at FROM stashes s
-           WHERE s.created_at > @since AND NOT EXISTS (SELECT 1 FROM stash_files f WHERE f.stash_id = s.id)
-         ) WHERE at > @since ORDER BY at DESC, id`,
+        `SELECT id FROM (SELECT s.id, ${changedAtSql('s')} AS at FROM stashes s)
+         WHERE at > @since ORDER BY at DESC, id`,
       )
       .pluck()
       .all({ since }) as string[];

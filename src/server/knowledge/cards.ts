@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3';
 import type { StateSource } from '../../knowledge-types';
 import { safeParseMetadata } from '../stores/_parsers';
 import { MAX_STATE_LENGTH } from '../validation';
+import { changedAtSql } from './changed-at';
 import { endedSql } from './ended';
 import { cut } from './rules/caps';
 import type { ShortNames } from './short-names';
@@ -17,7 +18,7 @@ export interface StashCard {
   ended: boolean;
   version: number;
   created_at: string;
-  /** Newest change of one of its files, the creation for a stash without files. */
+  /** See `changedAtSql`. */
   changed_at: string;
 }
 
@@ -33,7 +34,7 @@ export class StashCards {
       .prepare(
         `SELECT s.id, s.name, s.metadata, s.version, s.created_at, i.sentence,
            ${endedSql('s')} AS ended,
-           (SELECT MAX(f.updated_at) FROM stash_files f WHERE f.stash_id = s.id) AS changed_at
+           ${changedAtSql('s')} AS changed_at
          FROM stashes s LEFT JOIN stash_index i ON i.stash_id = s.id
          WHERE s.id IN (SELECT value FROM json_each(?))`,
       )
@@ -45,7 +46,7 @@ export class StashCards {
       created_at: string;
       sentence: string | null;
       ended: number;
-      changed_at: string | null;
+      changed_at: string;
     }[];
     return new Map(
       rows.map((row) => {
@@ -61,7 +62,7 @@ export class StashCards {
           ended: row.ended === 1,
           version: row.version,
           created_at: row.created_at,
-          changed_at: row.changed_at || row.created_at,
+          changed_at: row.changed_at,
         };
         return [row.id, card];
       }),

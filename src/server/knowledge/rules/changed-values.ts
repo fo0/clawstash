@@ -270,7 +270,12 @@ function labelOf(change: Change, severalInRow: boolean): string {
 
 const LABEL_EDGE = /^["'„“”([]+|["'„“”)\]\s:=(@–—,;-]+$/g;
 
-/** The last two words of the clause that leads to a value, without a short first one. */
+/** "RAM" and "S3" name a value, "on" and "of" do not. */
+function isFiller(word: string): boolean {
+  return word.length <= 3 && !/\d|\p{Lu}.*\p{Lu}/u.test(word);
+}
+
+/** The last two words of the clause that leads to a value, from the first that can name it. */
 function lastWords(text: string): string {
   const clause = text
     .replace(NUMBER, '')
@@ -278,7 +283,7 @@ function lastWords(text: string): string {
     .split(/[.;:,(] /)
     .at(-1)!;
   const words = clause.trim().split(' ').slice(-2);
-  if (words.length > 1 && words[0].length <= 3) words.shift();
+  while (words.length > 0 && isFiller(words[0])) words.shift();
   return words.join(' ').replace(LABEL_EDGE, '');
 }
 

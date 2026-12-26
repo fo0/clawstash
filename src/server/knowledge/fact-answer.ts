@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 import type { AnswerRow } from '../../knowledge-types';
+import { MAX_QUERY_LENGTH } from '../stores/_search-query';
 import type { StashCards } from './cards';
 import { endedSql } from './ended';
 import { factKey } from './rules/tables';
@@ -50,8 +51,9 @@ export function answerRows(
   query: string,
   max: number,
 ): AnswerRow[] {
-  const asked = query
-    .trim()
+  const trimmed = query.trim();
+  if (trimmed.length > MAX_QUERY_LENGTH) return [];
+  const asked = trimmed
     .split(/\s+/, MAX_WORDS + 5)
     .map(bare)
     .filter(Boolean);
@@ -70,9 +72,14 @@ export function answerRows(
   return [];
 }
 
+const CLOSING = new Set(`"'“”‘’).,;:?!`);
+
 /** Without the signs of a sentence around it; `''` when nothing is left to look up. */
 function bare(word: string): string {
-  const text = word.replace(/^["'„“”‚‘’(¿¡]+|["'“”‘’).,;:?!]+$/g, '');
+  // A loop, as `[...]+$` tries every sign in a row of them as the start.
+  let end = word.length;
+  while (end > 0 && CLOSING.has(word[end - 1])) end--;
+  const text = word.slice(0, end).replace(/^["'„“”‚‘’(¿¡]+/, '');
   return /[\p{L}\p{N}]/u.test(text) ? text : '';
 }
 

@@ -18,7 +18,7 @@ import { LinkStore } from './link-store';
 import { MapStore } from './map-store';
 import { buildOverview } from './overview';
 import { countReads } from './reads';
-import { defaultSince } from './seen';
+import { defaultSince, takeSeenBack } from './seen';
 import { ShortNames } from './short-names';
 import { TieStore } from './tie-store';
 
@@ -90,6 +90,7 @@ export class Knowledge {
     this.attempt(`index of stash ${id}`, undefined, () => {
       const stash = written ?? this.stashes.getStash(id);
       if (!stash) return;
+      takeSeenBack(this.db, stash.updated_at);
       this.db.transaction(() => {
         this.index.write(stash);
         this.facts.write(stash);

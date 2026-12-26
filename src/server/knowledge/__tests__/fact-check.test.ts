@@ -101,6 +101,15 @@ describe('check', () => {
     expect(check()).toHaveLength(1);
   });
 
+  it('reads up to a million characters, the newest stashes first', () => {
+    stash('Proxy', 'Caddy 2.11.7');
+    const long = `Caddy listens.\n${'Nothing to see here.\n'.repeat(11_000)}`;
+    for (let i = 0; i < 4; i++) stash(`Long ${i}`, long);
+    expect(check()).toEqual(['Proxy: Caddy 2.11.7 (a.md:1)']);
+    stash('Long 4', long);
+    expect(check()).toEqual([]);
+  });
+
   it('at most five stashes', () => {
     for (let i = 0; i < 7; i++) stash(`Proxy ${i}`, 'Caddy 2.11.7');
     expect(check()).toHaveLength(5);

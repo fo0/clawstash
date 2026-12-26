@@ -22,7 +22,7 @@ import { BackupStore } from './stores/backup-store';
 import { ListQuery, type FindStashesOptions, type FoundStashes } from './stores/list-query';
 import { readStoreHints, type StoreHints } from './stores/store-hints';
 import { Knowledge } from './knowledge';
-import { agentState, holdsOtherState, withState } from './knowledge/state';
+import { agentState, holdsOwnState, withState } from './knowledge/state';
 import {
   safeParseTags,
   safeParseMetadata,
@@ -184,6 +184,26 @@ function sharedPrefixLength(a: string, b: string): number {
   return n;
 }
 
+/** How long `switchToWal` tries, as long as better-sqlite3 waits for any other lock. */
+const WAL_TIMEOUT_MS = 5000;
+
+/**
+ * Two processes that open a new store at once both want to switch it to WAL.
+ * SQLite does not wait for the lock that takes, so this does.
+ */
+function switchToWal(db: Database.Database): void {
+  const giveUpAt = Date.now() + WAL_TIMEOUT_MS;
+  for (;;) {
+    try {
+      db.pragma('journal_mode = WAL');
+      return;
+    } catch (err) {
+      if ((err as { code?: string }).code !== 'SQLITE_BUSY' || Date.now() > giveUpAt) throw err;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+  }
+}
+
 /** True when the input holds a field that makes a new version. */
 function hasContent(input: UpdateStashInput): boolean {
   return (
@@ -227,7 +247,7 @@ export class ClawStashDB {
       assertDatabaseWritable(dir, resolvedPath);
     }
     this.db = new Database(resolvedPath);
-    this.db.pragma('journal_mode = WAL');
+    switchToWal(this.db);
     this.db.pragma('foreign_keys = ON');
     this.init();
     this.tokens = new TokenStore(this.db);
@@ -417,8 +437,8 @@ export class ClawStashDB {
     const metadata = withState(input.metadata ?? {}, input.state);
 
     const insertStash = this.db.prepare(`
-      INSERT INTO stashes (id, name, description, tags, metadata, version, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO stashes (id, name, description, tags, metadata, version, created_at, updated_at, state_written)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const insertFile = this.prepareInsertFile();
@@ -429,7 +449,8 @@ export class ClawStashDB {
       const tagsJson = JSON.stringify(input.tags || []);
       const metadataJson = JSON.stringify(metadata);
 
-      insertStash.run(id, name, description, tagsJson, metadataJson, 1, now, now);
+      const stateWritten = input.state?.trim() || null;
+      insertStash.run(id, name, description, tagsJson, metadataJson, 1, now, now, stateWritten);
 
       const files: StashFile[] = [];
       for (let i = 0; i < inputFiles.length; i++) {
@@ -674,41 +695,46 @@ export class ClawStashDB {
   }
 
   updateStash(id: string, input: UpdateStashInput, createdBy = 'system'): Stash | null {
-    // State and links alone are no new version, whichever way they come in.
-    if ((input.state !== undefined || input.links !== undefined) && !hasContent(input)) {
-      return this.setStashNotes(id, input, createdBy)?.stash ?? null;
-    }
-    const existing = this.getStash(id);
-    if (!existing) return null;
+    // State, links and flags alone make no new version, nor does an empty input.
+    if (!hasContent(input)) return this.setStashNotes(id, input, createdBy)?.stash ?? null;
+    return this.writeVersion(id, input, createdBy);
+  }
 
-    const now = new Date().toISOString();
-    const newVersion = existing.version + 1;
+  private writeVersion(id: string, input: UpdateStashInput, createdBy: string): Stash | null {
     // Normalize before the transaction (see createStash).
     const inputFiles = input.files?.map(normalizeFileInput);
-    // Undefined when neither `metadata` nor a changed `state` came in.
-    const kept = withState(input.metadata ?? existing.metadata, input.state);
-    const metadata = kept === existing.metadata ? undefined : kept;
 
-    // Compute change summary
-    const changeSummary: Record<string, unknown> = {};
-    if (input.name !== undefined && input.name !== existing.name) changeSummary.name = true;
-    if (input.description !== undefined && input.description !== existing.description)
-      changeSummary.description = true;
-    if (input.tags !== undefined) {
-      const oldTags = new Set(existing.tags);
-      const newTags = new Set(input.tags);
-      const added = input.tags.filter((t) => !oldTags.has(t));
-      const removed = existing.tags.filter((t) => !newTags.has(t));
-      if (added.length || removed.length) {
-        changeSummary.tags = true;
-        changeSummary.tags_added = added;
-        changeSummary.tags_removed = removed;
+    const transaction = this.db.transaction((): boolean => {
+      // Read under the write lock: what another process stored while this one
+      // waited for it belongs into the history as well.
+      const existing = this.getStash(id);
+      if (!existing) return false;
+
+      const now = new Date().toISOString();
+      const newVersion = existing.version + 1;
+      // Undefined when neither `metadata` nor a changed `state` came in.
+      const kept = withState(input.metadata ?? existing.metadata, input.state);
+      const metadata = kept === existing.metadata ? undefined : kept;
+
+      // Compute change summary
+      const changeSummary: Record<string, unknown> = {};
+      if (input.name !== undefined && input.name !== existing.name) changeSummary.name = true;
+      if (input.description !== undefined && input.description !== existing.description)
+        changeSummary.description = true;
+      if (input.tags !== undefined) {
+        const oldTags = new Set(existing.tags);
+        const newTags = new Set(input.tags);
+        const added = input.tags.filter((t) => !oldTags.has(t));
+        const removed = existing.tags.filter((t) => !newTags.has(t));
+        if (added.length || removed.length) {
+          changeSummary.tags = true;
+          changeSummary.tags_added = added;
+          changeSummary.tags_removed = removed;
+        }
       }
-    }
-    if (input.files !== undefined) changeSummary.files = true;
-    if (metadata !== undefined) changeSummary.metadata = true;
+      if (input.files !== undefined) changeSummary.files = true;
+      if (metadata !== undefined) changeSummary.metadata = true;
 
-    const transaction = this.db.transaction(() => {
       // Snapshot current state into stash_versions before applying changes
       // Skip if this version was already recorded (e.g. v1 stored during creation)
       const existingVersionRecord = this.db
@@ -753,6 +779,10 @@ export class ClawStashDB {
         updates.push('metadata = ?');
         params.push(JSON.stringify(metadata));
       }
+      if (input.state !== undefined) {
+        updates.push('state_written = ?');
+        params.push(input.state.trim() || null);
+      }
       // Allow `archived` to be flipped inside the same transaction so the
       // route handler can apply archive + content changes atomically (a
       // thrown content update cannot half-flip the archive flag).
@@ -763,6 +793,11 @@ export class ClawStashDB {
       if (input.backup_enabled !== undefined) {
         updates.push('backup_enabled = ?');
         params.push(input.backup_enabled ? 1 : 0);
+      }
+      const names = inputFiles && new Set(inputFiles.map((f) => f.filename));
+      if (names && existing.files.some((f) => !names.has(f.filename))) {
+        updates.push('files_removed_at = ?');
+        params.push(now);
       }
 
       params.push(id);
@@ -795,9 +830,10 @@ export class ClawStashDB {
       this.updateStashRelations(id, finalTags);
       this.syncFtsIndex(id);
       if (input.links) this.knowledge.links.set(id, input.links, createdBy);
+      return true;
     });
 
-    transaction();
+    if (!transaction.immediate()) return null;
 
     const updated = this.getStash(id);
     if (updated) {
@@ -863,7 +899,7 @@ export class ClawStashDB {
       this.db.prepare('UPDATE stashes SET archived = ? WHERE id = ?').run(flag, stashId);
       return true;
     });
-    const ok = tx(id, archived ? 1 : 0);
+    const ok = tx.immediate(id, archived ? 1 : 0);
     if (!ok) return null;
     const stash = this.getStash(id);
     if (stash) {
@@ -886,7 +922,7 @@ export class ClawStashDB {
       this.db.prepare('UPDATE stashes SET backup_enabled = ? WHERE id = ?').run(flag, stashId);
       return true;
     });
-    const ok = tx(id, enabled ? 1 : 0);
+    const ok = tx.immediate(id, enabled ? 1 : 0);
     if (!ok) return null;
     const stash = this.getStash(id);
     if (stash) {
@@ -923,9 +959,9 @@ export class ClawStashDB {
    * no mutation event is fired either, unless a flag came along (setting a flag
    * always fires, as in `archiveStash`).
    *
-   * One exception makes a version (`changed` is `update`): a state that takes
-   * the place of something else a user keeps in `metadata.state`. That has to
-   * stay in the history.
+   * One exception makes a version (`changed` is `update`): a state that replaces
+   * or removes what no `state` write put into `metadata.state`. That is a field
+   * of the user and has to stay in the history.
    */
   setStashNotes(
     id: string,
@@ -933,7 +969,7 @@ export class ClawStashDB {
     createdBy = 'system',
   ): { stash: Stash; changed: 'state' | 'links' | 'update' | null } | null {
     const sets: string[] = [];
-    const values: (number | string)[] = [];
+    const values: (number | string | null)[] = [];
     if (input.archived !== undefined) {
       sets.push('archived = ?');
       values.push(input.archived ? 1 : 0);
@@ -945,17 +981,18 @@ export class ClawStashDB {
     const flagged = sets.length > 0;
 
     const tx = this.db.transaction(() => {
-      const row = this.db.prepare('SELECT metadata FROM stashes WHERE id = ?').get(id) as
-        { metadata: string } | undefined;
+      const row = this.db
+        .prepare('SELECT metadata, state_written FROM stashes WHERE id = ?')
+        .get(id) as { metadata: string; state_written: string | null } | undefined;
       if (!row) return null;
       const existing = safeParseMetadata(row.metadata);
-      if (input.state?.trim() && holdsOtherState(existing)) return { kept: existing };
 
       const metadata = withState(existing, input.state);
       const state = metadata !== existing;
+      if (state && holdsOwnState(existing, row.state_written)) return 'own';
       if (state) {
-        sets.push('metadata = ?');
-        values.push(JSON.stringify(metadata));
+        sets.push('metadata = ?', 'state_written = ?');
+        values.push(JSON.stringify(metadata), input.state?.trim() || null);
       }
       if (sets.length > 0) {
         this.db.prepare(`UPDATE stashes SET ${sets.join(', ')} WHERE id = ?`).run(...values, id);
@@ -973,10 +1010,10 @@ export class ClawStashDB {
       const links = input.links ? this.knowledge.links.set(id, input.links, createdBy) : false;
       return { state, links };
     });
-    const written = tx();
+    const written = tx.immediate();
     if (!written) return null;
-    if ('kept' in written) {
-      const updated = this.updateStash(id, { ...input, metadata: written.kept }, createdBy);
+    if (written === 'own') {
+      const updated = this.writeVersion(id, input, createdBy);
       return updated && { stash: updated, changed: 'update' };
     }
     const stash = this.getStash(id);
@@ -1299,7 +1336,7 @@ export class ClawStashDB {
         }
       }
     });
-    rebuild();
+    rebuild.immediate();
   }
 
   // === Stash Graph ===
@@ -1761,8 +1798,8 @@ export class ClawStashDB {
 
       // Prepare statements once outside loops for performance
       const insertStash = this.db.prepare(`
-        INSERT INTO stashes (id, name, description, tags, metadata, version, archived, backup_enabled, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO stashes (id, name, description, tags, metadata, version, archived, backup_enabled, created_at, updated_at, state_written, files_removed_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       const insertFile = this.db.prepare(`
         INSERT INTO stash_files (id, stash_id, filename, content, language, sort_order, attachment, encoding, updated_at)
@@ -1808,6 +1845,8 @@ export class ClawStashDB {
           backupFlag,
           s.created_at,
           s.updated_at,
+          s.state_written ?? null,
+          s.files_removed_at ?? null,
         );
         stashCount++;
       }

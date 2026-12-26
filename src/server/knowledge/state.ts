@@ -5,9 +5,12 @@ export function agentState(metadata: Metadata): string {
   return typeof metadata.state === 'string' ? metadata.state.trim() : '';
 }
 
-/** True when `metadata.state` is a user's own field of another type, not a state. */
-export function holdsOtherState(metadata: Metadata): boolean {
-  return metadata.state !== undefined && typeof metadata.state !== 'string';
+/**
+ * True when `metadata.state` is a field of the user's own: no `state` write put
+ * it there. `written` is the text the last one stored (`stashes.state_written`).
+ */
+export function holdsOwnState({ state }: Metadata, written: string | null): boolean {
+  return state !== undefined && (typeof state !== 'string' || state !== written);
 }
 
 /**
