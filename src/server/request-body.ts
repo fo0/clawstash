@@ -24,7 +24,7 @@ const shared = globalThis as unknown as { __clawstashLargeBodies?: number };
 
 /** Why a body was not read; `message` is written for the caller. */
 export interface BodyRefusal {
-  status: 413 | 503;
+  status: 408 | 413 | 503;
   message: string;
   /** Not all of the body was read, so the answer has to close the connection. */
   close?: boolean;
@@ -43,11 +43,14 @@ export const BODY_RETRY_AFTER = '5';
 
 function tooLarge(limit: number): BodyRefusal {
   const what = limit === MAX_REQUEST_SIZE ? ', all files of a stash together' : '';
-  return {
-    status: 413,
-    message: `Request body too large (max ${limit / 1024 / 1024} MB${what})`,
-  };
+  const size = limit < 1024 * 1024 ? `${limit / 1024} KB` : `${limit / 1024 / 1024} MB`;
+  return { status: 413, message: `Request body too large (max ${size}${what})` };
 }
+
+const TOO_SLOW: BodyRefusal = {
+  status: 408,
+  message: 'The request body did not arrive in time. Try again.',
+};
 
 const TOO_MUCH_STRUCTURE: BodyRefusal = {
   status: 413,
@@ -90,34 +93,44 @@ class Share {
 
 type BodyReader = ReadableStreamDefaultReader<Uint8Array>;
 
-/** How much of a refused request is still read when anyone may have sent it. */
-const FROM_ANYONE = { bytes: MAX_REQUEST_SIZE, ms: 5000 };
+/**
+ * What the server reads for someone it does not know: for so long, and so much
+ * of a request it refuses. Longer or more, and a caller without a token could
+ * keep memory and connections for the five minutes Node.js waits.
+ */
+const FROM_ANYONE = { ms: 5000, bytes: MAX_REQUEST_SIZE };
 
-/** False when the bounds were reached before the end. */
-function drain(reader?: BodyReader, bounds?: typeof FROM_ANYONE): Promise<boolean> {
-  if (!reader) return Promise.resolve(true);
+/** `work` for as long as anyone gets, then `instead`; `isLate` tells it to stop. */
+function inTime<T>(work: (isLate: () => boolean) => Promise<T>, instead: () => T): Promise<T> {
   let late = false;
-  const pump = async () => {
-    for (let size = 0; !late && size <= (bounds?.bytes ?? Infinity);) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      late = true;
+      resolve(instead());
+    }, FROM_ANYONE.ms);
+    void work(() => late)
+      .then(resolve, reject)
+      .finally(() => clearTimeout(timer));
+  });
+}
+
+/** False when it stopped before the end. */
+async function drain(
+  reader: BodyReader | undefined,
+  bytes = Infinity,
+  isLate = () => false,
+): Promise<boolean> {
+  if (!reader) return true;
+  try {
+    for (let size = 0; !isLate() && size <= bytes;) {
       const { done, value } = await reader.read();
       if (done) return true;
       size += value.byteLength;
     }
-    return false;
-  };
-  return new Promise((resolve) => {
-    // One race for all of it: a race for every part would keep every part.
-    const timer =
-      bounds &&
-      setTimeout(() => {
-        late = true;
-        resolve(false);
-      }, bounds.ms);
-    void pump()
-      .catch(() => false)
-      .then(resolve)
-      .finally(() => clearTimeout(timer));
-  });
+  } catch {
+    // The client is gone.
+  }
+  return false;
 }
 
 /**
@@ -128,7 +141,12 @@ function drain(reader?: BodyReader, bounds?: typeof FROM_ANYONE): Promise<boolea
  * the connection, or Node.js reads on.
  */
 export async function discardBody(req: Request, fromAnyone = false): Promise<boolean> {
-  return drain(req.body?.getReader(), fromAnyone ? FROM_ANYONE : undefined);
+  const reader = req.body?.getReader();
+  if (!fromAnyone) return drain(reader);
+  return inTime(
+    (isLate) => drain(reader, FROM_ANYONE.bytes, isLate),
+    () => false,
+  );
 }
 
 /** The parts of a body, or why it was refused; `share` grows with what arrives. */
@@ -138,32 +156,40 @@ async function receive(
   share: Share,
 ): Promise<Uint8Array[] | BodyRefusal> {
   const reader = req.body?.getReader();
-  const refuse = async (refusal: BodyRefusal): Promise<BodyRefusal> => {
-    const ended = await drain(reader, limit < MAX_REQUEST_SIZE ? FROM_ANYONE : undefined);
-    return ended ? refusal : { ...refusal, close: true };
-  };
-  if (Number(req.headers.get('content-length')) > limit) return refuse(tooLarge(limit));
   const parts: Uint8Array[] = [];
-  let size = 0;
-  while (reader) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    parts.push(value);
-    size += value.byteLength;
-    // What arrived counts, not what is declared: a declaration costs nothing,
-    // and two that never send it would keep out every other large body.
-    if (size <= limit && share.resize(size)) continue;
+  let refusal = Number(req.headers.get('content-length')) > limit ? tooLarge(limit) : undefined;
+
+  const read = async (bytes?: number, isLate = () => false) => {
+    for (let size = 0; reader && !refusal && !isLate();) {
+      const { done, value } = await reader.read();
+      if (done) return parts;
+      parts.push(value);
+      size += value.byteLength;
+      // What arrived counts, not what is declared: a declaration costs nothing,
+      // and two that never send it would keep out every other large body.
+      if (size > limit) refusal = tooLarge(limit);
+      else if (!share.resize(size)) refusal = BUSY;
+    }
+    if (!refusal) return parts;
     parts.length = 0;
     share.release();
-    return refuse(size > limit ? tooLarge(limit) : BUSY);
-  }
-  return parts;
+    return (await drain(reader, bytes, isLate)) ? refusal : { ...refusal, close: true };
+  };
+
+  if (limit >= MAX_REQUEST_SIZE) return read();
+  return inTime(
+    (isLate) => read(FROM_ANYONE.bytes, isLate),
+    () => {
+      parts.length = 0;
+      return { ...(refusal ?? TOO_SLOW), close: true };
+    },
+  );
 }
 
 /**
  * Runs `take` with the parts of the body; they have their share until that is
  * done. A read that breaks off throws. A `limit` below `MAX_REQUEST_SIZE` is for
- * a route anyone may call.
+ * a route anyone may call: the body then has to arrive within `FROM_ANYONE.ms`.
  */
 export async function withBody<T>(
   req: Request,

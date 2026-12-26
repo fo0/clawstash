@@ -89,7 +89,7 @@ Why it exists and why without a language model: `docs/adr/0003-knowledge-index-a
 - Filename validation rejects path traversal characters (`/`, `\`, `..`, null bytes)
 - Token scopes auto-deduplicated via `.transform()`
 - `MAX_IMPORT_SIZE` (100MB) exported for the import route; `MAX_REQUEST_SIZE` (50MB) is one request over REST or MCP, all files of a stash together
-- `readBody()` (`src/server/request-body.ts`) reads every body but the ZIP: `413` above the limit, `503` when what has arrived of bodies above 10 MB would take more than 100 MB together (`withBody()`, which the import uses as well), `413` when more than 10 MB of a body are JSON outside of strings. Call it after the token is checked; never `req.json()` or `req.text()`, which have no limit
+- `readBody()` (`src/server/request-body.ts`) reads every body but the ZIP: `413` above the limit, `503` when what has arrived of bodies above 10 MB would take more than 100 MB together (`withBody()`, which the import uses as well), `413` when more than 10 MB of a body are JSON outside of strings. Call it after the token is checked; a route anyone may call passes a `limit` below `MAX_REQUEST_SIZE`, and then the body also has to arrive within 5 seconds (`408`). Never `req.json()` or `req.text()`, which have no limit
 - `formatZodError()` helper converts Zod issues to a single human-readable error string
 - Zod validates and strips unknown fields, preventing arbitrary data injection
 

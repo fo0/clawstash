@@ -6,8 +6,17 @@ export function agentState(metadata: Metadata): string {
 }
 
 /**
+ * What a write leaves of `written` (`stashes.state_written`): nothing once the
+ * metadata say something else, so that a field of the user's own does not turn
+ * into a state when it happens to say the same later.
+ */
+export function keptMark(metadata: Metadata, written: string | null): string | null {
+  return written === agentState(metadata) ? written : null;
+}
+
+/**
  * True when `metadata.state` is a field of the user's own: no `state` write put
- * it there. `written` is the text the last one stored (`stashes.state_written`).
+ * it there. `written` is the text one stored (`stashes.state_written`).
  */
 export function holdsOwnState({ state }: Metadata, written: string | null): boolean {
   return state !== undefined && (typeof state !== 'string' || state.trim() !== written);

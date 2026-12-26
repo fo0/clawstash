@@ -3,15 +3,44 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ClawStashDB } from '../../db';
-import { shortNames } from '../short-names';
+import { splitName } from '../rules/names';
 import { randomNumbers } from './map-fixture';
 
-const signs = (...names: string[]) => [
-  ...shortNames(names.map((name, i) => ({ id: String(i), name }))).values(),
-];
 const files = [{ filename: 'a.md', content: '' }];
 
-describe('shortNames', () => {
+/** The short names of a store with these stashes. */
+function signs(...names: string[]): string[] {
+  const db = new ClawStashDB(':memory:');
+  const ids = names.map((name) => db.createStash({ name, files }).id);
+  const found = ids.map((id) => db.knowledge.names.get(id));
+  db.close();
+  return found;
+}
+
+/** The rule read off all names at once, by counting. */
+function counted(stashes: { id: string; name: string }[]): Map<string, string> {
+  const parts = stashes.map(({ id, name }) => {
+    const [head, rest] = splitName(name);
+    return { id, head, rest, second: rest && splitName(rest)[0] };
+  });
+  const times = (texts: string[], text: string) =>
+    texts.filter((other) => other.toLowerCase() === text.toLowerCase()).length;
+  const heads = parts.map(({ head }) => head);
+  const seconds = parts.filter(({ rest }) => rest).map(({ second }) => second);
+  const signs = parts.map(({ head, rest, second }) => {
+    if (!rest || times(heads, head) === 1) return head;
+    const tells = second.length >= 3 && times(seconds, second) === 1 && !times(heads, second);
+    return tells ? second : rest;
+  });
+  return new Map(
+    parts.map(({ id, head, rest }, i) => [
+      id,
+      rest && times(signs, signs[i]) > 1 ? `${head} · ${rest}` : signs[i] || 'Untitled',
+    ]),
+  );
+}
+
+describe('a short name', () => {
   it('cuts at the first separator', () => {
     expect(signs('Caddy — reverse proxy (edge)', 'Keycloak: login', 'Backups')).toEqual([
       'Caddy',
@@ -78,7 +107,7 @@ describe('ShortNames', () => {
     db.close();
   });
 
-  it('ends the same after many writes as when all names are read at once', () => {
+  it('is after many writes what counting all names gives', () => {
     const db = new ClawStashDB(':memory:');
     const words = ['Report', 'report', 'Disks', 'Plan', 'v2', 'May', ''];
     const random = randomNumbers(7);
@@ -94,7 +123,7 @@ describe('ShortNames', () => {
       else db.deleteStash(pick(stashes).id);
       const now = all();
       const signs = now.map(({ id }) => [id, db.knowledge.names.get(id)]);
-      expect(new Map(signs as [string, string][])).toEqual(shortNames(now));
+      expect(new Map(signs as [string, string][])).toEqual(counted(now));
     }
     db.close();
   });

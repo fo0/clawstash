@@ -544,10 +544,11 @@ export const MIGRATIONS: Migration[] = [
     version: 17,
     name: 'state_and_file_removal',
     up: (db) => {
-      // `state_written`: the text the last `state` write stored. While
-      // `metadata.state` still says the same, it is no field of the user and may
-      // be replaced without a version. Kept as text, not as a flag, so that a
-      // write by a server that does not know the column cannot leave it wrong.
+      // `state_written`: the text a `state` write stored, NULL again once new
+      // metadata bring another `state`. While `metadata.state` says the same, it is
+      // no field of the user and may be replaced without a version. Kept as text,
+      // not as a flag, so that another `state` stored by a server that does not
+      // know the column is not taken for one.
       // A version has it as well, so that a restore brings back a state as one.
       //
       // `files_removed_at`: when an update last left out a file, whose own date

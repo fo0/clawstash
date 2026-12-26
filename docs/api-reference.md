@@ -204,13 +204,13 @@ Every file in `files[]` carries these fields (create / update accept the first t
 
 ### Admin
 
-| Endpoint             | Method | Scope   | Description                                                              |
-| -------------------- | ------ | ------- | ------------------------------------------------------------------------ |
-| `/api/admin/auth`    | POST   | none    | Login with `{ "password": "…" }`; answers `{ token, expiresAt }`         |
-| `/api/admin/logout`  | POST   | session | Invalidate the session sent as Bearer token                              |
-| `/api/admin/session` | GET    | none    | Whether the token sent is valid, its scopes, and whether one is required |
-| `/api/admin/export`  | GET    | admin   | Export all data as ZIP                                                   |
-| `/api/admin/import`  | POST   | admin   | Import data from ZIP (multipart field `file`)                            |
+| Endpoint             | Method | Scope   | Description                                                                                                                    |
+| -------------------- | ------ | ------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `/api/admin/auth`    | POST   | none    | Login with `{ "password": "…" }`; answers `{ token, expiresAt }`. At most 16 KB, which have to arrive within 5 seconds (`408`) |
+| `/api/admin/logout`  | POST   | session | Invalidate the session sent as Bearer token                                                                                    |
+| `/api/admin/session` | GET    | none    | Whether the token sent is valid, its scopes, and whether one is required                                                       |
+| `/api/admin/export`  | GET    | admin   | Export all data as ZIP                                                                                                         |
+| `/api/admin/import`  | POST   | admin   | Import data from ZIP (multipart field `file`)                                                                                  |
 
 > **`/api/admin/auth` rate limit.** 10 attempts per 15 minutes per client,
 > and 50 per 15 minutes across all clients (`LOGIN_GLOBAL_MAX`, `0` = off);

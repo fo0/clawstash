@@ -125,6 +125,47 @@ describe('the memory large bodies share', () => {
   });
 });
 
+describe('a body from anyone', () => {
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
+  afterEach(() => void vi.useRealTimers());
+
+  /** Sends one character after each of these waits. */
+  const slowly = (...waits: number[]) => {
+    const body = new ReadableStream({
+      async pull(controller) {
+        const wait = waits.shift();
+        if (wait === undefined) return controller.close();
+        await new Promise((resolve) => setTimeout(resolve, wait));
+        controller.enqueue(new TextEncoder().encode('1'));
+      },
+    });
+    const init = { method: 'POST', body, duplex: 'half' };
+    return new Request('http://localhost/', init as RequestInit);
+  };
+
+  it('may be slow, but has to arrive within seconds', async () => {
+    const slow = readBody(slowly(2000, 2000), 1024);
+    const tooSlow = readBody(slowly(2000, 2000, 2000), 1024);
+    const known = readBody(slowly(2000, 2000, 2000));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(await slow).toEqual({ text: '11' });
+    expect(await tooSlow).toEqual({
+      status: 408,
+      message: expect.stringMatching(/in time/),
+      close: true,
+    });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await known).toEqual({ text: '111' });
+  });
+
+  it('is told its limit in a unit that fits', async () => {
+    expect(await readBody(post('x'.repeat(16 * 1024 + 1)), 16 * 1024)).toEqual({
+      status: 413,
+      message: 'Request body too large (max 16 KB)',
+    });
+  });
+});
+
 describe('what is still read of a refused request', () => {
   beforeEach(() => void vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
   afterEach(() => void vi.useRealTimers());

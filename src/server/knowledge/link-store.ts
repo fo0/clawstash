@@ -71,18 +71,6 @@ export class LinkStore {
     return true;
   }
 
-  /** Those of `ids` that another stash replaces. */
-  ended(ids: readonly string[]): Set<string> {
-    const rows = this.db
-      .prepare(
-        `SELECT DISTINCT target_id FROM stash_links
-         WHERE kind = 'replaces' AND target_id IN (SELECT value FROM json_each(?))`,
-      )
-      .pluck()
-      .all(JSON.stringify(ids)) as string[];
-    return new Set(rows);
-  }
-
   /**
    * Stashes that replace each other would all count as ended. `target` may do so
    * itself or through others (A replaces B, B replaces C, C replaces A).

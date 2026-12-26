@@ -16,8 +16,8 @@ const LoginBodySchema = z.object({
   password: z.string().min(1, 'Password is required'),
 });
 
-/** Read before anyone is known, so far below what a stash may take. */
-const MAX_LOGIN_BODY = 1024 * 1024;
+/** Kept in memory before anyone is known, so no more than a password needs. */
+const MAX_LOGIN_BODY = 16 * 1024;
 
 /**
  * Compares without stopping at the first difference. Both sides are filled up

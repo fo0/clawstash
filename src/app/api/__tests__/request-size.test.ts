@@ -78,7 +78,12 @@ describe('without a token', () => {
       expect(res.headers.get('Connection')).toBeNull();
       expect(reads).toBe(1);
     }
-    expect((await login(request('/api/admin/auth', 40 * MB))).status).toBe(413);
+  });
+
+  it('a login takes no more than a password needs', async () => {
+    const body = JSON.stringify({ password: 'x'.repeat(1000) });
+    expect((await login(request('/api/admin/auth', body.length, body))).status).toBe(401);
+    expect((await login(request('/api/admin/auth', 16 * 1024 + 1))).status).toBe(413);
   });
 
   it('a body that does not end is left, and the connection with it', async () => {

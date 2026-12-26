@@ -22,7 +22,7 @@ import { BackupStore } from './stores/backup-store';
 import { ListQuery, type FindStashesOptions, type FoundStashes } from './stores/list-query';
 import { readStoreHints, type StoreHints } from './stores/store-hints';
 import { Knowledge } from './knowledge';
-import { agentState, carryState, holdsOwnState, withState } from './knowledge/state';
+import { agentState, carryState, holdsOwnState, keptMark, withState } from './knowledge/state';
 import {
   safeParseTags,
   safeParseMetadata,
@@ -736,7 +736,7 @@ export class ClawStashDB {
 
       const now = new Date().toISOString();
       const newVersion = existing.version + 1;
-      const stateWritten = this.stateWritten(id);
+      const stateWritten = keptMark(existing.metadata, this.stateWritten(id));
       // Undefined when neither `metadata` nor a changed `state` came in.
       const given =
         input.metadata && input.state === undefined && !restored
@@ -744,6 +744,11 @@ export class ClawStashDB {
           : input.metadata;
       const kept = withState(given ?? existing.metadata, input.state);
       const metadata = kept === existing.metadata ? undefined : kept;
+      const written = restored
+        ? restored.stateWritten
+        : input.state === undefined
+          ? stateWritten
+          : input.state.trim() || null;
 
       // Compute change summary
       const changeSummary: Record<string, unknown> = {};
@@ -790,8 +795,8 @@ export class ClawStashDB {
       }
 
       // Apply the update
-      const updates: string[] = ['updated_at = ?', 'version = ?'];
-      const params: unknown[] = [now, newVersion];
+      const updates: string[] = ['updated_at = ?', 'version = ?', 'state_written = ?'];
+      const params: unknown[] = [now, newVersion, keptMark(kept, written)];
 
       if (input.name !== undefined) {
         updates.push('name = ?');
@@ -808,10 +813,6 @@ export class ClawStashDB {
       if (metadata !== undefined) {
         updates.push('metadata = ?');
         params.push(JSON.stringify(metadata));
-      }
-      if (restored || input.state !== undefined) {
-        updates.push('state_written = ?');
-        params.push(restored ? restored.stateWritten : input.state?.trim() || null);
       }
       // Allow `archived` to be flipped inside the same transaction so the
       // route handler can apply archive + content changes atomically (a

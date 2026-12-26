@@ -45,9 +45,6 @@ describe('ended stashes', () => {
       .pluck()
       .all();
     expect(names).toEqual(['archived', 'replaced']);
-    const all = [plain, archived, replaced, next];
-    expect(db.knowledge.links.ended(all)).toEqual(new Set([replaced]));
-    expect(db.knowledge.links.ended([plain, next])).toEqual(new Set());
     db.close();
   });
 

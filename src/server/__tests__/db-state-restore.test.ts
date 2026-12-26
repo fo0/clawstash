@@ -76,6 +76,50 @@ it.each([['open'], [' open ']])('a state that says what the user wrote (%j) is a
   expect(db.updateStash(id, { metadata: { k: 3 } })!).toMatchObject({ state: 'open' });
 });
 
+describe("a user's own text that says what a state said before", () => {
+  /** A state, then two texts of the user's own, the second one equal to the state. */
+  function reused(): string {
+    const { id } = create({ state: 'open' });
+    db.updateStash(id, { metadata: { state: 'waiting' } });
+    db.updateStash(id, { metadata: { k: 2, state: 'open' } });
+    return id;
+  }
+
+  it('goes with new metadata, and a state over it makes a version', () => {
+    const id = reused();
+    expect(db.updateStash(id, { metadata: { k: 3 } })!.metadata).toEqual({ k: 3 });
+    const other = reused();
+    expect(db.updateStash(other, { state: 'done' })!.version).toBe(4);
+    expect(db.getStashVersion(other, 3)!.metadata).toEqual({ k: 2, state: 'open' });
+  });
+
+  it('is still their own after a restore and an import, and the state a state', () => {
+    const id = reused();
+    db.importAllData(db.exportAllData());
+    db.updateStash(id, { files: [file('two')], state: 'done' });
+    db.restoreStashVersion(id, 3);
+    expect(db.updateStash(id, { metadata: { k: 3 } })!.metadata).toEqual({ k: 3 });
+    db.restoreStashVersion(id, 1);
+    expectState(id, 'open');
+  });
+
+  it('is so as well where the state was taken away in between', () => {
+    for (const state of [null, '', { phase: 3 }]) {
+      const { id } = create({ state: 'open' });
+      db.updateStash(id, { metadata: { state } });
+      db.updateStash(id, { metadata: { state: 'open' } });
+      expect(db.updateStash(id, { metadata: { k: 3 } })!.metadata).toEqual({ k: 3 });
+    }
+  });
+
+  it('but metadata sent back as they were leave the state a state', () => {
+    const { id } = create({ metadata: { k: 1 }, state: 'open' });
+    const { metadata } = db.getStash(id)!;
+    db.updateStash(id, { metadata: { ...metadata, k: 2 } });
+    expectState(id, 'open');
+  });
+});
+
 it('an export carries it with every version, an older one lacks it', () => {
   const { id } = create({ state: 'One.' });
   db.updateStash(id, { files: [file('two')], state: 'Two.' });

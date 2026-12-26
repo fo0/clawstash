@@ -118,13 +118,6 @@ class Signs {
   }
 }
 
-/** The short names of these stashes and no others. */
-export function shortNames(stashes: { id: string; name: string }[]): Map<string, string> {
-  const signs = new Signs();
-  for (const { id, name } of stashes) signs.set(id, name);
-  return new Map(stashes.map(({ id }) => [id, signs.of(id)]));
-}
-
 /** Short names of the store, kept in the process. */
 export class ShortNames {
   private readonly signs = new Signs();
