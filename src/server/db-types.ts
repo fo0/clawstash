@@ -209,15 +209,29 @@ export interface ListStashesOptions {
   limit?: number;
 }
 
+/** A line of a file that answers a search, with the heading it stands under. */
+export interface SearchPlace {
+  file: string;
+  /** 1-based line in the stored file. */
+  line: number;
+  heading?: string;
+  /** The line itself, shortened around the match, without markers. */
+  text: string;
+}
+
 export interface SearchStashItem extends StashListItem {
   relevance: number;
   snippets?: Record<string, string>;
+  /** Where the words stand, best first; absent when only name, description or tags match. */
+  places?: SearchPlace[];
 }
 
 export interface SearchStashesResult {
   stashes: SearchStashItem[];
   total: number;
   query: string;
+  /** `any`: no stash holds every word, these hold at least one. Absent without a search. */
+  match?: 'all' | 'any';
 }
 
 export interface TagGraphOptions {
