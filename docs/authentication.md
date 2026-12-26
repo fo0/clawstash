@@ -87,7 +87,7 @@ changed afterwards — to extend access, create a new token and delete the old o
 - **An expired token is rejected exactly like an unknown or deleted one**, on every path:
   `403` from the REST routes, `401` from `/mcp`, `{"valid": false, "scopes": []}` from
   `/api/tokens/validate`. Nothing in the response says that the token _was_ valid once.
-- An expired token is not removed automatically. It stays in the list, marked **Expired**,
+- An expired token is not removed automatically. It stays in the list, marked **Ended** with its date,
   until an admin deletes it — so it is visible why a client stopped working.
 
 ```bash

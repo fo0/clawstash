@@ -460,6 +460,18 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
         BackupSettings: {
           type: 'object',
           description: 'GitHub backup configuration (the token is stored separately, encrypted)',
+          required: [
+            'enabled',
+            'repoOwner',
+            'repoName',
+            'branch',
+            'pathPrefix',
+            'intervalMinutes',
+            'deleteMode',
+            'commitAuthorName',
+            'commitAuthorEmail',
+            'oauthClientId',
+          ],
           properties: {
             enabled: {
               type: 'boolean',

@@ -183,7 +183,7 @@ Why it exists and why without a language model: `docs/adr/0003-knowledge-index-a
 - **No confirm dialogs.** What can be undone happens at once and `say(text, { undo })` offers Undo; what cannot asks for a second click in the same place (`<Sure>`, `useSure`, `<SureItem>` in a menu). `fail()` stays until closed.
 - `Menu` / `MenuItem` for menus, `Seg` for a choice among few, `Dialog` only for the list of keys. Look into `src/ui/shared/` before building another.
 
-## Web GUI -- styles (src/ui/app/theme.css, src/ui/**tests**/css-rules.test.ts)
+## Web GUI -- styles (src/ui/app/theme.css, `src/ui/__tests__/css-rules.test.ts`)
 
 - Colours only as tokens: `--t-*` for the shell, `--in-*` inside content. Dark is the default, `t-light` on `<html>` is light, `t-sys` follows the system. A colour written out fails the test, and `theme.test.ts` checks the contrast of both themes.
 - Every style sheet has a prefix (`mp-` map, `tb-` table, `sp-` / `sd-` / `sv-` stash, `sr-` search, `ed-` editor, `se-` settings, `in-` content, `t-` shared), listed in `css-check.ts`. A new file needs a line there. Layout reacts to the width of its container, not of the window.

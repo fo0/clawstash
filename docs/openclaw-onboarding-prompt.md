@@ -116,6 +116,7 @@ Install ClawStash on my server and set it up as your persistent storage.
 
 9. **Test MCP** — once connected, run these tools to verify:
    - `get_server_info` — should list your scopes (`read`, `write`, `mcp`) and every tool as callable
+   - `get_overview` — the call to start every session with; shows the main stashes and what changed
    - `get_stats` — should show 2 stashes
    - `list_stashes` — should return the test stashes
    - `search_stashes` with query "onboarding" — should find both test stashes

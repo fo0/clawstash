@@ -144,7 +144,7 @@ Every file in `files[]` carries these fields (create / update accept the first t
 | `updated_at` | ISO 8601 string        | —        | Server-managed: last change to this file. An update that resends a file with the same filename, content, language, `attachment` and `encoding` keeps its `updated_at`; changed and new files get the update time.                                                                                                                             |
 
 - The content limit (10 MB of characters) applies to the base64 text, so a binary file can hold about 7.5 MB of bytes.
-- One request may have 50 MB, all files of the stash together; above that the answer is `413`. While other large requests are being read, one above 10 MB may get a `503` with `Retry-After`.
+- One request may have 50 MB, all files of the stash together; above that the answer is `413`, and also when more than 10 MB of it are JSON outside of strings. While other large requests are being read, one above 10 MB may get a `503` with `Retry-After`.
 - `size` (and `total_size`) in list / meta responses is the **decoded byte count** for base64 files and the character count for text files.
 - Base64 content is not full-text indexed — `?search=` never matches it; the filename still is. Base64 files get no auto-detected `language`.
 - `GET /api/stashes/:id` returns base64 content as stored (base64 text); use the raw route to download the bytes.

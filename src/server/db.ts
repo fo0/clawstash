@@ -1409,7 +1409,7 @@ export class ClawStashDB {
     // and the tag list (listStashes / getAllTags both hide archived unless
     // asked). Archived stashes used to appear here with no visual distinction
     // and no way to filter them out, so node counts disagreed with the
-    // sidebar. Opt back in with { include_archived: true }. BACKLOG #140.
+    // list. Opt back in with { include_archived: true }. BACKLOG #140.
     if (!include_archived) {
       conditions.push('s.archived = 0');
     }

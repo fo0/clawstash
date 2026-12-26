@@ -265,9 +265,9 @@ ${AGENT_WORKFLOW_MD}
 
 | Goal | MCP tool | REST |
 | --- | --- | --- |
-| Start | \`get_overview\` | \`GET /api/overview?since=\` |
-| Find | \`search_stashes\` | \`GET /api/stashes?search=&tag=&archived=&page=&limit=\` |
-| Browse, changes | \`list_stashes\`, \`list_tags\` | \`GET /api/stashes?since=&changed=true\`, \`GET /api/stashes/tags\` |
+| Start | \`get_overview\` | \`GET /api/overview?since=<date>\` |
+| Find | \`search_stashes\` | \`GET /api/stashes?search=<words>\` (also \`tag\`, \`archived\`, \`page\`, \`limit\`) |
+| Browse, changes | \`list_stashes\`, \`list_tags\` | \`GET /api/stashes?since=<date>&changed=true\`, \`GET /api/stashes/tags\` |
 | Inspect | \`read_stash\` | \`GET /api/stashes/{id}\` (with all content), \`GET /api/stashes/{id}/related\` |
 | Read | \`read_stash_file\` | \`GET /api/stashes/{id}/files/{filename}/raw\` (whole file) |
 | Store | \`create_stash\` | \`POST /api/stashes\` |
