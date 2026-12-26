@@ -4,7 +4,7 @@ import { CODE_BLOCK_CLASS, wrapCodeBlockWithCopy } from '../../utils/code-copy';
 import { escapeHtml } from '../../utils/html';
 import { isUnsafeUrl, sanitizeHtml } from '../../utils/markdown';
 import { encodeMermaidSource } from '../../utils/mermaid-hydrate';
-import { decorate } from './decorate';
+import { decorate, OWN } from './decorate';
 import type { Marks } from './marks';
 import { slugify, type OutlineItem } from './outline';
 
@@ -46,7 +46,9 @@ function createParser(idPrefix: string) {
   const spans = new WeakMap<object, Span>();
   const plain = Renderer.prototype;
   const attrs = (span: Span | undefined) =>
-    span ? ` data-line="${span[0]}"${span[1] > span[0] ? ` data-end="${span[1]}"` : ''}` : '';
+    span
+      ? ` data-line="${OWN}${span[0]}"${span[1] > span[0] ? ` data-end="${OWN}${span[1]}"` : ''}`
+      : '';
   /** Marked's own markup of a block with its lines on the outer tag. */
   const withLines = (html: string, tag: string, token: object) =>
     html.replace(`<${tag}>`, `<${tag}${attrs(spans.get(token))}>`);
@@ -80,7 +82,7 @@ function createParser(idPrefix: string) {
         const line = row;
         // The head is followed by the line of dashes.
         row += text.startsWith('<th') ? 2 : 1;
-        return `<tr data-line="${line}">\n${text}</tr>\n`;
+        return `<tr data-line="${OWN}${line}">\n${text}</tr>\n`;
       },
       link({ href, title, tokens }) {
         const label = this.parser.parseInline(tokens);

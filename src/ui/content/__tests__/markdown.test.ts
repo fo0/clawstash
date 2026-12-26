@@ -57,6 +57,15 @@ describe('safety', () => {
     expect([...root.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['#']);
   });
 
+  it('takes no line numbers and no places from the document', () => {
+    const { html } = renderPage(
+      '<p data-line="-2000000000" data-end="3" data-file="a">Text</p>\n\nMore',
+      { marks: { lines: [{ from: 1, to: 3 }] } },
+    );
+    expect(html).toContain('<p>Text</p>');
+    expect(html).toMatch(/<p data-line="3" class="[^"]+">More<\/p>/);
+  });
+
   it('keeps escaped text escaped when words in it are marked', () => {
     const { root } = page('see `<img src=x onerror=alert(1)>` here', { words: 'onerror=alert' });
     expect(root.querySelector('img')).toBeNull();

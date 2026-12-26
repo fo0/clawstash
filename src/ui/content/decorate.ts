@@ -2,6 +2,23 @@ import { splitHighlightedLines } from '../../utils/code-lines';
 import { hitsIn, lineClass, patternsOf, HIT_CLASS, type LineRange, type Marks } from './marks';
 import { readOutline, type OutlineItem } from './outline';
 
+/** Stands before the lines our parser writes; HTML in a stash cannot know it. */
+export const OWN = `${Math.random().toString(36).slice(2)}:`;
+
+/**
+ * `data-` attributes tell the screens where things are, so none may come from
+ * the document: a line of minus two billion would keep the browser counting.
+ */
+function dropForeign(body: HTMLElement): void {
+  for (const el of body.querySelectorAll('*')) {
+    for (const { name, value } of [...el.attributes]) {
+      if (!name.startsWith('data-') || name === 'data-mermaid-source') continue;
+      if (value.startsWith(OWN)) el.setAttribute(name, value.slice(OWN.length));
+      else el.removeAttribute(name);
+    }
+  }
+}
+
 /**
  * Second pass over the sanitised HTML of a Markdown page: the classes of the
  * draft (the sanitiser allows none of them, so stash text cannot borrow them),
@@ -18,6 +35,7 @@ export function decorate(
   marks: Marks = {},
 ): { html: string; outline: OutlineItem[] } {
   const { body } = new DOMParser().parseFromString(html, 'text/html');
+  dropForeign(body);
   body.querySelectorAll('table').forEach(dressTable);
   body.querySelectorAll('li input[type="checkbox"]').forEach(dressTask);
   const outline = readOutline(body);
