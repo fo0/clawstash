@@ -159,9 +159,9 @@ export const AGENT_WHEN_TO_USE_MD = `**Store** information that must outlive the
 
 /** The read/write workflow, phrased for MCP tools with the REST twins in brackets. */
 export const AGENT_WORKFLOW_MD = `1. **Orient** — call \`get_server_info\` once per session (REST: \`GET /api/version\`, \`POST /api/tokens/validate\`): it returns your scopes, which tools you may call, the size limits and the instance's endpoints.
-2. **Find before you create** — \`search_stashes\` (REST: \`GET /api/stashes?search=\`) is ranked full-text search over names, descriptions, tags, filenames and content; \`list_stashes\` browses, \`list_tags\` shows the tags in use with counts. Search and list return stash summaries with file sizes, never content.
+2. **Find before you create** — \`search_stashes\` (REST: \`GET /api/stashes?search=\`) is ranked full-text search over names, descriptions, tags, filenames and content; \`list_stashes\` browses, \`list_tags\` shows the tags in use with counts. Search hits name the matching lines (\`file:line\`), which often hold the answer already. Lists show short IDs; every \`id\`, in MCP and REST, may be short or full.
 3. **Inspect, then read selectively** — \`read_stash\` returns metadata and the file list with sizes; \`read_stash_file\` returns one file. Use \`read_stash(include_content=true)\` only when \`total_size\` is small (a few thousand characters).
-4. **Store** — \`create_stash\` (REST: \`POST /api/stashes\`) with a descriptive name, a searchable description, 2–6 tags and meaningful filenames. The response is a confirmation with the new \`id\`, not an echo of the content.
+4. **Store** — \`create_stash\` (REST: \`POST /api/stashes\`) with a descriptive name, a searchable description, 2–6 tags and meaningful filenames. The response gives the new \`id\`, version and file names, not an echo of what you sent.
 5. **Change in place** — \`update_stash\` (REST: \`PATCH /api/stashes/{id}\`) changes only the fields you send, but \`files\`, \`tags\` and \`metadata\` are each replaced wholesale: read first, then send the complete list. Every update snapshots the previous state; history and restore are available over REST (\`/api/stashes/{id}/versions\`).
 6. **Archive rather than delete** — \`archive_stash\` marks a stash archived and keeps it readable by ID; \`delete_stash\` is permanent. The web GUI hides archived stashes by default, but \`list_stashes\` and \`search_stashes\` (and \`GET /api/stashes\`) return them unless you pass \`archived: false\` — so filter explicitly when you want only active material. \`list_tags\` already excludes archived stashes.`;
 
@@ -175,7 +175,7 @@ export const AGENT_CONVENTIONS_MD = `- **name**: short and specific, the way a h
 - **Say what you did**: after storing, tell the user the stash name and ID so they can open it in the GUI at \`/stash/{id}\`.`;
 
 /** How failures surface and how to react. */
-export const AGENT_ERRORS_MD = `- MCP tool failures are ordinary results with \`isError: true\` and a text that starts with \`Error:\` — read it, it names the cause (\`… not found\`, a validation message, or the missing scope).
+export const AGENT_ERRORS_MD = `- MCP tool failures are ordinary results with \`isError: true\` and a text that starts with \`Error:\` — read it, it names the cause (\`… not found\`, a short ID that fits several stashes, a validation message, or the missing scope).
 - A scope error means your token lacks \`read\` or \`write\` for that tool; the \`mcp\` scope alone only opens the transport. Ask the operator for a token with \`read\`, \`write\` and \`mcp\` — do not retry the same call.
 - REST: \`400\` carries \`{ "error": "<validation message>" }\`, \`401\` means no token was sent (the \`WWW-Authenticate\` header says how to authenticate), \`403\` means the token was sent but is invalid, expired, revoked or lacks the scope — ask the operator to check the token, \`404\` unknown stash or file, \`429\` you hit the auth rate limit (honour \`Retry-After\`). Only \`POST /mcp\` answers an invalid token with \`401\`.
 - \`update_stash\` with \`files\` replaces **all** files — a missing entry deletes that file. Include every file you want to keep.`;
@@ -199,7 +199,7 @@ export const getMcpInstructionsText = memoizeByBaseUrl((baseUrl: string): string
 
 Start with get_server_info: it returns your scopes, the tools you may call, size limits and endpoints.
 
-Workflow: search_stashes / list_stashes find (summaries only) → read_stash inspects (file list + sizes) → read_stash_file reads one file → create_stash stores → update_stash changes in place (files/tags/metadata are replaced wholesale — read first, send the full list) → archive_stash instead of delete_stash when unsure.
+Workflow: search_stashes / list_stashes find (short IDs, valid in every call) → read_stash inspects (file list + sizes) → read_stash_file reads one file → create_stash stores → update_stash changes in place (files/tags/metadata are replaced wholesale — read first, send the full list) → archive_stash instead of delete_stash when unsure.
 
 Conventions: specific human-readable name; 1–3 sentence searchable description; 2–6 lowercase kebab-case tags, reuse existing ones (list_tags); metadata = structured facts (agent, project, purpose); real filenames with extensions; one topic per stash; tell the user the stash name and ID after storing.
 

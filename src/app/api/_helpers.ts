@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/server/singleton';
 import { requireScopeAuth, requireAdminAuth, extractToken } from '@/server/auth';
 import { isTrustedProxy, extractClientIp } from '@/server/auth-rate-limit';
+import { isAmbiguousStashIdError } from '@/server/db';
 import type { TokenScope } from '@/server/db';
 
 // Canonical auth error responses. Centralised so checkScope / checkAdmin
@@ -138,6 +139,36 @@ export async function parseJsonBody(
   } catch {
     return { error: NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 }) };
   }
+}
+
+/**
+ * The full ID behind a stash ID from a request: the ID itself or its first
+ * characters (at least 8). `null` when no stash has it, a 400 when several do.
+ */
+export function resolveStashId(id: string): { id: string | null } | { error: NextResponse } {
+  try {
+    return { id: getDb().resolveStashId(id) };
+  } catch (err) {
+    if (!isAmbiguousStashIdError(err)) throw err;
+    return { error: NextResponse.json({ error: err.message }, { status: 400 }) };
+  }
+}
+
+/**
+ * `resolveStashId` for the `/api/stashes/:id` routes: an unknown ID is a 404.
+ * Call it once per request, after `checkScope`, and use only the returned ID —
+ * the access log, the deletion audit and the backup must see the full one.
+ */
+export function requireStashId(
+  id: string,
+  notFoundMessage = 'Stash not found',
+): { id: string } | { error: NextResponse } {
+  const resolved = resolveStashId(id);
+  if ('error' in resolved) return resolved;
+  if (resolved.id === null) {
+    return { error: NextResponse.json({ error: notFoundMessage }, { status: 404 }) };
+  }
+  return { id: resolved.id };
 }
 
 /**

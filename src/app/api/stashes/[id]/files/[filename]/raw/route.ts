@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/server/singleton';
-import { checkScope, getAccessSource, getRequestInfo } from '@/app/api/_helpers';
+import { checkScope, getAccessSource, getRequestInfo, requireStashId } from '@/app/api/_helpers';
 import { isValidFilename } from '@/server/validation';
 import { binaryContentType } from '@/server/file-encoding';
 
@@ -15,7 +15,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   // filename containing `%`: `50%off.md` (requested as `50%25off.md`) threw a
   // URIError and `a%41.txt` resolved to `aA.txt`. A malformed escape in the URL
   // never reaches this handler — Next.js rejects it while decoding the param.
-  const { id, filename } = await params;
+  const { id: idParam, filename } = await params;
   // Symmetric validation with the write side: reject path separators,
   // `..` segments and null bytes after URL-decode. The DB lookup is by
   // exact match so traversal can't escape the row today, but rejecting
@@ -24,12 +24,12 @@ export async function GET(req: NextRequest, { params }: Params) {
   if (!isValidFilename(filename)) {
     return NextResponse.json({ error: 'Filename contains invalid characters' }, { status: 400 });
   }
+  const stashId = requireStashId(idParam);
+  if ('error' in stashId) return stashId.error;
+  const { id } = stashId;
   const db = getDb();
   const file = db.getStashFile(id, filename);
   if (!file) {
-    if (!db.stashExists(id)) {
-      return NextResponse.json({ error: 'Stash not found' }, { status: 404 });
-    }
     return NextResponse.json({ error: 'File not found' }, { status: 404 });
   }
   const { ip, userAgent } = getRequestInfo(req);

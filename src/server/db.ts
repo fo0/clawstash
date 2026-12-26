@@ -149,6 +149,35 @@ function importedFileFields(row: Record<string, unknown>): {
   return { content: row.content, attachment, encoding };
 }
 
+/** Characters of a stash ID that lists show and that are enough to name a stash. */
+export const SHORT_ID_LENGTH = 8;
+const UUID_LENGTH = 36;
+/** A UUID as `crypto.randomUUID()` writes it, or its start. Lets no wildcard or quote through. */
+const UUID_PREFIX_PATTERN = new RegExp(`^[0-9a-f]{${SHORT_ID_LENGTH}}[0-9a-f-]*$`);
+
+/** A short stash ID that fits more than one stash. The message is written for the caller. */
+export class AmbiguousStashIdError extends Error {
+  constructor(prefix: string) {
+    super(`Stash ID "${prefix}" is ambiguous: several stashes start with it. Use more characters.`);
+    this.name = 'AmbiguousStashIdError';
+  }
+}
+
+/**
+ * By name, not `instanceof`: the database is a singleton on `globalThis`, so in
+ * a Next.js build it can come from another route's bundle, with its own copy of
+ * the class.
+ */
+export function isAmbiguousStashIdError(err: unknown): err is AmbiguousStashIdError {
+  return err instanceof Error && err.name === 'AmbiguousStashIdError';
+}
+
+function sharedPrefixLength(a: string, b: string): number {
+  let n = 0;
+  while (n < a.length && a[n] === b[n]) n++;
+  return n;
+}
+
 export class ClawStashDB {
   private db: Database.Database;
   private tokens: TokenStore;
@@ -421,6 +450,60 @@ export class ClawStashDB {
       updated_at: now,
       files,
     };
+  }
+
+  /**
+   * The full stash ID behind an ID or the start of one; `null` when there is
+   * no such stash. Throws `AmbiguousStashIdError` when a prefix fits several.
+   *
+   * Callers at the edge (REST route, MCP tool) resolve once per request, so
+   * everything below them works with full IDs only.
+   *
+   * Prefixes work for UUIDs, the only IDs ClawStash issues. An import can bring
+   * other ones ("note-1" beside "note-10"); those are taken whole, or a second
+   * delete of "note-1" would hit its neighbour.
+   */
+  resolveStashId(idOrPrefix: string): string | null {
+    if (this.stashExists(idOrPrefix)) return idOrPrefix;
+    if (!UUID_PREFIX_PATTERN.test(idOrPrefix)) return null;
+    // A range on the primary key, not LIKE: every ID that starts with the
+    // prefix sorts directly behind it. Two rows are enough to know it is not
+    // unique.
+    const rows = this.db
+      .prepare(
+        `SELECT id FROM stashes
+         WHERE id > @prefix AND id < @end AND length(id) = @length
+         ORDER BY id LIMIT 2`,
+      )
+      .all({ prefix: idOrPrefix, end: `${idOrPrefix}\u{10FFFF}`, length: UUID_LENGTH }) as {
+      id: string;
+    }[];
+    if (rows.length > 1) throw new AmbiguousStashIdError(idOrPrefix);
+    return rows[0]?.id ?? null;
+  }
+
+  /**
+   * The form of each ID that lists show: its first `SHORT_ID_LENGTH`
+   * characters, more where another stash of the store starts with the same
+   * ones. `resolveStashId` takes every one of them back to its stash.
+   */
+  shortStashIds(ids: string[]): Map<string, string> {
+    // In sorted order the closest relatives of an ID are its two neighbours.
+    const before = this.db
+      .prepare('SELECT id FROM stashes WHERE id < ? ORDER BY id DESC LIMIT 1')
+      .pluck();
+    const after = this.db
+      .prepare('SELECT id FROM stashes WHERE id > ? ORDER BY id LIMIT 1')
+      .pluck();
+    return new Map(
+      ids.map((id) => {
+        if (id.length !== UUID_LENGTH || !UUID_PREFIX_PATTERN.test(id)) return [id, id];
+        const shared = [before.get(id), after.get(id)].map((other) =>
+          sharedPrefixLength(id, (other as string | undefined) ?? ''),
+        );
+        return [id, id.slice(0, Math.max(SHORT_ID_LENGTH, ...shared.map((n) => n + 1)))];
+      }),
+    );
   }
 
   stashExists(id: string): boolean {

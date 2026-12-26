@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/server/singleton';
-import { checkScope } from '@/app/api/_helpers';
+import { checkScope, resolveStashId } from '@/app/api/_helpers';
 import { BackupSyncSchema, formatZodError } from '@/server/validation';
 import { getBackupScheduler } from '@/server/backup/backup-scheduler';
 
@@ -28,10 +28,14 @@ export async function POST(req: NextRequest) {
   }
 
   const db = getDb();
-  const { stashId, force } = parsed.data;
-  if (stashId && !db.stashExists(stashId) && !db.getBackupState(stashId)) {
+  const { stashId: idParam, force } = parsed.data;
+  const resolved = idParam ? resolveStashId(idParam) : undefined;
+  if (resolved && 'error' in resolved) return resolved.error;
+  // A deleted stash is still known by its backup state, under its full ID.
+  if (resolved?.id === null && !db.getBackupState(idParam!)) {
     return NextResponse.json({ error: 'Stash not found' }, { status: 404 });
   }
+  const stashId = resolved?.id ?? idParam;
 
   const result = await getBackupScheduler().triggerManual({
     stashIds: stashId ? [stashId] : undefined,

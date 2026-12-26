@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/server/singleton';
-import { checkScope, getAccessSource, parseJsonBody, getRequestInfo } from '@/app/api/_helpers';
+import {
+  checkScope,
+  getAccessSource,
+  parseJsonBody,
+  getRequestInfo,
+  requireStashId,
+} from '@/app/api/_helpers';
 import { UpdateStashSchema, formatZodError } from '@/server/validation';
 
 type Params = { params: Promise<{ id: string }> };
@@ -10,7 +16,9 @@ export async function GET(req: NextRequest, { params }: Params) {
   const scope = checkScope(req, 'read');
   if (!scope.ok) return scope.response;
 
-  const { id } = await params;
+  const stashId = requireStashId((await params).id);
+  if ('error' in stashId) return stashId.error;
+  const { id } = stashId;
   const db = getDb();
   const stash = db.getStash(id);
   if (!stash) {
@@ -26,8 +34,6 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   const scope = checkScope(req, 'write');
   if (!scope.ok) return scope.response;
 
-  const { id } = await params;
-  const db = getDb();
   const body = await parseJsonBody(req);
   if ('error' in body) return body.error;
 
@@ -36,6 +42,10 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     return NextResponse.json({ error: formatZodError(parsed.error) }, { status: 400 });
   }
 
+  const stashId = requireStashId((await params).id);
+  if ('error' in stashId) return stashId.error;
+  const { id } = stashId;
+  const db = getDb();
   const { name, description, tags, metadata, files, archived, backup_enabled } = parsed.data;
   const source = getAccessSource(req);
   const { ip, userAgent } = getRequestInfo(req);
@@ -106,7 +116,9 @@ export async function DELETE(req: NextRequest, { params }: Params) {
   const scope = checkScope(req, 'write');
   if (!scope.ok) return scope.response;
 
-  const { id } = await params;
+  const stashId = requireStashId((await params).id);
+  if ('error' in stashId) return stashId.error;
+  const { id } = stashId;
   const db = getDb();
   const { ip, userAgent } = getRequestInfo(req);
   const deleted = db.deleteStash(id, { source: getAccessSource(req), ip, userAgent });

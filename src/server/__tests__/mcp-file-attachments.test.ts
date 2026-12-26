@@ -45,8 +45,10 @@ afterEach(async () => {
   await close();
 });
 
+const updated_at = expect.any(String);
+
 describe('MCP file attachment / encoding', () => {
-  it('create_stash stores base64 as an attachment and summarizes decoded sizes', async () => {
+  it('create_stash stores base64 as an attachment and reports decoded sizes', async () => {
     const created = json(
       await call('create_stash', {
         name: 'Bin',
@@ -56,22 +58,20 @@ describe('MCP file attachment / encoding', () => {
         ],
       }),
     );
-    expect(created.files).toEqual([
-      expect.objectContaining({
-        filename: 'notes.md',
-        size: 5,
-        attachment: true,
-        encoding: 'utf8',
-      }),
-      expect.objectContaining({
+    expect(created.files).toEqual(['notes.md', 'img.png']);
+
+    const stored = json(await call('read_stash', { id: created.id }));
+    expect(stored.files).toEqual([
+      { filename: 'notes.md', language: 'markdown', size: 5, attachment: true, updated_at },
+      {
         filename: 'img.png',
         size: BYTES.length,
         attachment: true,
         encoding: 'base64',
-      }),
+        updated_at,
+      },
     ]);
-    expect(created.files[0].updated_at).toEqual(expect.any(String));
-    expect(created.total_size).toBe(5 + BYTES.length);
+    expect(stored.total_size).toBe(5 + BYTES.length);
   });
 
   it('rejects malformed base64 as a tool error', async () => {
@@ -93,7 +93,10 @@ describe('MCP file attachment / encoding', () => {
     );
 
     const full = json(await call('read_stash', { id, include_content: true }));
-    expect(full.files[0]).toMatchObject({ filename: 'a.md', content: '# a', encoding: 'utf8' });
+    expect(full.files[0]).toMatchObject({ filename: 'a.md', content: '# a' });
+    // Defaults are left out.
+    expect(full.files[0]).not.toHaveProperty('encoding');
+    expect(full.files[0]).not.toHaveProperty('attachment');
     expect(full.files[1]).toMatchObject({ filename: 'img.png', encoding: 'base64' });
     expect(full.files[1]).not.toHaveProperty('content');
     expect(full.total_size).toBe(3 + BYTES.length);
@@ -122,6 +125,7 @@ describe('MCP file attachment / encoding', () => {
         files: [{ filename: 'a.md', content: 'x', attachment: true }],
       }),
     );
-    expect(updated.files[0]).toMatchObject({ attachment: true, encoding: 'utf8' });
+    expect(updated).toEqual({ id, version: 2, files: ['a.md'] });
+    expect(db.getStash(id)?.files[0]).toMatchObject({ attachment: true, encoding: 'utf8' });
   });
 });

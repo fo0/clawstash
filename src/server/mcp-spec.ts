@@ -40,7 +40,7 @@ export const getMcpSpecText = memoizeByBaseUrl((baseUrl: string): string => {
   ];
   const dataTypesSection = schemaNames
     .filter((name) => schemas[name])
-    .map((name) => `### ${name}\n\`\`\`json\n${JSON.stringify(schemas[name], null, 2)}\n\`\`\``)
+    .map((name) => `### ${name}\n\`\`\`json\n${JSON.stringify(schemas[name])}\n\`\`\``)
     .join('\n\n');
 
   // Format tool definitions — input schemas auto-derived from Zod via z.toJSONSchema
@@ -59,7 +59,7 @@ ${scopeLine}
 
 **Input Schema:**
 \`\`\`json
-${JSON.stringify(jsonSchema, null, 2)}
+${JSON.stringify(jsonSchema)}
 \`\`\`
 
 **Returns:** \`${t.returns}\``;
@@ -109,6 +109,13 @@ ${clientConfig}
 ## Token-Efficient Usage Patterns
 ${TOKEN_EFFICIENT_GUIDE}
 
+## Answers
+Tool answers are compact JSON: a field that is empty or at its default is left out, an absent one
+means exactly that. Lists and search results show short IDs (the first 8 characters, more where two
+stashes share them); every \`id\` argument and every REST path takes them as well as full IDs. A
+short ID that fits several stashes is refused, never guessed. File content and metadata are always
+returned as stored.
+
 ## Limits
 ${formatLimitsMarkdown()}
 
@@ -122,7 +129,7 @@ Besides tools the server exposes two static MCP resources (read them with \`reso
 ${toolsSection}
 
 ## Data Types (JSON Schema)
-Data type schemas shared with the REST API (OpenAPI). Referenced in tool return types above.
+What the REST API (OpenAPI) sends and takes. MCP tools answer in the shorter shapes given with each tool above.
 
 ${dataTypesSection}`;
 

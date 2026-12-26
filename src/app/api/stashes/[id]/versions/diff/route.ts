@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/server/singleton';
-import { checkScope, parsePositiveInt, getAccessSource, getRequestInfo } from '@/app/api/_helpers';
+import {
+  checkScope,
+  parsePositiveInt,
+  getAccessSource,
+  getRequestInfo,
+  requireStashId,
+} from '@/app/api/_helpers';
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -8,11 +14,10 @@ export async function GET(req: NextRequest, { params }: Params) {
   const scope = checkScope(req, 'read');
   if (!scope.ok) return scope.response;
 
-  const { id } = await params;
+  const stashId = requireStashId((await params).id);
+  if ('error' in stashId) return stashId.error;
+  const { id } = stashId;
   const db = getDb();
-  if (!db.stashExists(id)) {
-    return NextResponse.json({ error: 'Stash not found' }, { status: 404 });
-  }
 
   const v1 = parsePositiveInt(req.nextUrl.searchParams.get('v1'));
   const v2 = parsePositiveInt(req.nextUrl.searchParams.get('v2'));

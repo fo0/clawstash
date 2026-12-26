@@ -1,7 +1,8 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { allScopes, hasScope } from './auth';
-import type { ClawStashDB, TokenScope } from './db';
+import { isAmbiguousStashIdError, SHORT_ID_LENGTH } from './db';
+import type { ClawStashDB, ListStashesOptions, TokenScope } from './db';
 import { getOpenApiSpec } from './openapi';
 import { getMcpSpecText, getMcpRefreshText, getMcpOnboardingText } from './mcp-spec';
 import { getAgentSkillText, getMcpInstructionsText } from './agent-guide';
@@ -9,7 +10,18 @@ import { buildServerInfo } from './server-info';
 import { getToolDef } from './tool-defs';
 import type { ToolDef, ToolName } from './tool-defs';
 import { checkVersion } from './version';
-import { toFileInfo } from './file-encoding';
+import {
+  errorResult,
+  formatArchived,
+  formatDeleted,
+  formatFile,
+  formatList,
+  formatSearch,
+  formatStash,
+  formatWrite,
+  jsonResult,
+  textResult,
+} from './mcp-format';
 
 /**
  * Who is calling this MCP server.
@@ -87,19 +99,21 @@ type ToolHandler = (args: Record<string, any>) => Promise<CallToolResult>;
  * instead of an exception. Names the missing scope so an agent can act on it.
  */
 function insufficientScopeResult(def: ToolDef): CallToolResult {
-  return {
-    content: [
-      {
-        type: 'text',
-        text:
-          `Error: Tool "${def.name}" requires the "${def.scope}" scope. ` +
-          `This token is authorized for the MCP transport (scope "mcp") but not for ` +
-          `"${def.scope}" operations. The "mcp" scope only permits connecting to the MCP ` +
-          `endpoint — issue a token that also carries "${def.scope}" (see GET /api/mcp-onboarding).`,
-      },
-    ],
-    isError: true,
-  };
+  return errorResult(
+    `Tool "${def.name}" requires the "${def.scope}" scope. ` +
+      `This token is authorized for the MCP transport (scope "mcp") but not for ` +
+      `"${def.scope}" operations. The "mcp" scope only permits connecting to the MCP ` +
+      `endpoint — issue a token that also carries "${def.scope}" (see GET /api/mcp-onboarding).`,
+  );
+}
+
+function stashNotFoundResult(id: string): CallToolResult {
+  return errorResult(
+    `Stash "${id}" not found.` +
+      (id.length < SHORT_ID_LENGTH
+        ? ` Give the full ID or at least its first ${SHORT_ID_LENGTH} characters.`
+        : ''),
+  );
 }
 
 export function createMcpServer(
@@ -163,11 +177,6 @@ export function createMcpServer(
     }),
   );
 
-  // Convention: a tool result that reports a failure MUST carry
-  // `isError: true`. Without it the MCP spec says the call succeeded, so a
-  // client has to string-match the text to notice — and an agent will happily
-  // treat `Error: Stash "…" not found.` as a valid answer.
-
   /**
    * Register a tool, gated on the scope its definition declares.
    *
@@ -176,6 +185,9 @@ export function createMcpServer(
    * required scope is declared once in `tool-defs.ts` (the same source of
    * truth that feeds the OpenAPI spec, the MCP spec and the frontend tool
    * list) and enforced once here, using the ladder from `server/auth.ts`.
+   *
+   * A stash `id` is resolved here as well, after the scope check: it may be a
+   * short one, and handlers get the full ID of a stash that exists.
    */
   const register = (name: ToolName, handler: ToolHandler): void => {
     const def = getToolDef(name);
@@ -186,7 +198,15 @@ export function createMcpServer(
         if (def.scope !== 'none' && !hasScope(auth.scopes, def.scope)) {
           return insufficientScopeResult(def);
         }
-        return handler(args);
+        if (typeof args.id !== 'string') return handler(args);
+        try {
+          const id = db.resolveStashId(args.id);
+          if (id === null) return stashNotFoundResult(args.id);
+          return await handler({ ...args, id });
+        } catch (err) {
+          if (isAmbiguousStashIdError(err)) return errorResult(err.message);
+          throw err;
+        }
       },
     );
   };
@@ -195,145 +215,52 @@ export function createMcpServer(
   register('create_stash', async ({ name, description, files, tags, metadata }) => {
     const stash = db.createStash({ name, description, files, tags, metadata });
     db.logAccess(stash.id, 'mcp', 'create');
-    const fileInfos = stash.files.map(toFileInfo);
-    const summary = {
-      id: stash.id,
-      name: stash.name,
-      description: stash.description,
-      tags: stash.tags,
-      archived: stash.archived,
-      metadata: stash.metadata,
-      total_size: fileInfos.reduce((sum, f) => sum + f.size, 0),
-      files: fileInfos,
-      version: stash.version,
-      created_at: stash.created_at,
-    };
-    return {
-      content: [{ type: 'text', text: JSON.stringify(summary, null, 2) }],
-    };
+    return jsonResult(formatWrite(stash));
   });
 
   // Read a stash by ID (metadata + file list by default, optionally with content)
   register('read_stash', async ({ id, include_content }) => {
-    if (include_content) {
-      const stash = db.getStash(id);
-      if (!stash) {
-        return {
-          content: [{ type: 'text', text: `Error: Stash "${id}" not found.` }],
-          isError: true,
-        };
-      }
-      db.logAccess(stash.id, 'mcp', 'read');
-      const files = stash.files.map((f) => ({
-        ...toFileInfo(f),
-        // Base64 bytes stay out of the bulk read (#802): they are no use as
-        // text and can dwarf every other file. read_stash_file returns them.
-        ...(f.encoding === 'base64' ? {} : { content: f.content }),
-      }));
-      const result = {
-        id: stash.id,
-        name: stash.name,
-        description: stash.description,
-        tags: stash.tags,
-        archived: stash.archived,
-        metadata: stash.metadata,
-        version: stash.version,
-        created_at: stash.created_at,
-        updated_at: stash.updated_at,
-        total_size: files.reduce((sum, f) => sum + f.size, 0),
-        files,
-      };
-      return {
-        content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-      };
-    }
-
-    const meta = db.getStashMeta(id);
-    if (!meta) {
-      return {
-        content: [{ type: 'text', text: `Error: Stash "${id}" not found.` }],
-        isError: true,
-      };
-    }
-    db.logAccess(meta.id, 'mcp', 'read');
-    return {
-      content: [{ type: 'text', text: JSON.stringify(meta, null, 2) }],
-    };
+    const stash = include_content ? db.getStash(id) : db.getStashMeta(id);
+    if (!stash) return stashNotFoundResult(id);
+    db.logAccess(id, 'mcp', 'read');
+    return jsonResult(formatStash(stash));
   });
 
   // Read a single file from a stash
   register('read_stash_file', async ({ id, filename }) => {
     const file = db.getStashFile(id, filename);
-    if (file) {
-      db.logAccess(id, 'mcp', `read_file:${filename}`);
-      return {
-        content: [
-          {
-            type: 'text',
-            text: JSON.stringify({ ...toFileInfo(file), content: file.content }, null, 2),
-          },
-        ],
-      };
+    if (!file) {
+      const available = db.getStashMeta(id)?.files.map((f) => f.filename) ?? [];
+      return errorResult(
+        `File "${filename}" not found in stash "${id}". Available files: ${available.join(', ')}`,
+      );
     }
-    // File not found — check if stash exists to provide the right error
-    const stashMeta = db.getStashMeta(id);
-    if (!stashMeta) {
-      return {
-        content: [{ type: 'text', text: `Error: Stash "${id}" not found.` }],
-        isError: true,
-      };
-    }
-    const available = stashMeta.files.map((f) => f.filename).join(', ');
-    return {
-      content: [
-        {
-          type: 'text',
-          text: `Error: File "${filename}" not found in stash "${id}". Available files: ${available}`,
-        },
-      ],
-      isError: true,
-    };
+    db.logAccess(id, 'mcp', `read_file:${filename}`);
+    return jsonResult(formatFile(file));
   });
+
+  /** Ranked search, shared by `search_stashes` and `list_stashes(search=...)`. */
+  const search = (query: string, options: Omit<ListStashesOptions, 'search'>): CallToolResult => {
+    const result = db.searchStashes(query, options);
+    return jsonResult(formatSearch(result, db.shortStashIds(result.stashes.map((s) => s.id))));
+  };
 
   // List stashes with optional filtering.
   // When a search query is given, route to FTS5 ranked search to match REST
   // /api/stashes behavior — otherwise MCP clients silently get a slower,
   // unranked LIKE scan with different result ordering than the REST endpoint.
-  register('list_stashes', async ({ search, tag, archived, page, limit }) => {
-    const result = search
-      ? db.searchStashes(search, { tag, archived, page, limit })
-      : db.listStashes({ tag, archived, page, limit });
-    return {
-      content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-    };
+  register('list_stashes', async ({ search: query, tag, archived, page, limit }) => {
+    if (query) return search(query, { tag, archived, page, limit });
+    const result = db.listStashes({ tag, archived, page, limit });
+    return jsonResult(formatList(result, db.shortStashIds(result.stashes.map((s) => s.id))));
   });
 
   // Update a stash
   register('update_stash', async ({ id, name, description, files, tags, metadata }) => {
     const stash = db.updateStash(id, { name, description, files, tags, metadata }, 'mcp');
-    if (!stash) {
-      return {
-        content: [{ type: 'text', text: `Error: Stash "${id}" not found.` }],
-        isError: true,
-      };
-    }
-    db.logAccess(stash.id, 'mcp', 'update');
-    const fileInfos = stash.files.map(toFileInfo);
-    const summary = {
-      id: stash.id,
-      name: stash.name,
-      description: stash.description,
-      tags: stash.tags,
-      archived: stash.archived,
-      metadata: stash.metadata,
-      total_size: fileInfos.reduce((sum, f) => sum + f.size, 0),
-      files: fileInfos,
-      version: stash.version,
-      updated_at: stash.updated_at,
-    };
-    return {
-      content: [{ type: 'text', text: JSON.stringify(summary, null, 2) }],
-    };
+    if (!stash) return stashNotFoundResult(id);
+    db.logAccess(id, 'mcp', 'update');
+    return jsonResult(formatWrite(stash));
   });
 
   // Delete a stash
@@ -341,113 +268,52 @@ export function createMcpServer(
   // the stash. The deletion is recorded in the non-cascading deletion_audit
   // table instead (BACKLOG #42).
   register('delete_stash', async ({ id }) => {
-    const deleted = db.deleteStash(id, { source: 'mcp' });
-    if (!deleted) {
-      return {
-        content: [{ type: 'text', text: `Error: Stash "${id}" not found.` }],
-        isError: true,
-      };
-    }
-    return { content: [{ type: 'text', text: `Stash "${id}" deleted successfully.` }] };
+    const stash = db.getStashMeta(id);
+    if (!stash || !db.deleteStash(id, { source: 'mcp' })) return stashNotFoundResult(id);
+    return textResult(formatDeleted(stash));
   });
 
   // Archive / unarchive a stash
   register('archive_stash', async ({ id, archived }) => {
     const stash = db.archiveStash(id, archived);
-    if (!stash) {
-      return {
-        content: [{ type: 'text', text: `Error: Stash "${id}" not found.` }],
-        isError: true,
-      };
-    }
-    db.logAccess(stash.id, 'mcp', archived ? 'archive' : 'unarchive');
-    const summary = {
-      id: stash.id,
-      name: stash.name,
-      archived: stash.archived,
-      updated_at: stash.updated_at,
-    };
-    return {
-      content: [{ type: 'text', text: JSON.stringify(summary, null, 2) }],
-    };
+    if (!stash) return stashNotFoundResult(id);
+    db.logAccess(id, 'mcp', archived ? 'archive' : 'unarchive');
+    return jsonResult(formatArchived(stash));
   });
 
-  // Search stashes (FTS5 with BM25 ranking + snippets)
-  register('search_stashes', async ({ query, tag, archived, limit, page }) => {
-    // clampPagination() inside searchStashes already defaults limit to 20.
-    const result = db.searchStashes(query, { tag, archived, limit, page });
-    return {
-      content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-    };
-  });
+  // Search stashes (FTS5 with BM25 ranking)
+  // clampPagination() inside searchStashes already defaults limit to 20.
+  register('search_stashes', async ({ query, tag, archived, limit, page }) =>
+    search(query, { tag, archived, limit, page }),
+  );
 
-  // List tags
-  register('list_tags', async () => {
-    const tags = db.getAllTags();
-    return {
-      content: [{ type: 'text', text: JSON.stringify(tags, null, 2) }],
-    };
-  });
+  register('list_tags', async () => jsonResult(db.getAllTags()));
 
-  // Get tag graph
-  register('get_tag_graph', async ({ tag, depth, min_weight, min_count, limit }) => {
-    const graph = db.getTagGraph({ tag, depth, min_weight, min_count, limit });
-    return {
-      content: [{ type: 'text', text: JSON.stringify(graph, null, 2) }],
-    };
-  });
+  register('get_tag_graph', async ({ tag, depth, min_weight, min_count, limit }) =>
+    jsonResult(db.getTagGraph({ tag, depth, min_weight, min_count, limit })),
+  );
 
-  // Get stats
-  register('get_stats', async () => {
-    const stats = db.getStats();
-    return {
-      content: [{ type: 'text', text: JSON.stringify(stats, null, 2) }],
-    };
-  });
+  register('get_stats', async () => jsonResult(db.getStats()));
 
-  // Get REST API spec (OpenAPI)
-  register('get_rest_api_spec', async () => {
-    const spec = getOpenApiSpec(fallbackBaseUrl);
-    return {
-      content: [{ type: 'text', text: JSON.stringify(spec, null, 2) }],
-    };
-  });
+  // REST API spec (OpenAPI)
+  register('get_rest_api_spec', async () => jsonResult(getOpenApiSpec(fallbackBaseUrl)));
 
-  // Get MCP spec
-  register('get_mcp_spec', async () => {
-    const spec = getMcpSpecText(fallbackBaseUrl);
-    return {
-      content: [{ type: 'text', text: spec }],
-    };
-  });
+  register('get_mcp_spec', async () => textResult(getMcpSpecText(fallbackBaseUrl)));
 
-  // Refresh tools — current spec for already-connected AI agents to stay up-to-date
-  register('refresh_tools', async () => {
-    const text = getMcpRefreshText(fallbackBaseUrl);
-    return {
-      content: [{ type: 'text', text }],
-    };
-  });
+  // Current spec for already-connected AI agents to stay up-to-date
+  register('refresh_tools', async () => textResult(getMcpRefreshText(fallbackBaseUrl)));
 
   // Check version (current + latest from GitHub)
-  register('check_version', async () => {
-    const info = await checkVersion();
-    return {
-      content: [{ type: 'text', text: JSON.stringify(info, null, 2) }],
-    };
-  });
+  register('check_version', async () => jsonResult(await checkVersion()));
 
   // Server info — the one call an agent makes first. Self-description only
   // (scope 'none'), but the build fingerprint follows the same rule as
   // /api/version and check_version: it is withheld unless the caller holds
   // `read`, so an mcp-only token learns which tools it may call, not which
   // commit is deployed.
-  register('get_server_info', async () => {
-    const info = buildServerInfo(auth, fallbackBaseUrl, baseUrl ? 'streamable-http' : 'stdio');
-    return {
-      content: [{ type: 'text', text: JSON.stringify(info, null, 2) }],
-    };
-  });
+  register('get_server_info', async () =>
+    jsonResult(buildServerInfo(auth, fallbackBaseUrl, baseUrl ? 'streamable-http' : 'stdio')),
+  );
 
   return server;
 }

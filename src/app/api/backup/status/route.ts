@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/server/singleton';
-import { checkScope } from '@/app/api/_helpers';
+import { checkScope, resolveStashId } from '@/app/api/_helpers';
 import {
   BACKUP_UNHEALTHY_THRESHOLD,
   isBackupConfigured,
@@ -18,7 +18,12 @@ export async function GET(req: NextRequest) {
   const db = getDb();
   const settings = readBackupSettings(db);
   const health = readBackupHealth(db);
-  const stashId = req.nextUrl.searchParams.get('stashId');
+  // The state outlives the stash (pending deletion): an ID that is not in the
+  // store is used as given.
+  const idParam = req.nextUrl.searchParams.get('stashId');
+  const resolved = idParam ? resolveStashId(idParam) : undefined;
+  if (resolved && 'error' in resolved) return resolved.error;
+  const stashId = resolved?.id ?? idParam;
 
   const states = stashId
     ? [db.getBackupState(stashId)].filter((s) => s !== null)

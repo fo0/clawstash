@@ -91,6 +91,11 @@ const McpMetadataSchema = z
     message: `Metadata nesting cannot exceed ${MAX_METADATA_DEPTH} levels`,
   });
 
+/** The one wording for every tool that takes a stash ID (resolved in mcp-server.ts). */
+const StashIdSchema = z
+  .string()
+  .describe('Stash ID: full, or short as lists show it (8+ characters)');
+
 // ---------------------------------------------------------------------------
 // Tool definition type
 // ---------------------------------------------------------------------------
@@ -132,8 +137,7 @@ export const TOOL_DEFS = [
     scope: 'write',
     description: `Create a new stash with one or more files.
 
-Returns a confirmation with the stash ID and file list (no echoed content, to save tokens).
-Use read_stash or read_stash_file afterwards if you need to verify stored content.
+Returns the full stash ID, version, name and file names; nothing else is echoed.
 
 Tips:
 - Set a descriptive 'name' and 'description' so the stash is easy to find later via search.
@@ -167,64 +171,54 @@ Tips:
         'Arbitrary key-value metadata (e.g. {"model": "claude", "agent_id": "abc", "purpose": "code review"})',
       ),
     }),
-    returns:
-      '{ id, name, description, tags, archived, metadata, total_size, files: [{ filename, language, size, attachment, encoding, updated_at }], version, created_at }',
+    returns: '{ id, version, name, files: string[] } — the full ID and the names to check',
   },
   {
     name: 'read_stash',
     scope: 'read',
-    description: `Retrieve a stash by ID. Returns stash metadata, tags, and a file list with sizes.
+    description: `Retrieve a stash by ID: name, full description, tags, metadata, version, dates, total_size and the file list (filename, language, size, updated_at = last change of that file).
 
-By default, file content is NOT included to save tokens. The response includes:
-- Stash metadata (name, description, tags, metadata)
-- total_size: sum of all file sizes (characters for text, decoded bytes for base64 files; use this to decide if include_content=true is feasible)
-- files: list with filename, language, size, attachment, encoding and updated_at (last change of that file) per file
+Sizes are characters for text, decoded bytes for base64 files. Fields that are empty or at their default (archived=false, attachment=false, encoding "utf8") are left out.
 
-To get file content:
+File content is NOT included by default:
 - For specific files: use read_stash_file (recommended, most token-efficient).
-- For all files at once: set include_content=true (only recommended when total_size is small, e.g. < 10000 characters). Binary files (encoding "base64") are listed without content even then — read them with read_stash_file.`,
+- For all files at once: set include_content=true (only when total_size is small, e.g. < 10000 characters). Binary files (encoding "base64") are listed without content even then — read them with read_stash_file.`,
     schema: z.object({
-      id: z.string().describe('The stash ID (UUID format)'),
+      id: StashIdSchema,
       include_content: z
         .boolean()
         .optional()
         .describe(
-          'If true, includes full file content in response. Default: false (returns file list with sizes only). Use read_stash_file for selective access.',
+          'If true, includes full file content. Default: false (file list with sizes only).',
         ),
     }),
     returns:
-      '{ id, name, description, tags, archived, metadata, version, created_at, updated_at, total_size, files: [{ filename, language, size, attachment, encoding, updated_at, content? }] }',
+      '{ id, name?, description?, tags?, archived?, backup_enabled?, metadata?, version, created_at, updated_at, total_size, files: [{ filename, language?, size, attachment?, encoding?, updated_at, content? }] } — an absent field is empty or at its default (archived false, backup_enabled true, attachment false, encoding "utf8")',
   },
   {
     name: 'read_stash_file',
     scope: 'read',
-    description: `Read the content of a specific file within a stash. This is the most token-efficient way to access file content.
+    description: `Read one file of a stash, content included. This is the most token-efficient way to access file content; search results and read_stash name the files.
 
-Use read_stash first (without include_content) to see the file list, then use this tool to read only the files you need.
-
-Returns the file content along with filename, language, size, attachment, encoding and updated_at. When encoding is "base64" the content is the standard base64 of the file's bytes — decode it before use.`,
+Returns the content along with filename, language, size and updated_at. When encoding "base64" is given, the content is the standard base64 of the file's bytes — decode it before use.`,
     schema: z.object({
-      id: z.string().describe('The stash ID (UUID format)'),
+      id: StashIdSchema,
       filename: z
         .string()
         .describe(
-          'Exact filename to read (as shown in the file list from read_stash or list_stashes)',
+          'Exact filename to read (as shown by read_stash, list_stashes or search_stashes)',
         ),
     }),
-    returns: '{ filename, language, size, attachment, encoding, updated_at, content }',
+    returns: '{ filename, language?, size, attachment?, encoding?, updated_at, content }',
   },
   {
     name: 'list_stashes',
     scope: 'read',
-    description: `List stashes with optional filtering. Returns summaries only (name, description, tags, version, archive flag, file names with sizes) — no file content or metadata.
+    description: `List stashes with optional filtering. Returns one short item per stash: short ID, name, shortened description, tags, date of the last update, file names (the first 5, then file_count). read_stash has the rest.
 
-Ordered by last update, newest first. Results are paginated (default: 50 per page, maximum 1000). Use the 'total' field in the response to determine if more pages are available.
+Ordered by last update, newest first. Results are paginated (default: 50 per page, maximum 1000). Use 'total' to determine if more pages are available.
 
-To get full details for a specific stash, use read_stash with its ID.
-To read file content, use read_stash_file.
-To search by text content, use search_stashes (this tool's 'search' parameter routes to the same ranked full-text search).
-
-File sizes (characters for text, decoded bytes for base64 files) are included to help estimate content volume before reading.`,
+To search by text content, use search_stashes (this tool's 'search' parameter routes to the same ranked full-text search).`,
     schema: z.object({
       search: z
         .string()
@@ -248,15 +242,15 @@ File sizes (characters for text, decoded bytes for base64 files) are included to
         .optional()
         .describe('Results per page (default: 50, hard maximum: 1000; larger values are clamped)'),
     }),
-    returns: '{ stashes: StashListItem[], total: number }',
+    returns:
+      '{ total, stashes: [{ id, name?, description?, tags?, archived?, updated, files, file_count? }] } — archived only when true; with search the answer of search_stashes',
   },
   {
     name: 'update_stash',
     scope: 'write',
     description: `Update an existing stash. Only fields you provide will be changed — omitted fields remain unchanged.
 
-Returns a confirmation with updated metadata (no echoed file content, to save tokens).
-Use read_stash or read_stash_file afterwards if you need to verify changes.
+Returns the full stash ID, the new version, name and file names; nothing else is echoed.
 
 Important:
 - 'files' replaces ALL existing files (not a partial update). Include all files you want to keep.
@@ -265,7 +259,7 @@ Important:
 - 'metadata' replaces the entire metadata object.
 - To update only name/description, omit files/tags/metadata.`,
     schema: z.object({
-      id: z.string().describe('The stash ID to update'),
+      id: StashIdSchema,
       // Same caps as create_stash and the REST `UpdateStashSchema`. Without
       // them this tool was the one write path with no bound on name /
       // description size, so an MCP caller could persist an arbitrarily large
@@ -288,17 +282,16 @@ Important:
         'New metadata — replaces entire metadata object. Omit to keep current metadata.',
       ),
     }),
-    returns:
-      '{ id, name, description, tags, archived, metadata, total_size, files: [{ filename, language, size, attachment, encoding, updated_at }], version, updated_at }',
+    returns: '{ id, version, name, files: string[] } — the new version and the names to check',
   },
   {
     name: 'delete_stash',
     scope: 'write',
-    description: `Permanently delete a stash and all its files. This action cannot be undone.`,
+    description: `Permanently delete a stash and all its files. This action cannot be undone. The answer names the stash that went.`,
     schema: z.object({
-      id: z.string().describe('The stash ID to delete'),
+      id: StashIdSchema,
     }),
-    returns: 'Success message string',
+    returns: 'Success message string with the name and full ID of the deleted stash',
   },
   {
     name: 'archive_stash',
@@ -310,27 +303,25 @@ Use this to declutter without deleting stashes permanently:
 - archived=true → only archived stashes
 - read_stash by ID works regardless of the flag`,
     schema: z.object({
-      id: z.string().describe('The stash ID to archive or unarchive'),
+      id: StashIdSchema,
       archived: z.boolean().describe('true to archive, false to unarchive (restore to active)'),
     }),
-    returns: '{ id, name, archived, updated_at } — confirmation with new archive status',
+    returns: '{ id, name, archived } — confirmation with new archive status',
   },
   {
     name: 'search_stashes',
     scope: 'read',
-    description: `Full-text search across stash names, descriptions, tags, filenames, and file content (text files only — base64 file content is not indexed, their filenames are). Uses FTS5 with BM25 relevance ranking — results are sorted by best match, not recency.
+    description: `Full-text search across stash names, descriptions, tags, filenames, and file content (text files only — base64 file content is not indexed, their filenames are). Results are sorted by best match (BM25), not recency.
 
 This is the best tool for finding stashes when you don't know the ID.
 
 Search features:
-- Multi-word: "python config" finds stashes containing both words (AND logic).
+- Multi-word: "python config" finds stashes containing both words (AND logic). When no stash holds all words, a 'note' says so and the results hold at least one.
 - Stemming: "running" also matches "run", "runs", "runner" (Porter stemmer).
 - Prefix matching: partial words match automatically (e.g. "pyth" matches "python").
 - Punctuation inside a word: host names, IP addresses, versions and file names match as one phrase (e.g. "ai.example.com", "docker-compose.yml").
-- Ranked results: most relevant stashes appear first (BM25 scoring).
 
-Each result includes a relevance score and match snippets (with **highlighted** terms) showing where and why the stash matched. Use these to decide which stashes to read in detail.
-Use read_stash to get full stash metadata, or read_stash_file to read specific file content.`,
+Each result is a list_stashes item plus 'places': the matching lines with file:line and the heading above them. They often answer the question; otherwise read on with read_stash_file or read_stash.`,
     schema: z.object({
       query: z
         .string()
@@ -356,7 +347,7 @@ Use read_stash to get full stash metadata, or read_stash_file to read specific f
       page: z.number().optional().describe('Page number for pagination (default: 1)'),
     }),
     returns:
-      '{ stashes: SearchStashItem[], total: number, query: string } — each stash is a StashListItem plus relevance score and match snippets',
+      '{ total, note?, stashes: [{ ...item of list_stashes, places?: [{ line: "file:line", heading?, text }], snippet? }] } — best match first; snippet (with **highlighted** terms) when there are no places',
   },
   {
     name: 'list_tags',
