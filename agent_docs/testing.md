@@ -4,7 +4,7 @@ Framework, run command and layout live in `CLAUDE.md` -> _Testing_. This file ca
 
 ## Setup
 
-- **Framework:** vitest 5.x. Config: `vitest.config.ts` -- node environment, `@/*` alias mirroring `tsconfig.json`, typecheck off (that is `npx tsc --noEmit`'s job, kept separate so a type error never masquerades as a test failure).
+- **Framework:** vitest 5.x. Config: `vitest.config.ts` -- node environment, `@/*` alias mirroring `tsconfig.json`, 15 s per test, typecheck off (that is `npx tsc --noEmit`'s job, kept separate so a type error never masquerades as a test failure).
 - **Run:** `npm test` (single run, what CI runs) · `npm run test:watch` (watch mode) · `npx vitest run path/to/file.test.ts` (single file, the targeted check after a change).
 - **Collection:** `src/**/*.{test,spec}.{ts,tsx}` -- tests live in colocated `__tests__/` folders next to the module under test, not in a top-level `tests/` tree.
 
@@ -12,6 +12,9 @@ Framework, run command and layout live in `CLAUDE.md` -> _Testing_. This file ca
 
 - Unit tests with a mocked DB or mocked `fetch`. No real network, no paid-API calls, no writes to a production database.
 - Server-side suites build their own throwaway SQLite instance rather than reusing the app singleton -- `getDb()` is `globalThis`-backed and would leak state between files.
+- The knowledge builder does not run in tests. A suite that needs ties, facts or map places writes its stashes and calls `runBuilderToEnd(db)` (`src/server/knowledge/builder.ts`).
+- Migrations are tested on a store as an older version left it: `src/server/__tests__/fixtures/schema-14.sql`, filled by `store-14.ts`. A migration that changes existing tables gets such a test.
+- `src/app/api/__tests__/fixtures/list-answers.json` and `src/server/__tests__/fixtures/graph-14.json` hold answers older clients rely on. A difference there is a break of the interface, not a fixture to renew.
 - React component tests use `@testing-library/react` + `jsdom`; DOM assertions go through `@testing-library/dom`.
 
 ## Constraints

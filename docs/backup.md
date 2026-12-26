@@ -98,11 +98,11 @@ The other way to keep a copy: **Settings → Storage** downloads the whole store
 | `map_places.json`          | which stash stands in which cell of the map                  |
 | `manifest.json`            | time of the export and version of the format                 |
 
-An import **replaces** all stashes. A ZIP that cannot be read is refused and leaves the store as it was.
+An import **replaces** all stashes. A ZIP that cannot be read, or is larger than 100 MB, is refused and leaves the store as it was.
 
 `stash_links.json`, `map_places.json` and `started_at` are optional, so an export of an older server still imports. A link or place that cannot be kept is skipped instead of failing the import: an unknown stash, an unknown kind, a stash linked to itself, more than 20 links on one stash, a cell or stash placed twice. The answer counts them in `imported.skipped` (`{ "links": 0, "places": 0 }`). Either file may hold at most 64 MB of JSON.
 
-Not in the ZIP: tokens, sessions, the access log, the backup settings, and everything the server derives from the stashes itself.
+Not in the ZIP: tokens, sessions, the access log, the backup settings, the date up to which changes have been seen, and everything the server derives from the stashes itself. An import empties the access log and leaves the others as they are. What is derived is built again in the background; until then `GET /api/overview` answers `ready: false`.
 
 ## Security
 
