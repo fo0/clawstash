@@ -4,32 +4,25 @@
  *
  * The `mermaid` library is loaded lazily via dynamic import so it stays
  * out of the initial JS bundle (Next.js auto-code-splits dynamic imports).
- * The lib is initialized exactly once on first use.
+ * The lib is initialized on first use, and again only when a diagram asks for
+ * other colours than the one before it.
  */
-import type { default as MermaidApi } from 'mermaid';
+import type { default as MermaidApi, MermaidConfig } from 'mermaid';
 import { sanitizeSvg } from './svg-sanitize';
+
+/**
+ * Look of a diagram. Only this: the caller has no way to the security settings.
+ * `fontFamily` is needed where the page around the diagram has another font than
+ * `<body>`: Mermaid measures its labels there.
+ */
+export type MermaidTheme = Pick<MermaidConfig, 'theme' | 'look' | 'themeVariables' | 'fontFamily'>;
 
 let mermaidPromise: Promise<typeof MermaidApi> | null = null;
 
 async function loadMermaid(): Promise<typeof MermaidApi> {
   if (!mermaidPromise) {
     mermaidPromise = import('mermaid')
-      .then((mod) => {
-        const mermaid = mod.default;
-        // Initialized exactly once with the dark theme. Mermaid applies the
-        // theme at `initialize()` time, so a future light/auto theme toggle
-        // cannot just flip a CSS variable — it would need a re-`initialize()`
-        // plus a forced re-render (re-hydration) of every already-rendered
-        // diagram. No theme toggle exists today, so this is a known
-        // limitation, not a behavioral bug.
-        mermaid.initialize({
-          startOnLoad: false,
-          theme: 'dark',
-          securityLevel: 'strict',
-          fontFamily: 'inherit',
-        });
-        return mermaid;
-      })
+      .then((mod) => mod.default)
       .catch((err) => {
         // Reset the cache so a future render can retry the dynamic import.
         // Without this, a transient chunk-load failure poisons all subsequent
@@ -39,6 +32,28 @@ async function loadMermaid(): Promise<typeof MermaidApi> {
       });
   }
   return mermaidPromise;
+}
+
+let themeInUse: string | null = null;
+
+/**
+ * Mermaid applies its theme at `initialize()` time, for every render after it.
+ * So this may only run inside the render chain below. A diagram that is already
+ * drawn keeps its colours: on a theme switch the caller renders it again.
+ */
+function applyTheme(mermaid: typeof MermaidApi, theme: MermaidTheme = { theme: 'dark' }): void {
+  const key = JSON.stringify(theme);
+  if (key === themeInUse) return;
+  mermaid.initialize({
+    fontFamily: 'inherit',
+    ...theme,
+    startOnLoad: false,
+    securityLevel: 'strict',
+    // Callers show the error themselves; without this Mermaid also leaves an
+    // error drawing at the end of <body>.
+    suppressErrorRendering: true,
+  });
+  themeInUse = key;
 }
 
 export interface MermaidRenderResult {
@@ -71,17 +86,24 @@ let renderChain: Promise<unknown> = Promise.resolve();
  * Calls are serialized globally: a render only starts once the previous one
  * has settled, so concurrent callers cannot corrupt Mermaid's shared state.
  *
+ * `theme` gives the diagram another look than the default dark one. It stands
+ * beside the source, never in it, so nobody reads, copies or saves it.
+ *
  * Every result passes through `sanitizeSvg()` before it reaches a caller: this
  * is the single funnel in front of all `dangerouslySetInnerHTML` sites for
  * diagrams, so the defense-in-depth pass belongs here rather than in each
  * component.
  */
-export async function renderMermaid(code: string): Promise<MermaidRenderResult> {
+export async function renderMermaid(
+  code: string,
+  theme?: MermaidTheme,
+): Promise<MermaidRenderResult> {
   const trimmed = code.trim();
   if (!trimmed) return { error: 'Empty diagram source' };
   const run = renderChain.then(async (): Promise<MermaidRenderResult> => {
     try {
       const mermaid = await loadMermaid();
+      applyTheme(mermaid, theme);
       const { svg } = await mermaid.render(uniqueId(), trimmed);
       return { svg: sanitizeSvg(svg) };
     } catch (err) {

@@ -147,4 +147,30 @@ describe('hydrateMermaidPlaceholders', () => {
     expect(el.textContent).toContain('Invalid source encoding');
     expect(mockRender).not.toHaveBeenCalled();
   });
+
+  it('draws again only when the theme changed, and drops the older result', async () => {
+    const resolvers: Array<(r: { svg: string }) => void> = [];
+    mockRender.mockImplementation(() => new Promise((res) => resolvers.push(res)));
+    root.innerHTML = placeholderHtml('g');
+    const el = root.querySelector<HTMLElement>('.mermaid-placeholder')!;
+    const dark = () => ({ theme: 'dark' as const });
+    const light = () => ({ theme: 'default' as const });
+
+    hydrateMermaidPlaceholders(root, dark);
+    hydrateMermaidPlaceholders(root, dark);
+    expect(mockRender.mock.calls).toEqual([['g', { theme: 'dark' }]]);
+
+    hydrateMermaidPlaceholders(root, light);
+    expect(mockRender).toHaveBeenCalledTimes(2);
+    resolvers[0]({ svg: '<svg>dark</svg>' });
+    await flush();
+    expect(el.innerHTML).toBe('');
+    resolvers[1]({ svg: '<svg>light</svg>' });
+    await flush();
+    expect(el.textContent).toBe('light');
+
+    // The drawing stands until the next one is there.
+    hydrateMermaidPlaceholders(root, dark);
+    expect(el.textContent).toBe('light');
+  });
 });

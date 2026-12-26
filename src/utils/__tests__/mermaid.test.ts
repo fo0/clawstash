@@ -104,4 +104,38 @@ describe('renderMermaid', () => {
     expect(await first).toEqual({ error: 'first failed' });
     expect(await second).toEqual({ svg: '<svg>second</svg>' });
   });
+
+  it('sets the library up once while no diagram has a theme of its own', async () => {
+    renderImpl.mockResolvedValue({ svg: '<svg>ok</svg>' });
+    const { renderMermaid } = await import('../mermaid');
+    await Promise.all([renderMermaid('a'), renderMermaid('b')]);
+    expect(initializeImpl).toHaveBeenCalledTimes(1);
+    expect(initializeImpl).toHaveBeenCalledWith({
+      startOnLoad: false,
+      theme: 'dark',
+      securityLevel: 'strict',
+      fontFamily: 'inherit',
+      suppressErrorRendering: true,
+    });
+  });
+
+  it('applies a theme for its own render only, and never in the source', async () => {
+    const seen: string[] = [];
+    let theme = '';
+    initializeImpl.mockImplementation((config: { theme: string }) => {
+      theme = config.theme;
+    });
+    renderImpl.mockImplementation((_id: string, code: string) => {
+      seen.push(`${code}:${theme}`);
+      return Promise.resolve({ svg: '<svg>ok</svg>' });
+    });
+    const { renderMermaid } = await import('../mermaid');
+    await Promise.all([
+      renderMermaid('a', { theme: 'base' }),
+      renderMermaid('b', { theme: 'base' }),
+      renderMermaid('c'),
+    ]);
+    expect(seen).toEqual(['a:base', 'b:base', 'c:dark']);
+    expect(initializeImpl).toHaveBeenCalledTimes(2);
+  });
 });

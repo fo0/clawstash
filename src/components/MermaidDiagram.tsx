@@ -5,7 +5,7 @@ import {
   type ReactZoomPanPinchContentRef,
   type ReactZoomPanPinchRef,
 } from 'react-zoom-pan-pinch';
-import { renderMermaid } from '../utils/mermaid';
+import { renderMermaid, type MermaidTheme } from '../utils/mermaid';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import {
   MIN_SCALE,
@@ -24,6 +24,8 @@ interface Props {
    * subsequent renders. Omit for transient/preview cases.
    */
   storageKey?: string;
+  /** Other colours than the default dark ones. Must keep its identity while they are the same. */
+  theme?: MermaidTheme;
 }
 
 interface RenderState {
@@ -41,7 +43,7 @@ const PERSIST_DEBOUNCE_MS = 300;
  *
  * Lazy-loads the `mermaid` library on first use, displays an inline error
  * block on syntax/render failure (no app crash), and re-renders when the
- * `code` prop changes.
+ * `code` or `theme` prop changes.
  *
  * Controls:
  * - Toolbar: − / zoom% / + / Fit / 1:1 / Reset / Fullscreen
@@ -51,7 +53,7 @@ const PERSIST_DEBOUNCE_MS = 300;
  * - Keyboard (when viewer has focus or is fullscreen):
  *   `+` / `=` zoom in, `-` zoom out, `0` fit, `f` toggle fullscreen, `Esc` exit fullscreen
  */
-export default function MermaidDiagram({ code, className, storageKey }: Props) {
+export default function MermaidDiagram({ code, className, storageKey, theme }: Props) {
   const [state, setState] = useState<RenderState>({ loading: true });
   const [scale, setScale] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -69,19 +71,19 @@ export default function MermaidDiagram({ code, className, storageKey }: Props) {
   // cleanup: Esc, toolbar toggle, backdrop click, `f` key, unmount).
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
-  // Render mermaid SVG (lazy-loaded). Re-runs on `code` change.
+  // Render mermaid SVG (lazy-loaded). Re-runs on `code` and `theme` change.
   useEffect(() => {
     let cancelled = false;
     setState({ loading: true });
     initializedRef.current = false;
-    renderMermaid(code).then((result) => {
+    renderMermaid(code, theme).then((result) => {
       if (cancelled) return;
       setState({ loading: false, svg: result.svg, error: result.error });
     });
     return () => {
       cancelled = true;
     };
-  }, [code]);
+  }, [code, theme]);
 
   // Compute the scale that fits the diagram fully within the transform
   // wrapper on BOTH axes. Reads layout (un-transformed) dimensions from the
