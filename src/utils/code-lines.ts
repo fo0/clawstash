@@ -31,9 +31,12 @@ export function splitHighlightedLines(html: string): string[] {
   const open: { tag: string; name: string }[] = [];
   let current = '';
   let last = 0;
+  // Whether the line at hand holds anything but tags.
+  let hasText = false;
 
   for (const match of html.matchAll(TOKEN_RE)) {
     const token = match[0];
+    hasText ||= match.index > last;
     current += html.slice(last, match.index);
     last = match.index + token.length;
 
@@ -45,6 +48,7 @@ export function splitHighlightedLines(html: string): string[] {
         .join('');
       lines.push(current + closers);
       current = open.map((t) => t.tag).join('');
+      hasText = false;
     } else if (token.startsWith('</')) {
       open.pop();
       current += token;
@@ -56,11 +60,8 @@ export function splitHighlightedLines(html: string): string[] {
       current += token;
     }
   }
+  hasText ||= html.length > last;
   current += html.slice(last);
-  lines.push(current);
-
-  if (lines.length > 1 && lines[lines.length - 1].replace(/<[^>]*>/g, '') === '') {
-    lines.pop();
-  }
+  if (hasText || lines.length === 0) lines.push(current);
   return lines;
 }

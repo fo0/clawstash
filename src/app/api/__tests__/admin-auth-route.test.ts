@@ -91,3 +91,18 @@ describe('POST /api/admin/auth rate limit', () => {
     }
   });
 });
+
+describe('POST /api/admin/auth password', () => {
+  it('takes the password and nothing that only begins or ends like it', async () => {
+    vi.stubEnv('LOGIN_GLOBAL_MAX', '0');
+    try {
+      const right = 'correct horse battery staple';
+      const headers = { 'x-forwarded-for': '192.0.2.77' };
+      const guesses = [right.slice(0, -1), `${right}\0`, `${right} `, right.toUpperCase(), 'c'];
+      for (const guess of guesses) expect((await login(guess, headers)).status).toBe(401);
+      expect((await login(right, headers)).status).toBe(200);
+    } finally {
+      vi.stubEnv('LOGIN_GLOBAL_MAX', '');
+    }
+  });
+});

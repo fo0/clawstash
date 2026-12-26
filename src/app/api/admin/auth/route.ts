@@ -19,6 +19,21 @@ const LoginBodySchema = z.object({
 /** Read before anyone is known, so far below what a stash may take. */
 const MAX_LOGIN_BODY = 1024 * 1024;
 
+/**
+ * Compares without stopping at the first difference. Both sides are filled up
+ * to one length, which `timingSafeEqual` asks for, so a guess of the wrong
+ * length takes the same way as one of the right length.
+ */
+function sameText(a: string, b: string): boolean {
+  const [left, right] = [Buffer.from(a), Buffer.from(b)];
+  const length = Math.max(left.length, right.length);
+  const same = crypto.timingSafeEqual(
+    Buffer.concat([left], length),
+    Buffer.concat([right], length),
+  );
+  return same && left.length === right.length;
+}
+
 // Rate-limit state lives in an in-memory Map; this route MUST run on the
 // Node runtime so the route handler can share state with itself across
 // requests (Edge runtime has per-request isolation).
@@ -60,9 +75,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const inputHash = crypto.createHash('sha256').update(inputPassword).digest();
-  const storedHash = crypto.createHash('sha256').update(password).digest();
-  if (!crypto.timingSafeEqual(inputHash, storedHash)) {
+  if (!sameText(inputPassword, password)) {
     return NextResponse.json({ error: 'Invalid password' }, { status: 401 });
   }
 

@@ -46,7 +46,7 @@ describe('splitHighlightedLines', () => {
       expect(opens).toBe(closes);
     }
     // The text survives unchanged once the tags are gone.
-    const text = lines.map((l) => l.replace(/<[^>]*>/g, '')).join('\n');
+    const text = lines.map((l) => l.split(/<[^>]*>/).join('')).join('\n');
     expect(text).toBe(code.replace(/\n$/, ''));
   });
 });
