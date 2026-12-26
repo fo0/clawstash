@@ -49,21 +49,21 @@ export class NameIndex {
     return this.places.size;
   }
 
-  has(id: string): boolean {
-    return this.places.has(id);
-  }
-
   /** Adds a stash, or gives it another name. */
   set(id: string, name: string): void {
-    const old = this.places.get(id);
-    old?.unread?.delete(id);
-    old?.full?.full!.delete(id);
-    old?.head?.head!.delete(id);
-
+    this.delete(id);
     const first = WORD.exec(comparable(name))?.[0] ?? '';
     const unread = this.unread.get(first) ?? new Map<string, string>();
     this.unread.set(first, unread.set(id, name));
     this.places.set(id, { unread });
+  }
+
+  delete(id: string): void {
+    const place = this.places.get(id);
+    place?.unread?.delete(id);
+    place?.full?.full!.delete(id);
+    place?.head?.head!.delete(id);
+    this.places.delete(id);
   }
 
   /** The stashes a text names. A name that several stashes have tells none of them. */

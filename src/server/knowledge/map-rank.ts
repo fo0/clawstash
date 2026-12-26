@@ -33,8 +33,11 @@ export interface Ranked {
   near: ReadonlyMap<string, number>;
 }
 
+/** What a tie counts by. */
+type RankedTie = Pick<Tie, 'id' | 'weight'> & { ended?: boolean };
+
 /** Ties to ended stashes do not count: nothing of them is seen on the map. */
-export function rankOf(id: string, reads = 0, ties: readonly Tie[] = []): Ranked {
+export function rankOf(id: string, reads = 0, ties: readonly RankedTie[] = []): Ranked {
   const near = ties
     .filter(({ ended }) => !ended)
     .sort((a, b) => b.weight - a.weight)
@@ -118,9 +121,13 @@ function coveredBy(mains: readonly Ranked[]): Map<string, number> {
  * far as it is stronger than the one the other stash hangs on.
  */
 function gainOf({ id, rank, near }: Ranked, covered: ReadonlyMap<string, number>): number {
-  const lost = [...near]
-    .slice(0, RANKED_TIES)
-    .reduce((sum, [other, w]) => sum + Math.min(covered.get(other) ?? 0, TIE_LOSS * w), 0);
+  let lost = 0;
+  let ties = 0;
+  // Asked for every stash and each place on the map: no copy of all its ties.
+  for (const [other, weight] of near) {
+    if (ties++ === RANKED_TIES) break;
+    lost += Math.min(covered.get(other) ?? 0, TIE_LOSS * weight);
+  }
   return (rank - TIE_SHARE * lost) * (1 - LEAF_LOSS * (covered.get(id) ?? 0));
 }
 

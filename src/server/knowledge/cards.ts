@@ -1,12 +1,17 @@
 import type Database from 'better-sqlite3';
 import type { StateSource } from '../../knowledge-types';
 import { safeParseMetadata } from '../stores/_parsers';
-import { MAX_STATE_LENGTH } from '../validation';
 import { changedAtSql } from './changed-at';
 import { endedSql } from './ended';
 import { cut } from './rules/caps';
 import type { ShortNames } from './short-names';
 import { agentState } from './state';
+
+/**
+ * `MAX_STATE_LENGTH` once more: `validation.ts` brings Zod, and the start of the
+ * server would wait 25 ms for it.
+ */
+const MAX_STATE = 500;
 
 /** What every view of a stash shows, whatever it is listed for. */
 export interface StashCard {
@@ -51,7 +56,7 @@ export class StashCards {
     return new Map(
       rows.map((row) => {
         // `metadata` itself has no limit, and a list shows many of these.
-        const own = cut(agentState(safeParseMetadata(row.metadata)), MAX_STATE_LENGTH);
+        const own = cut(agentState(safeParseMetadata(row.metadata)), MAX_STATE);
         const state = own || row.sentence || '';
         const card: StashCard = {
           id: row.id,

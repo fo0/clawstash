@@ -36,7 +36,7 @@ const logged = () =>
   errors.mock.calls.map(([line]) => String(line)).filter((line) => !line.startsWith('[DB]'));
 
 const WORDS = ['harbour', 'lighthouse', 'ferry', 'island', 'tide', 'boat'];
-/** As a server without an index has left it. */
+/** As a server without an index has left it, but for the names: the first slice is a stash. */
 function fill(db: ClawStashDB, count = 8): string[] {
   const ids = Array.from({ length: count }, (_, i) => {
     const [a, b, c] = [WORDS[i % 6], WORDS[(i + 1) % 6], WORDS[(i * i) % 6]];
@@ -45,6 +45,7 @@ function fill(db: ClawStashDB, count = 8): string[] {
     return db.createStash({ name, tags: [a, c], files: [{ filename: 'README.md', content }] }).id;
   });
   db.knowledge.index.clear();
+  db.knowledge.index.readNames();
   return ids;
 }
 
@@ -89,6 +90,19 @@ describe('the first build', () => {
     finish();
     expect(derived(db).places.length).toBeGreaterThan(0);
     expect(logged()).toEqual([]);
+  });
+
+  it('reads the names of all stashes in a slice of its own', () => {
+    fill(open());
+    const db = open();
+    const { index } = db.knowledge;
+    const write = vi.spyOn(index, 'write');
+    startBuilder(db);
+    vi.advanceTimersByTime(500);
+    expect(write).not.toHaveBeenCalled();
+    expect(index.readNames()).toBe(false);
+    vi.advanceTimersToNextTimer();
+    expect(write).toHaveBeenCalledTimes(1);
   });
 
   it('rests as long as a slice took', () => {

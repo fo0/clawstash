@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ClawStashDB } from '../../db';
 import { shortNames } from '../short-names';
+import { randomNumbers } from './map-fixture';
 
 const signs = (...names: string[]) => [
   ...shortNames(names.map((name, i) => ({ id: String(i), name }))).values(),
@@ -77,14 +78,42 @@ describe('ShortNames', () => {
     db.close();
   });
 
+  it('ends the same after many writes as when all names are read at once', () => {
+    const db = new ClawStashDB(':memory:');
+    const words = ['Report', 'report', 'Disks', 'Plan', 'v2', 'May', ''];
+    const random = randomNumbers(7);
+    const pick = <T>(from: readonly T[]) => from[Math.floor(random() * from.length)];
+    const name = () => [1, 2, 3].map(() => pick(words)).join(pick([' — ', ': ', ' ']));
+    const read = db.knowledge.db.prepare('SELECT id, name FROM stashes');
+    const all = () => read.all() as { id: string; name: string }[];
+    for (let i = 0; i < 300; i++) {
+      const stashes = all();
+      const chance = stashes.length < 4 ? 0 : random();
+      if (chance < 0.4) db.createStash({ name: name(), files: [] });
+      else if (chance < 0.7) db.updateStash(pick(stashes).id, { name: name() });
+      else db.deleteStash(pick(stashes).id);
+      const now = all();
+      const signs = now.map(({ id }) => [id, db.knowledge.names.get(id)]);
+      expect(new Map(signs as [string, string][])).toEqual(shortNames(now));
+    }
+    db.close();
+  });
+
   it('follows the writes of another process', () => {
     const dir = mkdtempSync(join(tmpdir(), 'clawstash-names-'));
     const web = new ClawStashDB(join(dir, 'store.db'));
     const stdio = new ClawStashDB(join(dir, 'store.db'));
     const { id } = web.createStash({ name: 'Report — disks', files });
     expect(web.knowledge.names.get(id)).toBe('Report');
-    stdio.createStash({ name: 'Report — memory', files });
+    const other = stdio.createStash({ name: 'Report — memory', files }).id;
     expect(web.knowledge.names.get(id)).toBe('disks');
+    stdio.updateStash(other, { name: 'Memory' });
+    expect([web.knowledge.names.get(id), web.knowledge.names.get(other)]).toEqual([
+      'Report',
+      'Memory',
+    ]);
+    stdio.deleteStash(other);
+    expect(web.knowledge.names.get(other)).toBe('');
     web.close();
     stdio.close();
     rmSync(dir, { recursive: true, force: true });

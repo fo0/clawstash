@@ -1,6 +1,8 @@
 import type Database from 'better-sqlite3';
 import type { Stash } from '../db-types';
+import { FTS_MATCHES } from './fts';
 import { MIN_LENGTH, NameIndex, wordsOf } from './name-index';
+import { NameWatch } from './name-watch';
 import { splitName } from './rules/names';
 import { digest } from './rules/text';
 import { readForRules } from './stash-reader';
@@ -25,15 +27,25 @@ const MAX_HEAD_USES = 4;
  * far as the limits above reach.
  */
 export class Mentions {
-  private names = new NameIndex();
-  private version: unknown = null;
+  private readonly names = new NameIndex();
+  private readonly watch: NameWatch;
 
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: Database.Database) {
+    this.watch = new NameWatch(db, this.names);
+  }
+
+  /** Reads the names of all stashes, which `write` does otherwise. False when they are known. */
+  readNames(): boolean {
+    return this.watch.update();
+  }
 
   /** Replaces what the stash in row `n` of `stash_index` names in its text. */
   write(n: number, stash: Pick<Stash, 'id' | 'name'>, text: string): void {
-    if (!this.areNamesCurrent(stash.id)) this.readNames();
-    this.names.set(stash.id, stash.name);
+    this.watch.note(stash.id, stash.name);
+    // A delete tells this class nothing, but it shows in the number of names.
+    const total = this.db.prepare('SELECT COUNT(*) FROM stashes').pluck().get();
+    if (this.names.size !== total) this.watch.expire();
+    this.watch.update();
     this.replaceRows(n, stash.id, text);
   }
 
@@ -59,10 +71,9 @@ export class Mentions {
     }
   }
 
-  /** Forgets the names read so far. */
+  /** After an import: the names may be others. */
   clear(): void {
-    this.names = new NameIndex();
-    this.version = null;
+    this.watch.expire();
   }
 
   private replaceRows(n: number, id: string, text: string): void {
@@ -88,30 +99,6 @@ export class Mentions {
       ...(rare.length <= MAX_HEAD_USES ? rare : []),
     ]);
   }
-
-  /**
-   * Whether the names read so far are those of all other stashes. Names go
-   * without a word to this class by a delete, which shows in their number, and
-   * change by another process on the same file, which shows in `data_version`.
-   */
-  private areNamesCurrent(written: string): boolean {
-    const total = this.db.prepare('SELECT COUNT(*) FROM stashes').pluck().get();
-    const known = this.names.size + (this.names.has(written) ? 0 : 1);
-    return known === total && this.version === this.dataVersion();
-  }
-
-  private readNames(): void {
-    this.names = new NameIndex();
-    for (const row of this.db.prepare('SELECT id, name FROM stashes').iterate()) {
-      const { id, name } = row as { id: string; name: string };
-      this.names.set(id, name);
-    }
-    this.version = this.dataVersion();
-  }
-
-  private dataVersion(): unknown {
-    return this.db.prepare('PRAGMA data_version').pluck().get();
-  }
 }
 
 /** Whether the head of a name is rare enough in other texts to mean the stash. */
@@ -125,7 +112,7 @@ function textsSaying(db: Database.Database, phrase: string, id: string, limit: n
   const words = phrase.replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ');
   const match = `{description file_content} : "${words}"`;
   const ids = db
-    .prepare('SELECT stash_id FROM stashes_fts WHERE stashes_fts MATCH ? LIMIT ?')
+    .prepare(`SELECT c.c0 FROM ${FTS_MATCHES} WHERE stashes_fts MATCH ? LIMIT ?`)
     .pluck()
     .all(match, limit + 1) as string[];
   return ids.filter((other) => other !== id).slice(0, limit);

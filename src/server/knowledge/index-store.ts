@@ -67,6 +67,11 @@ export class IndexStore {
     if (oldName !== stash.name) this.mentions.searchAgain(stash);
   }
 
+  /** The part of the first `write` that takes longer the more stashes there are. False when done. */
+  readNames(): boolean {
+    return this.mentions.readNames();
+  }
+
   /** Stashes whose row is missing, of another version or of older rules. */
   stale(): string[] {
     return this.db

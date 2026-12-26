@@ -43,6 +43,12 @@ describe('names in a text', () => {
     index.set('b', 'Lighthouse log');
     expect([...index.namedIn('harbour log, lighthouse log').keys()]).toEqual(['a', 'b']);
     expect(index.size).toBe(2);
+    index.set('c', 'Harbour log');
+    index.delete('a');
+    expect([...index.namedIn('harbour log, lighthouse log').keys()]).toEqual(['c', 'b']);
+    index.delete('b');
+    expect([...index.namedIn('harbour log, lighthouse log').keys()]).toEqual(['c']);
+    expect(index.size).toBe(1);
   });
 
   it('finds a name within another one', () => {
@@ -126,8 +132,7 @@ describe('mentions', () => {
     vi.spyOn(db.knowledge.ties, 'compute').mockImplementation(() => {});
     const prepare = vi.spyOn(db.knowledge.db, 'prepare');
     const lookups = () =>
-      prepare.mock.calls.filter(([sql]) => sql.startsWith('SELECT stash_id FROM stashes_fts'))
-        .length;
+      prepare.mock.calls.filter(([sql]) => sql.startsWith('SELECT c.c0 FROM stashes_fts')).length;
     later();
     create('Tide');
     create('A B');

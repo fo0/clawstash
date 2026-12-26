@@ -1,8 +1,6 @@
 import type Database from 'better-sqlite3';
 import type { BelongsTo, Tie } from '../../knowledge-types';
-import type { StashCards } from './cards';
 import { endedSql } from './ended';
-import type { LinkStore } from './link-store';
 import {
   byCloseness,
   byRank,
@@ -16,6 +14,8 @@ import {
 } from './map-rank';
 import { countReads } from './reads';
 import { bestFreeCell, CELLS, place } from './rules/placement';
+import type { ShortNames } from './short-names';
+import { writeInTurn, type Slice } from './slices';
 import type { TieStore } from './tie-store';
 
 /** `app_settings` key: when main stashes were last compared with the others; ahead while paused. */
@@ -73,10 +73,9 @@ export class MapStore {
   private leaving = new Map<string, number>();
 
   constructor(
-    protected readonly db: Database.Database,
-    protected readonly cards: StashCards,
-    protected readonly ties: TieStore,
-    protected readonly links: LinkStore,
+    private readonly db: Database.Database,
+    private readonly names: ShortNames,
+    private readonly ties: TieStore,
   ) {}
 
   /**
@@ -84,14 +83,14 @@ export class MapStore {
    * nothing between two steps, so it may be dropped anywhere, and two processes
    * may run it at once: what is written is checked against the store as it is then.
    */
-  *refresh(): Generator<void, void> {
-    this.releaseEnded();
+  *refresh(): Generator<Slice, void> {
+    yield* this.releaseEnded();
     if (!this.isPassDue() && !this.hasRoom()) return;
     if (!hasTies(this.db)) return;
     yield;
     const ranking = yield* this.rank();
     if (this.places().length === 0) yield* this.placeFirst(ranking);
-    else this.settle(ranking);
+    else yield* writeInTurn(this.db, () => this.settle(ranking));
   }
 
   /**
@@ -160,16 +159,16 @@ export class MapStore {
     const others = ids.filter((id) => !mains.has(id));
     const parts = this.partsOf('stash_id', others);
     const belongs = new Map<string, BelongsTo>();
-    for (const [stash, ties] of this.ties.shownFor(others)) {
+    for (const [stash, ties] of this.ties.linesFor(others)) {
       const homes = ties
-        .map(({ id, weight, sign, why }) => {
+        .map(({ id, weight, why }) => {
           const isPart = parts.get(stash)?.has(id) ?? false;
-          return { id, isPart, isMain: mains.has(id), weight, sign, why };
+          return { id, isPart, isMain: mains.has(id), weight, why };
         })
         .filter(canBeHome);
       if (homes.length === 0) continue;
-      const { id, sign, why } = homes.reduce((a, b) => (byCloseness(b, a) < 0 ? b : a));
-      belongs.set(stash, { id, sign, why });
+      const { id, why } = homes.reduce((a, b) => (byCloseness(b, a) < 0 ? b : a));
+      belongs.set(stash, { id, sign: this.names.get(id), why });
     }
     return belongs;
   }
@@ -240,13 +239,13 @@ export class MapStore {
     return waiting !== undefined;
   }
 
-  private releaseEnded(): void {
+  private *releaseEnded(): Generator<Slice, void> {
     const now = Date.now();
     const ended = this.endedPlaces();
     const since = new Map(ended.map((id) => [id, this.leaving.get(id) ?? now]));
     this.leaving = since;
     if (![...since.values()].some(isOver)) return;
-    this.write(() => {
+    yield* writeInTurn(this.db, () => {
       for (const id of this.endedPlaces()) if (isOver(since.get(id) ?? now)) this.remove(id);
     });
 
@@ -260,13 +259,17 @@ export class MapStore {
   /** All running stashes, the strongest first. */
   private *rank(): Generator<void, Ranked[]> {
     const ids = this.runningIds();
+    const running = new Set(ids);
     yield;
     const ranking: Ranked[] = [];
     for (let i = 0; i < ids.length; i += RANK_SLICE) {
       const slice = ids.slice(i, i + RANK_SLICE);
-      const ties = this.ties.shownFor(slice);
+      const ties = this.ties.linesFor(slice);
       const reads = countReads(this.db, slice);
-      for (const id of slice) ranking.push(rankOf(id, reads.get(id), ties.get(id)));
+      for (const id of slice) {
+        const near = ties.get(id)?.filter((tie) => running.has(tie.id));
+        ranking.push(rankOf(id, reads.get(id), near));
+      }
       yield;
     }
     return ranking.sort(byRank);
@@ -280,11 +283,17 @@ export class MapStore {
   }
 
   /** An empty map: searches a cell for every main stash at once. */
-  private *placeFirst(ranking: Ranked[]): Generator<void, void> {
-    const chosen = pickMains(ranking, [], CELLS);
+  private *placeFirst(ranking: Ranked[]): Generator<Slice, void> {
+    const chosen: Ranked[] = [];
+    while (chosen.length < CELLS) {
+      const [next] = pickMains(ranking, chosen, 1);
+      if (!next) break;
+      chosen.push(next);
+      yield;
+    }
     if (chosen.length === 0) return;
     const cells = yield* place(chosen.length, linesBetween(chosen));
-    this.write(() => {
+    yield* writeInTurn(this.db, () => {
       if (this.places().length > 0) return;
       const running = new Set(this.runningIds());
       chosen.forEach(({ id }, i) => running.has(id) && this.put(id, cells[i]));
@@ -292,40 +301,36 @@ export class MapStore {
     });
   }
 
-  /** Main stashes that are there stay where they are, but for the swaps of the day. */
+  /**
+   * Main stashes that are there stay where they are, but for the swaps of the
+   * day. The caller holds the write lock, so that what is read is what is changed.
+   */
   private settle(ranking: Ranked[]): void {
-    this.write(() => {
-      const running = new Set(this.runningIds());
-      const ranked = ranking.filter(({ id }) => running.has(id));
-      const byId = new Map(ranked.map((stash) => [stash.id, stash]));
-      const placed = () => this.places().map(({ id, cell }) => ({ stash: byId.get(id), cell }));
-      const mains = () => placed().flatMap(({ stash }) => stash ?? []);
-      const add = (stash: Ranked) => {
-        const signs = placed();
-        const cell = bestFreeCell(
-          signs.map((sign) => sign.cell),
-          linesBetween([...signs.map((sign) => sign.stash), stash]),
-        );
-        if (cell !== null) this.put(stash.id, cell);
-      };
+    const running = new Set(this.runningIds());
+    const ranked = ranking.filter(({ id }) => running.has(id));
+    const byId = new Map(ranked.map((stash) => [stash.id, stash]));
+    const placed = () => this.places().map(({ id, cell }) => ({ stash: byId.get(id), cell }));
+    const mains = () => placed().flatMap(({ stash }) => stash ?? []);
+    const add = (stash: Ranked) => {
+      const signs = placed();
+      const cell = bestFreeCell(
+        signs.map((sign) => sign.cell),
+        linesBetween([...signs.map((sign) => sign.stash), stash]),
+      );
+      if (cell !== null) this.put(stash.id, cell);
+    };
 
-      for (const stash of pickMains(ranked, mains(), CELLS - placed().length)) add(stash);
-      if (!this.isPassDue()) return;
-      // Places without a date that makes sense get a day first.
-      const swaps = Number.isNaN(this.passAge()) ? 0 : MAX_SWAPS;
-      for (let i = 0; i < swaps; i++) {
-        const swap = swapFor(ranked, mains());
-        if (!swap) break;
-        this.remove(swap.leaves.id);
-        add(swap.comes);
-      }
-      this.savePass();
-    });
-  }
-
-  /** Takes the write lock at once, so that what `work` reads is what it changes. */
-  private write(work: () => void): void {
-    this.db.transaction(work).immediate();
+    for (const stash of pickMains(ranked, mains(), CELLS - placed().length)) add(stash);
+    if (!this.isPassDue()) return;
+    // Places without a date that makes sense get a day first.
+    const swaps = Number.isNaN(this.passAge()) ? 0 : MAX_SWAPS;
+    for (let i = 0; i < swaps; i++) {
+      const swap = swapFor(ranked, mains());
+      if (!swap) break;
+      this.remove(swap.leaves.id);
+      add(swap.comes);
+    }
+    this.savePass();
   }
 
   /**

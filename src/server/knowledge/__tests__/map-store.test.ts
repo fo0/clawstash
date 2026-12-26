@@ -420,6 +420,30 @@ describe('two processes on one file', () => {
     expect(store.places().size).toBe(20);
   });
 
+  it('wait for each other between two steps, not in one', () => {
+    store.addMany(30);
+    const { map } = store.db.knowledge;
+    const refreshWhileTheOtherWrites = () => {
+      const run = map.refresh();
+      other.db.knowledge.db.exec('BEGIN IMMEDIATE');
+      let step = run.next();
+      while (!step.done && step.value !== 'busy') step = run.next();
+      expect([step, run.next()]).toEqual(Array(2).fill({ done: false, value: 'busy' }));
+      other.db.knowledge.db.exec('COMMIT');
+      while (!run.next().done);
+      expect(store.places().size).toBe(20);
+    };
+    refreshWhileTheOtherWrites();
+    const [first, second] = store.places().keys();
+    store.db.deleteStash(first);
+    refreshWhileTheOtherWrites();
+    store.db.archiveStash(second, true);
+    store.refresh();
+    pass(MINUTE);
+    refreshWhileTheOtherWrites();
+    expect(store.places().has(second)).toBe(false);
+  });
+
   it('do not place what the other one deleted or ended meanwhile', () => {
     const ids = store.addMany(20);
     const run = store.db.knowledge.map.refresh();

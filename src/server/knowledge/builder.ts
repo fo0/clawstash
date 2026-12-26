@@ -1,5 +1,5 @@
-import type Database from 'better-sqlite3';
 import type { ClawStashDB } from '../db';
+import { writeInTurn, type Slice } from './slices';
 import { readForRules } from './stash-reader';
 
 const MINUTE = 60_000;
@@ -18,9 +18,6 @@ const IDLE_DELAY = HOUR;
 const PASS_KEY = 'knowledge_pass';
 /** Which words are rare changes with the store, so ties are computed anew once a day. */
 const PASS_EVERY = 24 * HOUR;
-
-/** `busy`: another process writes, the same slice comes again. */
-type Slice = 'busy' | void;
 
 export interface Builder {
   /** Something may need building. Called after every write, so it must be cheap. */
@@ -134,7 +131,9 @@ function* build(db: ClawStashDB, failed: Set<string>): Generator<Slice, void> {
   const began = new Date().toISOString();
   const uses = new Map<string, number>();
 
-  yield* forEach(index.stale(), (id) => {
+  const stale = index.stale();
+  if (stale.length > 0 && index.readNames()) yield;
+  yield* forEach(stale, (id) => {
     const stash = index.isStale(id) ? readForRules(sqlite, id) : null;
     if (!stash) return;
     index.write(stash, uses);
@@ -152,8 +151,7 @@ function* build(db: ClawStashDB, failed: Set<string>): Generator<Slice, void> {
     ties.compute(id);
   });
   if (isPass) {
-    const save = () => db.setAppSetting(PASS_KEY, new Date().toISOString());
-    while (!writeNow(sqlite, save)) yield 'busy';
+    yield* writeInTurn(sqlite, () => db.setAppSetting(PASS_KEY, new Date().toISOString()));
   }
 
   yield* map.refresh();
@@ -163,7 +161,7 @@ function* build(db: ClawStashDB, failed: Set<string>): Generator<Slice, void> {
     for (const id of ids) {
       if (failed.has(id)) continue;
       try {
-        while (!writeNow(sqlite, () => work(id))) yield 'busy';
+        yield* writeInTurn(sqlite, () => work(id));
       } catch (err) {
         failed.add(id);
         if (failures++ === 0) console.error(`[knowledge] builder failed at stash ${id}:`, err);
@@ -181,24 +179,4 @@ function isPassDue(db: ClawStashDB): boolean {
   // Also without a pass so far, and when the clock was ahead then.
   if (age >= 0 && age < PASS_EVERY) return false;
   return db.knowledge.index.isWrittenSince(last);
-}
-
-/**
- * One transaction that holds the write lock from its start. False when another
- * process holds it: waiting here would stop every request of this one.
- */
-function writeNow(sqlite: Database.Database, work: () => void): boolean {
-  const patience = sqlite.pragma('busy_timeout', { simple: true });
-  sqlite.pragma('busy_timeout = 0');
-  try {
-    sqlite.transaction(work).immediate();
-    return true;
-  } catch (err) {
-    if (err instanceof Error && 'code' in err && String(err.code).startsWith('SQLITE_BUSY')) {
-      return false;
-    }
-    throw err;
-  } finally {
-    sqlite.pragma(`busy_timeout = ${patience}`);
-  }
 }

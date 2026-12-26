@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ClawStashDB, type Stash } from '../../db';
+import { MAX_STATE_LENGTH } from '../../validation';
 import type { ChangedStash, Tie } from '../../../knowledge-types';
 
 /** The facade: when it is told of a write, and what it puts together. */
@@ -181,7 +182,7 @@ describe('describe', () => {
   it('shows no more of a state than one may have', () => {
     // `metadata` takes a text of any length.
     const id = create('Log', { metadata: { state: 'x'.repeat(100_000) } });
-    expect(db.knowledge.describe([id]).get(id)!.state).toBe('x'.repeat(500));
+    expect(db.knowledge.describe([id]).get(id)!.state).toBe('x'.repeat(MAX_STATE_LENGTH));
   });
 
   it('adds the change only when asked with a date, and only where there is one', () => {

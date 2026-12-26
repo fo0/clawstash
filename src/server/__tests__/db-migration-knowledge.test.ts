@@ -5,12 +5,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ClawStashDB } from '../db';
 import { MIGRATIONS, applyPendingMigrations } from '../db-migrations';
+import { fileInfoColumnsSql, fileSizeSql } from '../file-encoding';
+import { endedSql } from '../knowledge/ended';
 import { columnsOf, dump } from './fixtures/dump';
 import graph14 from './fixtures/graph-14.json';
 import { LOGIN, LONG, NOTES, OLD, PROXY, createStore14 } from './fixtures/store-14';
 
 /**
- * Migrations 15 to 17 (#860) on a store as an existing install has it. They
+ * Migrations 15 to 18 (#860) on a store as an existing install has it. They
  * cannot be taken back, so everything that was there is compared value for
  * value.
  */
@@ -68,6 +70,8 @@ const NEW_INDEXES = [
   'idx_stash_fact_keys_fact',
   'idx_stash_facts_stash',
   'idx_stash_files_changed',
+  'idx_stash_files_info',
+  'idx_stash_links_replaces',
   'idx_stash_links_target',
   'idx_stash_terms_n',
   'idx_stash_ties_other',
@@ -81,7 +85,7 @@ const startsOf = (id: string) =>
       .all(id),
   );
 
-describe('migrations 15 to 17', () => {
+describe('migrations 15 to 18', () => {
   it('leave every column of every old table as it was', () => {
     const { columns, rows } = read((db) => {
       const old = columnsOf(db);
@@ -234,11 +238,29 @@ describe('migrations 15 to 17', () => {
     const first = read((db) => {
       expect(db.pragma('foreign_key_check')).toEqual([]);
       expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
-      expect(appliedVersions(db)).toEqual(Array.from({ length: 17 }, (_, i) => i + 1));
+      expect(appliedVersions(db)).toEqual(Array.from({ length: 18 }, (_, i) => i + 1));
       return { rows: dump(db), schema: schemaOf(db) };
     });
     migrate();
     expect(read((db) => ({ rows: dump(db), schema: schemaOf(db) }))).toEqual(first);
+  });
+
+  it('let a list read neither the content of a file nor all links of a stash', () => {
+    migrate();
+    read((db) => {
+      const plan = (sql: string) =>
+        (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as { detail: string }[])
+          .map(({ detail }) => detail)
+          .join('\n');
+      const info = 'USING COVERING INDEX idx_stash_files_info (stash_id=?)';
+      const ofOne = `SELECT ${fileInfoColumnsSql()} FROM stash_files WHERE stash_id = '${NOTES}'`;
+      expect(plan(`${ofOne} ORDER BY sort_order`)).toBe(`SEARCH stash_files ${info}`);
+      const size = `SELECT SUM(${fileSizeSql('f')}) FROM stash_files f WHERE f.stash_id = s.id`;
+      expect(plan(`SELECT (${size}) FROM stashes s`)).toContain(`SEARCH f ${info}`);
+      expect(plan(`SELECT s.id FROM stashes s WHERE ${endedSql('s')}`)).toContain(
+        'SEARCH ended_l USING COVERING INDEX idx_stash_links_replaces (target_id=?)',
+      );
+    });
   });
 
   it('end in the same schema as a new store', () => {
@@ -281,7 +303,7 @@ describe('two processes that open an old store at once', () => {
     // The other process migrates after this one has seen that there is work.
     const transaction = web.transaction.bind(web);
     vi.spyOn(web, 'transaction').mockImplementationOnce(((work: () => unknown) => {
-      expect(applyPendingMigrations(stdio)).toBe(3);
+      expect(applyPendingMigrations(stdio)).toBe(4);
       return transaction(work);
     }) as typeof web.transaction);
     expect(applyPendingMigrations(web)).toBe(0);
@@ -293,7 +315,7 @@ describe('two processes that open an old store at once', () => {
     const log = vi.spyOn(console, 'error').mockImplementationOnce(() => {
       expect(() => stdio.exec('BEGIN IMMEDIATE')).toThrow(/locked/);
     });
-    expect(applyPendingMigrations(web)).toBe(3);
+    expect(applyPendingMigrations(web)).toBe(4);
     expect(log.mock.results[0].type).toBe('return');
   });
 

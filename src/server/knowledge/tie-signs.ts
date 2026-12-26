@@ -60,12 +60,15 @@ export function readSigns(db: Database.Database, n: number, id: string): Map<num
 
 class SignReader {
   readonly found = new Map<number, Signs>();
+  /** Runs some twenty times for one stash: compiled each time it took longer than the query. */
+  private readonly withTerm: Database.Statement;
 
   constructor(
     private readonly db: Database.Database,
     private readonly n: number,
     private readonly id: string,
   ) {
+    this.withTerm = db.prepare('SELECT n FROM stash_terms WHERE kind = ? AND term = ? LIMIT ?');
     this.readNames();
     this.readSeries();
     this.readShared();
@@ -189,10 +192,7 @@ class SignReader {
 
   /** The stashes with a term, this one among them; none when there are more than `max`. */
   private stashesWith(kind: string, term: string, max: number): number[] {
-    const stashes = this.db
-      .prepare('SELECT n FROM stash_terms WHERE kind = ? AND term = ? LIMIT ?')
-      .pluck()
-      .all(kind, term, max + 1) as number[];
+    const stashes = this.withTerm.pluck().all(kind, term, max + 1) as number[];
     return stashes.length > max ? [] : stashes;
   }
 }

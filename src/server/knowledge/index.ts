@@ -65,8 +65,8 @@ export class Knowledge {
     this.cards = new StashCards(db, this.names);
     this.index = new IndexStore(db);
     this.facts = new FactStore(db, this.cards);
-    this.ties = new TieStore(db, this.cards, this.links);
-    this.map = new MapStore(db, this.cards, this.ties, this.links);
+    this.ties = new TieStore(db, this.cards);
+    this.map = new MapStore(db, this.names, this.ties);
     this.changes = new ChangeStore(db, this.cards, this.map);
   }
 
@@ -86,8 +86,8 @@ export class Knowledge {
    * builder gets to it.
    */
   wrote(id: string, written?: Stash): void {
-    this.names.clear();
     this.attempt(`index of stash ${id}`, undefined, () => {
+      this.names.wrote(id);
       const stash = written ?? this.stashes.getStash(id);
       if (!stash) return;
       takeSeenBack(this.db, stash.updated_at);

@@ -2,7 +2,6 @@ import type Database from 'better-sqlite3';
 import type { LinkKind, Tie } from '../../knowledge-types';
 import type { StashCards } from './cards';
 import { round } from './index-store';
-import type { LinkStore } from './link-store';
 import { defaultSince } from './seen';
 import { hasOnlyLikeness, readSigns, weightOf, type Signs } from './tie-signs';
 
@@ -28,12 +27,12 @@ interface Found {
   signs: Signs;
 }
 
-interface ShownRow {
+/** What a shown tie says by itself, without the stash at its other end. */
+export type TieLine = Pick<Tie, 'id' | 'why' | 'weight' | 'by'>;
+
+interface ShownRow extends Omit<TieLine, 'id'> {
   id: string;
   other: string;
-  why: string;
-  weight: number;
-  by: Tie['by'];
 }
 
 /**
@@ -44,7 +43,6 @@ export class TieStore {
   constructor(
     protected readonly db: Database.Database,
     protected readonly cards: StashCards,
-    protected readonly links: LinkStore,
   ) {}
 
   /** Recomputes every tie of an indexed stash. The caller holds the transaction. */
@@ -81,34 +79,36 @@ export class TieStore {
    * each other or neither does.
    */
   shownFor(ids: readonly string[]): Map<string, Tie[]> {
-    const rows = [...this.linkRows(ids), ...this.tieRows(ids)];
-    const cards = this.cards.read([...new Set(rows.map((row) => row.other))]);
+    const lines = this.linesFor(ids);
+    const others = new Set([...lines.values()].flatMap((ties) => ties.map(({ id }) => id)));
+    const cards = this.cards.read([...others]);
     const since = defaultSince(this.db);
-    const shown = new Map<string, Map<string, Tie>>();
-    for (const { id, other, why, weight, by } of rows) {
-      const card = cards.get(other);
-      const ties = shown.get(id) ?? new Map<string, Tie>();
-      shown.set(id, ties);
-      if (!card || ties.has(other)) continue;
-      ties.set(other, {
-        id: other,
-        name: card.name,
-        sign: card.sign,
-        why,
-        weight: Math.min(1, weight),
-        by,
-        ended: card.ended,
-        state: card.state,
-        updated: card.changed_at,
-        changed: card.changed_at > since,
+    const shown = new Map<string, Tie[]>();
+    for (const [id, ties] of lines) {
+      const list = ties.flatMap(({ id: other, why, weight, by }): Tie[] => {
+        const card = cards.get(other);
+        if (!card) return [];
+        const { name, sign, state, ended, changed_at: updated } = card;
+        const changed = updated > since;
+        return [{ id: other, name, sign, why, weight, by, ended, state, updated, changed }];
       });
+      shown.set(id, [...list.filter((tie) => !tie.ended), ...list.filter((tie) => tie.ended)]);
     }
-    return new Map(
-      [...shown].map(([id, ties]) => {
-        const list = [...ties.values()];
-        return [id, [...list.filter((tie) => !tie.ended), ...list.filter((tie) => tie.ended)]];
-      }),
-    );
+    return shown;
+  }
+
+  /**
+   * The same ties without what the other stash says of itself, and the ended ones
+   * among the others: with many ties to a stash, most of the time goes into that.
+   */
+  linesFor(ids: readonly string[]): Map<string, TieLine[]> {
+    const lines = new Map<string, Map<string, TieLine>>();
+    for (const { id, other, why, weight, by } of [...this.linkRows(ids), ...this.tieRows(ids)]) {
+      const ties = lines.get(id) ?? new Map<string, TieLine>();
+      lines.set(id, ties);
+      if (!ties.has(other)) ties.set(other, { id: other, why, weight: Math.min(1, weight), by });
+    }
+    return new Map([...lines].map(([id, ties]) => [id, [...ties.values()]]));
   }
 
   /** Links of agents in both directions; of two between the same stashes the stronger word first. */

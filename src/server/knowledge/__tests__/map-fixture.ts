@@ -28,6 +28,7 @@ export class MapFixture {
     vi.spyOn(knowledge.facts, 'write').mockImplementation(() => {});
     vi.spyOn(knowledge.ties, 'compute').mockImplementation(() => {});
     vi.spyOn(knowledge.ties, 'shownFor').mockImplementation((ids) => this.shownFor(ids));
+    vi.spyOn(knowledge.ties, 'linesFor').mockImplementation((ids) => this.shownFor(ids));
     return db;
   }
 

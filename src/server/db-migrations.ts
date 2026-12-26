@@ -561,6 +561,28 @@ export const MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    version: 18,
+    name: 'list_indexes',
+    up: (db) => {
+      // `idx_stash_files_info`: all a list shows of a file, with its size. The
+      // size is the length of the content, so without it a page with a file of
+      // 10 MB reads those 10 MB. SQLite takes the index only for the very
+      // expression of `fileSizeSql()`: who changes that needs a new index.
+      //
+      // `idx_stash_links_replaces`: whether something replaces a stash is asked
+      // for every stash of a list, and one can have thousands of other links.
+      db.exec(`
+        CREATE INDEX idx_stash_files_info ON stash_files(
+          stash_id, sort_order, filename, language, attachment, encoding, updated_at,
+          (CASE WHEN encoding = 'base64' THEN (LENGTH(content) * 3) / 4
+            - (CASE WHEN substr(content, -2) = '==' THEN 2 WHEN substr(content, -1) = '=' THEN 1 ELSE 0 END)
+            ELSE LENGTH(content) END)
+        );
+        CREATE INDEX idx_stash_links_replaces ON stash_links(target_id) WHERE kind = 'replaces';
+      `);
+    },
+  },
 ];
 
 /** Migrations the store has not seen, oldest first. */

@@ -243,6 +243,16 @@ describe('what is shown', () => {
       ['Ferry log [archived]', 'named here'],
     ]);
     expect(shown(id).slice(-2)).toEqual(ended);
+    // Where nobody asks for more, the ended ones stand among the others.
+    const lines = db.knowledge.ties.linesFor([id]).get(id)!;
+    expect(lines.map((line) => line.why).slice(0, 4)).toEqual([
+      'replaces',
+      'part of',
+      'see',
+      'named here',
+    ]);
+    const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : 1);
+    expect(shown(id).sort(byId)).toMatchObject(lines.sort(byId));
     expect(db.knowledge.ties.shown(id, 2).map((tie) => tie.id)).toEqual([whole, see]);
     expect(shown(text)[0]).toMatchObject({ id, by: 'text' });
   });

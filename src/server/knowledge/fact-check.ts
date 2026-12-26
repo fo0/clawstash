@@ -10,6 +10,7 @@ import {
   type TextFile,
   type VersionLine,
 } from './fact-statements';
+import { FTS_MATCHES } from './fts';
 import { factKey } from './rules/tables';
 import { isLower, versionsIn } from './rules/versions';
 
@@ -114,7 +115,7 @@ function mentions(db: Database.Database, id: string, key: string): Map<string, s
   const phrase = key.match(/[\p{L}\p{N}]+/gu)!.join(' ');
   const rows = db
     .prepare(
-      `SELECT s.id, s.name FROM stashes_fts f CROSS JOIN stashes s ON s.id = f.stash_id
+      `SELECT s.id, s.name FROM ${FTS_MATCHES} CROSS JOIN stashes s ON s.id = c.c0
        WHERE stashes_fts MATCH ? AND s.id <> ? AND NOT ${endedSql('s')}
        ORDER BY f.rowid DESC LIMIT ${MAX_STASHES}`,
     )

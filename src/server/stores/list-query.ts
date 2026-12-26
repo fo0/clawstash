@@ -34,8 +34,14 @@ const SORT_KEYS: Record<ListSort, string> = {
   reads: `(SELECT COUNT(*) FROM access_log l WHERE l.stash_id = s.id AND ${isAgentReadSql('l')})`,
 };
 
-/** `Übersicht` beside `Uhr`, `Note 2` before `Note 10`, whatever the case. SQLite knows neither. */
-const NAMES = new Intl.Collator('en', { numeric: true });
+/**
+ * `Übersicht` beside `Uhr`, `Note 2` before `Note 10`, whatever the case. SQLite
+ * knows neither. Made at the first use: the rules of a language take 5 ms to load,
+ * which the start of the server would wait for.
+ */
+let names: Intl.Collator | undefined;
+const compareNames = (a: string, b: string) =>
+  (names ??= new Intl.Collator('en', { numeric: true })).compare(a, b);
 
 /** The last row of a page: the next one begins behind it. */
 export interface ListCursor {
@@ -162,7 +168,7 @@ function isText(sort: ListSort): boolean {
 function comparer(sort: ListSort, dir: ListDir): (a: Row, b: Row) => number {
   const sign = dir === 'asc' ? 1 : -1;
   const byKey = isText(sort)
-    ? (a: Row, b: Row) => NAMES.compare(String(a.key), String(b.key))
+    ? (a: Row, b: Row) => compareNames(String(a.key), String(b.key))
     : (a: Row, b: Row) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
   return (a, b) => sign * byKey(a, b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
