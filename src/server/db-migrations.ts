@@ -420,6 +420,122 @@ export const MIGRATIONS: Migration[] = [
       }
     },
   },
+  {
+    version: 15,
+    name: 'knowledge_kept',
+    up: (db) => {
+      // Data nothing else can rebuild (#860): links set by agents and places on
+      // the map.
+      //
+      // `stash_versions.started_at`: a row carries when its version was
+      // *replaced* (`created_at`) and who wrote the *next* one (`created_by`);
+      // only version 1 carries its own creation. So the start of a version is
+      // the end of the one before it, and for version 2 the first update in the
+      // access log. Unknown (the row or log line before it is gone) stays NULL.
+      //
+      // `access_log.client`: label of the token that called, NULL for older rows.
+      db.exec(`
+        CREATE TABLE stash_links (
+          stash_id TEXT NOT NULL REFERENCES stashes(id) ON DELETE CASCADE,
+          target_id TEXT NOT NULL REFERENCES stashes(id) ON DELETE CASCADE,
+          kind TEXT NOT NULL CHECK(kind IN ('part_of','see','replaces')),
+          created_by TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (stash_id, target_id),
+          CHECK (stash_id <> target_id)
+        ) WITHOUT ROWID;
+        CREATE INDEX idx_stash_links_target ON stash_links(target_id);
+
+        CREATE TABLE map_places (
+          stash_id TEXT PRIMARY KEY REFERENCES stashes(id) ON DELETE CASCADE,
+          cell INTEGER NOT NULL UNIQUE CHECK(cell BETWEEN 0 AND 19),
+          placed_at TEXT NOT NULL
+        ) WITHOUT ROWID;
+
+        ALTER TABLE stash_versions ADD COLUMN started_at TEXT;
+        UPDATE stash_versions SET started_at = CASE
+          WHEN version = 1 THEN created_at
+          WHEN version = 2 THEN (
+            SELECT MIN(l.timestamp) FROM access_log l
+            WHERE l.stash_id = stash_versions.stash_id
+              AND l.timestamp <= stash_versions.created_at
+              AND (l.action = 'update' OR l.action LIKE 'restore_version:%'))
+          ELSE (
+            SELECT p.created_at FROM stash_versions p
+            WHERE p.stash_id = stash_versions.stash_id
+              AND p.version = stash_versions.version - 1)
+        END;
+
+        ALTER TABLE access_log ADD COLUMN client TEXT;
+        CREATE INDEX idx_stash_files_changed ON stash_files(stash_id, updated_at);
+      `);
+    },
+  },
+  {
+    version: 16,
+    name: 'knowledge_index',
+    up: (db) => {
+      // Derived from the stashes (#860): may be emptied and rebuilt at any time,
+      // so nothing is computed here. The builder fills it after the start.
+      db.exec(`
+        -- tied_n: stashes in the store when the ties were computed, 0 = not yet
+        CREATE TABLE stash_index (
+          n INTEGER PRIMARY KEY,
+          stash_id TEXT NOT NULL UNIQUE REFERENCES stashes(id) ON DELETE CASCADE,
+          version INTEGER NOT NULL,
+          rules INTEGER NOT NULL,
+          head TEXT NOT NULL,
+          sentence TEXT NOT NULL,
+          indexed_at TEXT NOT NULL,
+          tied_n INTEGER NOT NULL DEFAULT 0
+        );
+
+        -- kind: w word, t tag, n name word, a address, c column header,
+        -- s series (weight = yyyymmdd)
+        CREATE TABLE stash_terms (
+          n INTEGER NOT NULL REFERENCES stash_index(n) ON DELETE CASCADE,
+          kind TEXT NOT NULL,
+          term TEXT NOT NULL,
+          weight REAL NOT NULL DEFAULT 1,
+          PRIMARY KEY (kind, term, n)
+        ) WITHOUT ROWID;
+        CREATE INDEX idx_stash_terms_n ON stash_terms(n);
+
+        -- every tie is stored in both directions
+        CREATE TABLE stash_ties (
+          stash_id TEXT NOT NULL REFERENCES stashes(id) ON DELETE CASCADE,
+          other_id TEXT NOT NULL REFERENCES stashes(id) ON DELETE CASCADE,
+          weight REAL NOT NULL,
+          reason TEXT NOT NULL,
+          word TEXT NOT NULL DEFAULT '',
+          PRIMARY KEY (stash_id, other_id)
+        ) WITHOUT ROWID;
+        CREATE INDEX idx_stash_ties_other ON stash_ties(other_id);
+
+        -- a table row; head and cells are JSON arrays
+        CREATE TABLE stash_facts (
+          id INTEGER PRIMARY KEY,
+          stash_id TEXT NOT NULL REFERENCES stashes(id) ON DELETE CASCADE,
+          filename TEXT NOT NULL,
+          line INTEGER NOT NULL,
+          section TEXT NOT NULL,
+          head TEXT NOT NULL,
+          cells TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_stash_facts_stash ON stash_facts(stash_id);
+
+        -- first: 1 = the key is the first cell of its row
+        CREATE TABLE stash_fact_keys (
+          key TEXT NOT NULL,
+          first INTEGER NOT NULL,
+          fact_id INTEGER NOT NULL REFERENCES stash_facts(id) ON DELETE CASCADE,
+          PRIMARY KEY (key, first, fact_id)
+        ) WITHOUT ROWID;
+        CREATE INDEX idx_stash_fact_keys_fact ON stash_fact_keys(fact_id);
+      `);
+    },
+  },
 ];
 
 /**

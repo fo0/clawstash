@@ -5,6 +5,7 @@
 //
 // These declarations are pure type artifacts — no runtime behaviour.
 
+import type { LinkInput, StashLink } from '../knowledge-types';
 import type { FileEncoding } from './file-encoding';
 
 export type { FileEncoding } from './file-encoding';
@@ -43,6 +44,10 @@ export interface Stash {
   backup_enabled: boolean;
   created_at: string;
   updated_at: string;
+  /** What is true now, as an agent wrote it (`metadata.state`); absent without one. */
+  state?: string;
+  /** Links set by an agent; absent without any. Not versioned. */
+  links?: StashLink[];
   files: StashFile[];
 }
 
@@ -74,8 +79,14 @@ export interface StashVersionListItem {
   name: string;
   description: string;
   version: number;
+  /** Who wrote the *next* version; see `written_by`. */
   created_by: string;
+  /** When this version was replaced; for version 1 and the live one, when it began. */
   created_at: string;
+  /** When this version began; `null` when unknown (older rows). */
+  started_at: string | null;
+  /** Who wrote this version (`api`, `mcp`, `ui`, …); `null` when unknown. */
+  written_by: string | null;
   file_count: number;
   total_size: number;
 }
@@ -116,6 +127,9 @@ export interface StashMeta {
   created_at: string;
   updated_at: string;
   total_size: number;
+  /** As in `Stash`. */
+  state?: string;
+  links?: StashLink[];
   files: StashFileInfo[];
 }
 
@@ -127,6 +141,8 @@ export interface AccessLogEntry {
   timestamp: string;
   ip?: string;
   user_agent?: string;
+  /** Label of the API token that called; `null` for a session, open mode and older rows. */
+  client?: string | null;
 }
 
 // Durable record of a stash deletion. Unlike access_log (which CASCADEs with
@@ -180,7 +196,23 @@ export interface CreateStashInput {
   description?: string;
   tags?: string[];
   metadata?: Record<string, unknown>;
+  /** Wins over `metadata.state`; `''` removes it. */
+  state?: string;
+  links?: LinkInput[];
   files: StashFileInput[];
+}
+
+/**
+ * What may change without a new version: neither `version` nor `updated_at`
+ * nor a file date moves.
+ */
+export interface StashNotesInput {
+  /** `''` removes it. */
+  state?: string;
+  /** Replaces the whole set, like tags. */
+  links?: LinkInput[];
+  archived?: boolean;
+  backup_enabled?: boolean;
 }
 
 export interface UpdateStashInput {
@@ -188,6 +220,12 @@ export interface UpdateStashInput {
   description?: string;
   tags?: string[];
   metadata?: Record<string, unknown>;
+  // With content fields both go into the same transaction and version; without
+  // any, `updateStash` stores them without a new one (`setStashNotes`).
+  /** Wins over `metadata.state`; `''` removes it. */
+  state?: string;
+  /** Replaces the whole set, like tags. */
+  links?: LinkInput[];
   files?: StashFileInput[];
   // When set alongside content fields, the archive flag flip is applied
   // inside the SAME transaction as the content update, so a thrown content

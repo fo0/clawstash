@@ -6,6 +6,7 @@
  */
 import { z } from 'zod';
 import { FILE_ENCODINGS, INVALID_BASE64_MESSAGE, isValidBase64 } from './file-encoding';
+import { LINK_KINDS, MAX_LINKS } from './knowledge/link-store';
 
 // --- Size Limits ---
 // Exported as the single source of truth for both the REST schemas below and
@@ -17,6 +18,7 @@ export const MAX_TAGS = 50;
 export const MAX_TAG_LENGTH = 100;
 export const MAX_METADATA_KEYS = 50;
 export const MAX_METADATA_DEPTH = 5;
+export const MAX_STATE_LENGTH = 500;
 export const MAX_FILES = 100;
 export const MAX_FILENAME_LENGTH = 255;
 export const MAX_RECORD_ID_LENGTH = 100;
@@ -222,6 +224,25 @@ const MetadataSchema = z
     message: `Metadata nesting cannot exceed ${MAX_METADATA_DEPTH} levels`,
   });
 
+// --- State and links (#860) ---
+// Exported: the MCP tool schemas (tool-defs.ts) take the same ones.
+
+/** One or two sentences on what is true now; `''` removes the state. */
+export const StateSchema = z.string().trim().max(MAX_STATE_LENGTH);
+
+/**
+ * Links to other stashes; replaces the whole set. Whether a target exists is
+ * for the store to say (`LinkError`).
+ */
+export const LinksSchema = z
+  .array(
+    z.object({
+      to: z.string().min(1, 'Link target is required').max(MAX_RECORD_ID_LENGTH),
+      as: z.enum(LINK_KINDS),
+    }),
+  )
+  .max(MAX_LINKS);
+
 // --- Stash Schemas ---
 
 export const CreateStashSchema = z.object({
@@ -229,6 +250,8 @@ export const CreateStashSchema = z.object({
   description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
   tags: TagsSchema.optional(),
   metadata: MetadataSchema.optional(),
+  state: StateSchema.optional(),
+  links: LinksSchema.optional(),
   files: z
     .array(FileSchema)
     .min(1, 'At least one file is required')
@@ -241,6 +264,8 @@ export const UpdateStashSchema = z.object({
   description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
   tags: TagsSchema.optional(),
   metadata: MetadataSchema.optional(),
+  state: StateSchema.optional(),
+  links: LinksSchema.optional(),
   files: z
     .array(FileSchema)
     .max(MAX_FILES)
@@ -330,6 +355,8 @@ export const ImportStashVersionRowSchema = z.object({
   created_by: z.string().max(50).nullable().optional(),
   created_at: IsoDateStringSchema.nullable().optional(),
   change_summary: JsonStringSchema.nullable().optional(),
+  // Absent in exports from before migration 15.
+  started_at: IsoDateStringSchema.nullable().optional(),
 });
 
 export const ImportStashVersionFileRowSchema = z
