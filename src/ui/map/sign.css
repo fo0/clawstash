@@ -1,0 +1,185 @@
+/* A sign, the names on it, the reasons beside it. Colours: map.css. */
+.mp-sign {
+  --mp-n: var(--mp-name);
+  --mp-b: var(--t-muted);
+  --mp-q: var(--t-faint);
+  --mp-hot: var(--t-text);
+  --mp-old: var(--t-del);
+  --mp-new: var(--t-add);
+  position: absolute;
+  padding: var(--mp-pad);
+  border-radius: 4px;
+  background: var(--mp-sign);
+  color: var(--mp-b);
+  transition:
+    background 0.14s,
+    color 0.14s;
+}
+.mp-name {
+  display: block;
+  color: var(--mp-n);
+  transition: color 0.14s;
+}
+/* The whole sign is the link; the names on it lie above. */
+.mp-name::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+}
+.mp-name:focus-visible {
+  outline: 0;
+}
+.mp-sign:has(> .mp-name:focus-visible) {
+  outline: 2px solid var(--t-ink);
+  outline-offset: 3px;
+}
+.mp-line {
+  display: block;
+  white-space: nowrap;
+}
+.mp-body,
+.mp-why {
+  position: absolute;
+  left: var(--mp-side);
+  font: 400 var(--mp-body) var(--t-body);
+  white-space: nowrap;
+  /* A click on the words is one on the sign. */
+  pointer-events: none;
+}
+/* Nobody wrote how it stands: the first sentence of the page. */
+.mp-weak {
+  color: var(--mp-q);
+}
+.mp-values {
+  padding-bottom: 1px;
+}
+.mp-values > .t-values {
+  flex-wrap: nowrap;
+}
+.mp-sign .t-value-of {
+  color: var(--mp-hot);
+}
+:is(.mp-sign, .mp-item) .t-value > s {
+  color: var(--mp-old);
+}
+:is(.mp-sign, .mp-item) :is(.t-value > b, .mp-new) {
+  color: var(--mp-new);
+  font-weight: 700;
+}
+.mp-why {
+  color: var(--mp-n);
+  font-weight: 600;
+}
+.mp-leaves {
+  position: absolute;
+  z-index: 1;
+  color: var(--mp-q);
+  font: 400 var(--mp-small) var(--t-body);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.mp-leaves > p {
+  display: flex;
+  gap: 11px;
+}
+.mp-leaf {
+  transition: color 0.14s;
+}
+a.mp-leaf {
+  pointer-events: auto;
+}
+.mp-leaf.hot {
+  color: var(--mp-hot);
+  font-weight: 700;
+}
+a.mp-leaf:hover {
+  color: var(--mp-n);
+}
+
+/* Changed, or chosen: white. */
+.mp-sign:is(.hot, .on) {
+  --mp-n: var(--t-on-ink);
+  --mp-b: var(--mp-on-text);
+  --mp-q: var(--mp-on-quiet);
+  --mp-hot: var(--t-on-ink);
+  --mp-old: var(--mp-on-old);
+  --mp-new: var(--mp-on-new);
+  background: var(--t-ink);
+}
+.mp-sign.on {
+  z-index: 3;
+}
+.mp-sign.on .mp-leaf.lit {
+  color: var(--mp-n);
+}
+/* What belongs to the chosen one is framed like the line that leads there and
+   says why; everything else steps back. */
+.mp-sign.lit {
+  --mp-n: var(--t-text);
+  --mp-q: var(--mp-lit-quiet);
+  --mp-hot: var(--mp-lit-quiet);
+  z-index: 2;
+  background: var(--mp-lit);
+  box-shadow: inset 0 0 0 1.75px var(--t-ink);
+}
+.mp-sign.lit > .mp-body,
+.mp-leaves.off {
+  visibility: hidden;
+}
+/* The chosen one, or one that belongs to it, is a name on this sign. */
+.mp-sign.mp-half,
+.mp-sign.dim {
+  --mp-n: var(--mp-dim-name);
+  --mp-b: var(--mp-dim-text);
+  --mp-q: var(--mp-dim-text);
+  --mp-hot: var(--mp-dim-text);
+  --mp-old: var(--mp-dim-text);
+  --mp-new: var(--mp-dim-text);
+  background: var(--mp-dim);
+}
+.mp-sign.mp-half {
+  --mp-n: var(--t-muted);
+  --mp-b: var(--mp-dim-name);
+  --mp-q: var(--mp-dim-name);
+  --mp-hot: var(--mp-dim-name);
+  z-index: 2;
+  background: var(--mp-sign);
+}
+.mp-sign.dim.hot {
+  background: var(--mp-hot-dim);
+}
+.mp-sign:is(.lit, .mp-half) .mp-leaf.lit {
+  color: var(--t-text);
+}
+.mp-sign .mp-leaf.on {
+  border-radius: 1px;
+  background: var(--t-ink);
+  box-shadow: 0 0 0 3px var(--t-ink);
+  color: var(--t-on-ink);
+}
+.mp-tag,
+.mp-plate {
+  position: absolute;
+  border-radius: 3px;
+  background: var(--mp-lit);
+  font-size: 12.5px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.mp-tag {
+  z-index: 3;
+  padding: 0 9px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.mp-plate {
+  z-index: 4;
+  padding: 4px 8px;
+  color: var(--t-muted);
+  font-weight: 500;
+  line-height: 17px;
+}
+.mp-plate b {
+  color: var(--t-text);
+}

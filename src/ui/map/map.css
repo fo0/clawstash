@@ -1,0 +1,217 @@
+/* The map: its colours, the row above it, lines, the names at the foot. Places and
+   sizes come from layout.ts and look.ts; what is given there is not set here.
+   Signs: sign.css, rows: list.css. */
+.mp-root {
+  /* A sign at rest, one that belongs to the chosen one, one that does not. */
+  --mp-sign: color-mix(in srgb, var(--t-raise2) 30%, var(--t-raise));
+  --mp-lit: color-mix(in srgb, var(--t-raise2) 40%, var(--t-raise3));
+  --mp-lit-quiet: color-mix(in srgb, var(--t-faint) 60%, var(--t-muted));
+  --mp-dim: color-mix(in srgb, var(--t-ground) 25%, var(--t-raise));
+  --mp-hot-dim: var(--t-raise2);
+  --mp-name: color-mix(in srgb, var(--t-text) 95%, var(--t-ground));
+  --mp-dim-name: color-mix(in srgb, var(--t-faint) 71%, var(--t-ground));
+  --mp-dim-text: color-mix(in srgb, var(--t-faint) 48%, var(--t-ground));
+  --mp-line: color-mix(in srgb, var(--t-faint) 56%, var(--t-ground));
+  --mp-dim-line: color-mix(in srgb, var(--t-faint) 18%, var(--t-ground));
+  /* On a white sign. */
+  --mp-on-text: color-mix(in srgb, var(--t-on-ink2) 66%, var(--t-on-ink));
+  --mp-on-quiet: var(--t-on-ink2);
+  --mp-on-old: var(--t-del-bg2);
+  --mp-on-new: var(--t-add-bg2);
+
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+/* On light ground a sign that stands out is lighter and one that steps back darker. */
+:root.t-light .mp-root {
+  --mp-lit: var(--t-raise);
+  --mp-dim: color-mix(in srgb, var(--t-line) 15%, var(--t-ground));
+  --mp-hot-dim: color-mix(in srgb, var(--t-line) 62%, var(--t-ground));
+}
+@media (prefers-color-scheme: light) {
+  :root.t-sys .mp-root {
+    --mp-lit: var(--t-raise);
+    --mp-dim: color-mix(in srgb, var(--t-line) 15%, var(--t-ground));
+    --mp-hot-dim: color-mix(in srgb, var(--t-line) 62%, var(--t-ground));
+  }
+}
+
+/* === The row above === */
+.mp-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+}
+.mp-count {
+  color: var(--t-muted);
+  font-size: 14px;
+  white-space: nowrap;
+}
+a.mp-count:hover {
+  color: var(--t-text);
+}
+.mp-count > b {
+  margin-right: 3px;
+  color: var(--t-text);
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.mp-reasons {
+  flex: 1;
+  display: -webkit-box;
+  min-width: 0;
+  max-height: 34px;
+  margin: 0 20px 0 12px;
+  overflow: hidden;
+  color: var(--t-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 17px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.mp-reasons > span {
+  margin-right: 14px;
+}
+.mp-reasons b {
+  color: var(--t-text);
+}
+.mp-reasons > span > span {
+  white-space: nowrap;
+}
+
+/* === Lines === */
+.mp-plane {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+}
+.mp-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.mp-path {
+  --mp-stroke: var(--mp-line);
+}
+.mp-path.dim {
+  --mp-stroke: var(--mp-dim-line);
+}
+.mp-path.on {
+  --mp-stroke: var(--t-ink);
+}
+.mp-path > line {
+  stroke: var(--mp-stroke);
+  transition: stroke 0.14s;
+}
+.mp-path > circle {
+  fill: var(--mp-stroke);
+  transition: fill 0.14s;
+}
+
+/* === The names at the foot === */
+.mp-foot {
+  position: absolute;
+  right: 0;
+  left: 0;
+  padding: 8px 16px 0;
+  border-top: 1px solid var(--t-line2);
+  line-height: 20px;
+}
+.mp-row {
+  display: flex;
+  gap: 16px;
+  height: 20px;
+}
+.mp-own {
+  display: flex;
+  border-radius: 2px;
+  color: var(--t-faint);
+  font-size: inherit;
+  white-space: nowrap;
+  transition: color 0.14s;
+}
+.mp-title {
+  color: var(--t-muted);
+  font-weight: 700;
+}
+.mp-rest[data-key='more'] {
+  color: var(--t-muted);
+  font-weight: 600;
+}
+a.mp-own:not(.hot, .on):hover {
+  color: var(--t-text);
+}
+.mp-own.hot {
+  gap: 8px;
+  padding: 0 6px;
+  background: var(--t-ink);
+  color: var(--t-on-ink);
+  font-weight: 700;
+}
+.mp-own.hot .t-value > s {
+  color: var(--mp-on-old);
+}
+.mp-own.hot .t-value > b {
+  color: var(--mp-on-new);
+}
+.mp-own.hot .t-value-of {
+  color: inherit;
+  font-weight: 400;
+}
+.mp-foot.dim .mp-own:is(.dim, .mp-title, .mp-rest) {
+  color: var(--mp-dim-text);
+}
+.mp-foot .mp-own.dim.hot {
+  background: var(--mp-hot-dim);
+  color: var(--mp-dim-name);
+}
+.mp-own.dim.hot .t-value > :is(s, b) {
+  color: inherit;
+}
+.mp-own.lit {
+  color: var(--t-text);
+}
+.mp-own.lit.hot {
+  background: var(--mp-lit);
+}
+.mp-own.lit.hot .t-value > s {
+  color: var(--t-del);
+}
+.mp-own.lit.hot .t-value > b {
+  color: var(--t-add);
+}
+.mp-own.on {
+  background: var(--t-ink);
+  color: var(--t-on-ink);
+}
+.mp-own.on:not(.hot) {
+  box-shadow:
+    -5px 0 0 var(--t-ink),
+    5px 0 0 var(--t-ink);
+}
+
+/* Files over the window. */
+.mp-drop {
+  position: absolute;
+  inset: 4px;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--t-ink);
+  border-radius: var(--t-r2);
+  background: color-mix(in srgb, var(--t-ground) 80%, transparent);
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  pointer-events: none;
+}

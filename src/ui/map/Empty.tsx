@@ -1,0 +1,23 @@
+import type { Overview } from '../../knowledge-types';
+import { Link } from '../app/Link';
+import { to } from '../app/route';
+import { Drop } from './Drop';
+
+/** Nothing to put on a map. */
+export function Empty({ overview: { total, ended } }: { overview: Overview }) {
+  return (
+    <div className="t-none">
+      <p>{total === 0 ? 'No stashes yet' : 'No stash is running'}</p>
+      {total === 0 ? (
+        <Link to={to.fresh()} className="t-btn main">
+          New stash
+        </Link>
+      ) : (
+        <Link to={to.start({ view: 'table', only: 'ended' })} className="t-btn">
+          {ended} ended
+        </Link>
+      )}
+      <Drop />
+    </div>
+  );
+}

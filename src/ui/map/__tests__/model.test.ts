@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import { mapData } from '../model';
+import { groupsOf, reasonsOf } from '../reasons';
+import { changed, leaf, main, overview, tie } from './sample';
+
+const ids = (list: { id: string }[]) => list.map(({ id }) => id);
+
+describe('the overview on the map', () => {
+  it('shows each change once: on its sign, on the sign it hangs on, or at the foot', () => {
+    const { signs, foot } = mapData(overview());
+    expect(ids(signs.filter(({ change }) => change))).toEqual(['m1']);
+    expect(signs[7]!.leaves.map(({ id, change }) => [id, !!change])).toEqual([
+      ['l1', true],
+      ['l2', false],
+    ]);
+    expect(foot.items.map(({ id, change }) => [id, !!change])).toEqual([
+      ['o1', true],
+      ['o2', false],
+      ['o3', false],
+    ]);
+  });
+
+  it('brings a changed name to the front that was only counted, and keeps the count right', () => {
+    const leaves = ['1', '2', '3', '4', '5'].map((id) => leaf(id));
+    const news = ['9', '3'].map((id) => changed(id, { main: 'm0' }));
+    const [sign] = mapData(
+      overview({ mains: [main(0, { leaves, more: 2 })], changed: news }),
+    ).signs;
+    expect(ids(sign!.leaves)).toEqual(['9', '3', '1', '2', '4']);
+    expect(sign).toMatchObject({ more: 2, moreChanged: false });
+  });
+
+  it('says that there are more changes than names', () => {
+    const news = Array.from({ length: 7 }, (_, n) => changed(`c${n}`, { main: 'm0' }));
+    const [sign] = mapData(overview({ mains: [main(0, { more: 7 })], changed: news })).signs;
+    expect(sign!.leaves).toHaveLength(5);
+    expect(sign).toMatchObject({ more: 2, moreChanged: true });
+  });
+
+  it('puts a change at the foot whose main stash is not there', () => {
+    const { foot } = mapData(overview({ mains: [], changed: [changed('x', { main: 'm3' })] }));
+    expect(foot.items[0]!.id).toBe('x');
+  });
+
+  it('counts at the foot the ended stashes that hang on no sign', () => {
+    expect(mapData(overview()).foot.ended).toBe(3);
+  });
+
+  it('marks a sentence nobody wrote as state', () => {
+    const mains = [main(0), main(1, { state_by: 'agent' })];
+    expect(mapData(overview({ mains })).signs.map(({ weak }) => weak)).toEqual([true, false]);
+  });
+});
+
+describe('reasons', () => {
+  const data = mapData(overview());
+
+  it('are known from the lines before the server answers, read from the right end', () => {
+    expect([...reasonsOf('m7', data).values()].map(({ id, why }) => [id, why])).toEqual([
+      ['m1', 'both on keycloak'],
+      ['m12', 'named here'],
+    ]);
+    expect(reasonsOf('m12', data).get('m7')!.why).toBe('names this one');
+  });
+
+  it('come from the server as soon as they are there', () => {
+    const reasons = reasonsOf('m7', data, [tie('m1', 'both on 192.0.2.10'), tie('l2', 'below')]);
+    expect(reasons.get('m1')!.why).toBe('both on 192.0.2.10');
+    expect([...reasons.keys()]).toEqual(['m1', 'l2', 'm12']);
+  });
+
+  it('stand together when they say the same', () => {
+    const reasons = [
+      tie('a', 'named here'),
+      tie('b', 'on caddy'),
+      tie('c', 'named here'),
+      tie('d', 'named here', { ended: true }),
+    ];
+    expect(groupsOf(reasons)).toEqual([
+      { names: ['Sign a', 'Sign c'], why: 'named here' },
+      { names: ['Sign b'], why: 'on caddy' },
+      { names: ['Sign d'], why: 'ended, named here' },
+    ]);
+  });
+});

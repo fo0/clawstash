@@ -16,6 +16,8 @@ export const PREFIXES: Record<string, string> = {
   'content/tables.css': 'in',
   'content/kept.css': 'in',
   'map/map.css': 'mp',
+  'map/list.css': 'mp',
+  'map/sign.css': 'mp',
   'table/table.css': 'tb',
   'table/grid.css': 'tb',
   'stash/stash.css': 'sp',
@@ -23,9 +25,13 @@ export const PREFIXES: Record<string, string> = {
   'stash/details.css': 'sd',
   'stash/versions.css': 'sv',
   'search/search.css': 'sr',
+  'search/reader.css': 'sr',
   'edit/edit.css': 'ed',
   'edit/kept.css': 'ed',
+  'settings/board.css': 'se',
   'settings/settings.css': 'se',
+  'settings/pages.css': 'se',
+  'settings/charts.css': 'se',
   'settings/areas.css': 'se',
 };
 /** Words for a state. They have no style alone, only beside a class with a prefix. */
