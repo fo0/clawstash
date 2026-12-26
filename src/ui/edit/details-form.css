@@ -1,0 +1,90 @@
+/* The form for everything beside the files (DetailsForm, LinksField). Stands on
+   its own: the page of a stash uses it without the editor. */
+.ed-details {
+  flex: 1;
+}
+.ed-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 56px;
+  max-width: 1080px;
+  padding: 22px 32px 40px;
+}
+.ed-field {
+  margin-bottom: 20px;
+}
+.ed-label {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  color: var(--t-muted);
+  font-size: 13px;
+}
+.ed-label > small {
+  color: var(--t-faint);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.ed-warn {
+  color: var(--t-del);
+}
+.ed-field > .t-in {
+  display: block;
+  width: 100%;
+}
+.ed-field > textarea.t-in {
+  resize: vertical;
+}
+.ed-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+}
+.ed-link > small {
+  flex: none;
+  width: 66px;
+  color: var(--t-faint);
+  font-size: 13px;
+}
+.ed-link > a {
+  flex: 1;
+  font-weight: 500;
+}
+.ed-link > a:hover {
+  text-decoration: underline;
+}
+.ed-link-add {
+  position: relative;
+  display: flex;
+  gap: 8px;
+}
+.ed-link-add > .t-in {
+  flex: 1;
+}
+.ed-hits {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  padding: 6px;
+  border: 1px solid var(--t-line);
+  border-radius: var(--t-r2);
+  background: var(--t-raise);
+  box-shadow: 0 12px 32px var(--t-shade);
+}
+.ed-hits > .t-mi.on {
+  background: var(--t-raise3);
+}
+
+@container app (width < 700px) {
+  .ed-link-add select {
+    height: 44px;
+    font-size: 16px;
+  }
+  .ed-form {
+    display: block;
+    padding: 16px 16px 32px;
+  }
+}

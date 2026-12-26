@@ -28,6 +28,8 @@ export const PREFIXES: Record<string, string> = {
   'search/answers.css': 'sr',
   'search/reader.css': 'sr',
   'edit/edit.css': 'ed',
+  'edit/text.css': 'ed',
+  'edit/details-form.css': 'ed',
   'edit/kept.css': 'ed',
   'settings/board.css': 'se',
   'settings/settings.css': 'se',
