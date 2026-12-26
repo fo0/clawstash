@@ -1,0 +1,295 @@
+/* A stored file in the type of the draft. The colours are the --in-* tokens of
+   theme.css. What the reused components bring along is styled in kept.css. */
+.in {
+  color: var(--in-fg);
+  min-width: 0;
+}
+.in-none {
+  margin: 0 0 14px;
+  color: var(--in-faint);
+}
+
+/* === Markdown page === */
+.in-md {
+  max-width: var(--in-measure);
+  font: 400 15px/1.6 var(--in-body);
+  overflow-wrap: break-word;
+}
+.in-md :is(h1, h2, h3, h4, h5, h6) {
+  position: relative;
+  margin: 1.6em 0 0.5em;
+  font-family: var(--in-head);
+  font-size: 15px;
+  font-weight: var(--in-head-weight);
+  line-height: 1.25;
+  text-wrap: balance;
+  scroll-margin-top: 16px;
+}
+.in-md h1 {
+  margin-bottom: 0.45em;
+  font-size: var(--in-h1);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+.in-md h2 {
+  font-size: var(--in-h2);
+  letter-spacing: -0.02em;
+}
+.in-md :is(h5, h6) {
+  color: var(--in-muted);
+}
+.in-md p {
+  margin: 0 0 0.9em;
+}
+.in-md :is(ul, ol) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.3em;
+  margin: 0 0 1em;
+  padding-left: 1.35em;
+}
+/* The reset of the app takes the markers off every list. */
+.in-md ul {
+  list-style: disc;
+}
+.in-md :is(ul, ol) ul {
+  list-style: circle;
+}
+.in-md :is(ul, ol) :is(ul, ol) ul {
+  list-style: square;
+}
+.in-md ol {
+  list-style: decimal;
+}
+.in-md li > :is(ul, ol) {
+  margin: 0.3em 0 0;
+}
+.in-md li > p {
+  margin: 0 0 0.4em;
+}
+.in-md li > p:last-child {
+  margin-bottom: 0;
+}
+.in-md li::marker {
+  color: var(--in-muted);
+  font-variant-numeric: normal;
+}
+.in-md .in-tasks {
+  padding-left: 0;
+  list-style: none;
+}
+.in-md .in-tasks > li {
+  position: relative;
+  padding-left: 27px;
+}
+.in-md .in-task input {
+  position: absolute;
+  top: 0.3em;
+  left: 0;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  appearance: none;
+  border: 1.5px solid var(--in-muted);
+  border-radius: 2px;
+}
+.in-md .in-task input:checked {
+  border-color: var(--in-accent);
+  background: var(--in-accent);
+}
+.in-md .in-task input:checked::before {
+  content: '';
+  box-sizing: content-box;
+  width: 4px;
+  height: 7px;
+  margin-top: -2px;
+  border: solid var(--in-on-accent);
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+}
+.in-md :is(strong, b) {
+  font-weight: 650;
+}
+.in-md a {
+  color: inherit;
+  text-decoration: underline 1px var(--in-faint);
+  text-underline-offset: 3px;
+}
+.in-md a:hover {
+  text-decoration-color: currentColor;
+}
+.in-md :is(code, kbd, samp) {
+  padding: 0.12em 0.38em;
+  border-radius: 2px;
+  background: var(--in-code);
+  font-family: var(--in-mono);
+  font-size: max(12px, 0.88em);
+}
+.in-md blockquote {
+  margin: 0 0 1em;
+  padding: 10px 14px;
+  border-radius: var(--t-r);
+  background: var(--in-code);
+  color: var(--in-soft);
+}
+.in-md blockquote > :last-child {
+  margin-bottom: 0;
+}
+.in-md blockquote :is(code, pre, blockquote) {
+  background: none;
+}
+.in-md hr {
+  height: 0;
+  margin: 1.6em 0;
+  border: 0;
+  border-top: 1px solid var(--in-line);
+}
+.in-md img {
+  max-width: 100%;
+  height: auto;
+}
+.in-md pre {
+  margin: 0 0 1.1em;
+  padding: 11px 14px;
+  border-radius: var(--t-r);
+  background: var(--in-code);
+  font: 400 13px/1.62 var(--in-mono);
+  overflow-x: auto;
+  tab-size: 2;
+}
+.in-md pre code {
+  padding: 0;
+  background: none;
+  font: inherit;
+}
+.in-wrap pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* === Code === */
+.in-lines {
+  font: 400 13px/1.62 var(--in-mono);
+  overflow-x: auto;
+  tab-size: 2;
+}
+.in-piece {
+  min-width: max-content;
+}
+.in-l {
+  display: flex;
+  padding: 0 14px;
+}
+.in-n {
+  flex: none;
+  width: max(2.6em, calc(var(--in-digits) * 1ch));
+  margin-right: 16px;
+  color: var(--in-faint);
+  text-align: right;
+  user-select: none;
+}
+.in-t {
+  flex: 1;
+  white-space: pre;
+}
+.in-wrap .in-piece {
+  min-width: 0;
+}
+.in-wrap .in-t {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.in-more {
+  color: var(--in-faint);
+  user-select: none;
+}
+
+/* === Marks: a word that was searched, a line a jump landed on, a new line === */
+.in .in-hit,
+.in .in-hit * {
+  color: var(--in-hit-fg);
+}
+.in-hit {
+  margin: 0 -1px;
+  padding: 0 1px;
+  border-radius: 1px;
+  background: var(--in-hit);
+}
+.in-hit.on {
+  outline: 2px solid var(--in-accent);
+  outline-offset: 1px;
+}
+.in-focus {
+  --in-at: var(--in-focus, var(--in-code));
+}
+.in-new {
+  --in-at: var(--in-add-bg);
+}
+:is(.in-focus, .in-new) {
+  border-radius: 2px;
+  background: var(--in-at);
+  box-shadow: 0 0 0 6px var(--in-at);
+}
+:is(.in-l, .in-row):is(.in-focus, .in-new) {
+  border-radius: 0;
+  box-shadow: none;
+}
+.in-md tr:is(.in-focus, .in-new) {
+  box-shadow:
+    -6px 0 0 var(--in-at),
+    6px 0 0 var(--in-at);
+}
+.in-row {
+  display: block;
+}
+
+/* === Files and diagrams === */
+.in-bin {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  max-width: 560px;
+  padding: 14px 14px 14px 20px;
+  border-radius: var(--t-r);
+  background: var(--in-code);
+}
+.in-name {
+  flex: 1;
+  min-width: 0;
+}
+.in-name b {
+  display: block;
+  overflow: hidden;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.in-name small {
+  color: var(--in-muted);
+  font-size: 13px;
+}
+.in-get {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: var(--t-r);
+  background: none;
+  color: var(--in-muted);
+  cursor: pointer;
+}
+.in-get:hover {
+  background: var(--in-line);
+  color: var(--in-fg);
+}
+@container app (max-width: 700px) {
+  .in-get {
+    width: 44px;
+    height: 44px;
+  }
+}
