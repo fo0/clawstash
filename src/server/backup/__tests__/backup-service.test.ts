@@ -373,6 +373,27 @@ describe('runBackupSync — links between stashes (#860)', () => {
     expect(envelope(stash.id)).not.toHaveProperty('links');
     scheduler.stop();
   });
+
+  it.each(['remove', 'keep'] as const)(
+    'a delete no run has followed is caught up with, delete mode "%s"',
+    async (deleteMode) => {
+      configureBackup({ deleteMode });
+      const create = (name: string) => db.createStash({ name, files: [] }).id;
+      const [target, stash, other] = ['Login', 'Proxy', 'Other'].map(create);
+      db.updateStash(stash, { links: [{ to: target, as: 'see' }] });
+      await runBackupSync(db, 'manual');
+      const paths = () => fake.headPaths('main');
+
+      // By the stdio process, or the web process ended within the delay.
+      db.deleteStash(target);
+      expect(await runBackupSync(db, 'mutation', { stashIds: [other] })).toMatchObject({
+        ...{ synced: 0, removed: 1 },
+      });
+      expect(paths().has(`stashes/${target}/stash.json`)).toBe(deleteMode === 'keep');
+      expect((await runBackupSync(db, 'scheduled')).synced).toBe(1);
+      expect(paths().get(`stashes/${stash}/stash.json`)).not.toContain(target);
+    },
+  );
 });
 
 describe('runBackupSync', () => {
@@ -490,11 +511,11 @@ describe('runBackupSync', () => {
     const stash = db.createStash({ name: 'Toggle', files: [{ filename: 't.txt', content: 't' }] });
     await runBackupSync(db, 'manual');
 
-    db.setStashBackupEnabled(stash.id, false);
+    db.setStashNotes(stash.id, { backup_enabled: false });
     await runBackupSync(db, 'manual');
     expect([...fake.headPaths('main').keys()].some((p) => p.includes(stash.id))).toBe(false);
 
-    db.setStashBackupEnabled(stash.id, true);
+    db.setStashNotes(stash.id, { backup_enabled: true });
     const result = await runBackupSync(db, 'manual');
     expect(result.synced).toBe(1);
     expect(fake.headPaths('main').get(`stashes/${stash.id}/files/t.txt`)).toBe('t');

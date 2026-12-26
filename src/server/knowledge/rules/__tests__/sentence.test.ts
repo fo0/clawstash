@@ -137,4 +137,11 @@ describe('which line is prose', () => {
     expect(firstSentence(files, '- just a list')).toBe('- just a list');
     expect(firstSentence(files, '')).toBe('');
   });
+
+  it('passes over the code at the top of an MDX file', () => {
+    const content =
+      "import { Chart } from './chart';\nexport const meta = { title: 'x' };\n\nThe proxy in numbers.";
+    expect(firstSentence([{ filename: 'a.mdx', content }], 'x')).toBe('The proxy in numbers.');
+    expect(ofPage('Import and export of the data run at night.')).toMatch(/^Import and/);
+  });
 });

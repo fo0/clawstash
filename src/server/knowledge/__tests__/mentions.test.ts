@@ -141,6 +141,19 @@ describe('mentions', () => {
     expect(lookups()).toBeGreaterThan(0);
   });
 
+  it('of a long name are looked up by its first words and compared whole', () => {
+    const start = 'one two three four five six seven eight nine ten eleven twelve';
+    const [whole, half] = [`${start} thirteen`, start].map((text) => create('Text', text));
+    later();
+    const all = vi.spyOn(Object.getPrototypeOf(db.knowledge.db.prepare('SELECT 1')), 'all');
+    const id = create(`${start} thirteen`);
+    const phrases = all.mock.calls.flatMap(([match]) => /: "(.*)"$/.exec(String(match))?.[1] ?? []);
+    all.mockRestore();
+    expect(phrases).toContain(start);
+    expect(Math.max(...phrases.map((phrase) => phrase.split(' ').length))).toBe(12);
+    expect([named(whole), named(half)]).toEqual([[id], []]);
+  });
+
   it('see a name that another process has written', async () => {
     const { mkdtempSync, rmSync } = await import('node:fs');
     const { join } = await import('node:path');

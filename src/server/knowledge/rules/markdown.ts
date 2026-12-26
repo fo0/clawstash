@@ -1,9 +1,13 @@
-const MARKDOWN_NAME = /\.(?:md|markdown)$/i;
+import { cut } from './caps';
+
+const MARKDOWN_LANGUAGE = /^(?:markdown|md|mdx)$/i;
+const MARKDOWN_NAME = /\.(?:md|mdx|markdown)$/i;
+/** Fences inside lists are indented, so the depth does not matter. */
 const FENCE = /^[ \t]*(`{3,}|~{3,})/;
-const HEADING = /^ {0,3}#{1,6}(?:[ \t]|$)/;
+const HEADING = /^ {0,3}(#{1,6})(?:[ \t]|$)/;
 const MAX_HEADING_LENGTH = 300;
-/** A first line `---` alone may also be a rule, so a key has to follow. */
-const FRONT_MATTER_START = /^---[ \t]*\r?\n[\w-]{1,100}[ \t]{0,20}:/;
+/** A first line `---` alone may also be a rule, so a key has to follow, or a comment and a key. */
+const FRONT_MATTER_START = /^---[ \t]*\r?\n(?:#[^\n]*\n){0,9}[\w-]{1,100}[ \t]{0,20}:/;
 const FRONT_MATTER_END = /\n---[ \t]*\r?(?:\n|$)/;
 
 export interface MarkdownLine {
@@ -11,14 +15,17 @@ export interface MarkdownLine {
   number: number;
   /** Without the white space at its end. */
   text: string;
-  /** `code` is a fence or a line inside one, `meta` is front matter. */
-  kind: 'text' | 'heading' | 'code' | 'meta';
+  /** `fence` begins or ends `code`, `meta` is front matter. */
+  kind: 'text' | 'heading' | 'fence' | 'code' | 'meta';
   /** Text of the nearest heading above, `''` before the first one. */
   section: string;
+  /** Of a heading: 1 to 6, the number of its #s. */
+  level?: number;
 }
 
-export function isMarkdown(filename: string): boolean {
-  return MARKDOWN_NAME.test(filename);
+/** The one answer to this question for search, index and `read_stash_file`. */
+export function isMarkdown(file: { filename: string; language?: string }): boolean {
+  return MARKDOWN_LANGUAGE.test(file.language ?? '') || MARKDOWN_NAME.test(file.filename);
 }
 
 /** Every line of a text with its number, without the white space at its end. */
@@ -47,15 +54,17 @@ export function* markdownLines(content: string): Generator<MarkdownLine> {
       continue;
     }
     const marker = FENCE.exec(text)?.[1];
+    const level = HEADING.exec(text)?.[1].length;
     if (fence !== null) {
-      if (marker?.startsWith(fence) && text.trim() === marker) fence = null;
-      yield { number, text, kind: 'code', section };
+      const closes = marker?.startsWith(fence) && text.trim() === marker;
+      if (closes) fence = null;
+      yield { number, text, kind: closes ? 'fence' : 'code', section };
     } else if (marker !== undefined && opensFence(text, marker)) {
       fence = marker;
-      yield { number, text, kind: 'code', section };
-    } else if (HEADING.test(text)) {
+      yield { number, text, kind: 'fence', section };
+    } else if (level !== undefined) {
       section = headingText(text);
-      yield { number, text, kind: 'heading', section };
+      yield { number, text, kind: 'heading', section, level };
     } else {
       yield { number, text, kind: 'text', section };
     }
@@ -73,10 +82,18 @@ function frontMatterLines(content: string): number {
   return end < 0 ? 0 : content.slice(0, end + 4).split('\n').length;
 }
 
+/** Text of a heading without its markup, from its line or from that text itself. */
 export function headingText(line: string): string {
+  return inlineText(storedHeading(line));
+}
+
+/** The same with its markup, as a search result names it. */
+export function storedHeading(line: string): string {
+  const text = line.trimStart().replace(/^#+[ \t]*/, '');
   // Cut first: the pattern for closing #s must not run over a line of any length.
-  const text = line.trimStart().slice(0, MAX_HEADING_LENGTH).replace(/^#+/, '');
-  return inlineText(text.replace(/[ \t]#+$/, ''));
+  return cut(text, MAX_HEADING_LENGTH)
+    .replace(/(?:^|[ \t])#+$/, '')
+    .trim();
 }
 
 // Every pattern below stops at the next opening sign or after a fixed length, so

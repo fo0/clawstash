@@ -101,7 +101,7 @@ function slotsOf(files: readonly RuleFile[]): Slots {
     if (textLeft <= 0 || linesLeft <= 0) break;
     const content = file.content.slice(0, CAPS.changedText);
     textLeft -= content.length;
-    addTableSlots(slots, file.filename, content);
+    addTableSlots(slots, file, content);
     for (const line of proseLines(file, content)) {
       if (linesLeft-- <= 0) break;
       if (line.text) addLineSlots(slots, file.filename, line);
@@ -115,8 +115,9 @@ function add(slots: Slots, key: (string | number)[], slot: Slot): void {
   slots.set(joined, slots.has(joined) ? null : slot);
 }
 
-function addTableSlots(slots: Slots, filename: string, content: string): void {
-  const rows = tableRows(filename, content);
+function addTableSlots(slots: Slots, file: RuleFile, content: string): void {
+  const { filename } = file;
+  const rows = tableRows({ ...file, content });
   const seen = new Map<string, number>();
   const rowKey = (section: string, first: string) => `${section}\u0001${first}`;
   for (const { section, cells } of rows) {
@@ -172,7 +173,7 @@ function addLineSlots(slots: Slots, file: string, { number: line, text, section 
 
 /** The lines without markup; `''` where a line is part of a table or too long to compare. */
 function* proseLines(file: RuleFile, content: string): Generator<ProseLine> {
-  if (isMarkdown(file.filename)) {
+  if (isMarkdown(file)) {
     for (const line of markdownLines(content)) {
       yield { number: line.number, text: tidy(visibleText(line)), section: line.section };
     }
@@ -191,7 +192,7 @@ function* proseLines(file: RuleFile, content: string): Generator<ProseLine> {
 
 function visibleText({ text, kind }: MarkdownLine): string {
   if (kind === 'heading' || text.length > CAPS.changedLine) return '';
-  if (kind === 'code') return text;
+  if (kind === 'code' || kind === 'fence') return text;
   return /^[ \t]*\|/.test(text) ? '' : inlineText(text.replace(LIST_MARK, ''));
 }
 

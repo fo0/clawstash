@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { CAPS } from '../caps';
 import { factKey, factKeys, stashRows, tableRows, thingKeys } from '../tables';
 
-const cellsOf = (content: string) => tableRows('a.md', content).map((row) => row.cells);
+const rowsOf = (content: string, filename = 'a.md', language = '') =>
+  tableRows({ filename, language, content });
+const cellsOf = (content: string) => rowsOf(content).map((row) => row.cells);
 const HEAD = '| Service | Version |\n|---|---|\n';
 
 describe('tableRows', () => {
   it('keeps the header, the section and the line of a row', () => {
     const content = `# Hosts\n\n## \`Proxy\` side ##\n\n${HEAD}| Caddy | 2.11.9 |\n`;
-    expect(tableRows('report.md', content)).toEqual([
+    expect(rowsOf(content, 'report.md')).toEqual([
       {
         file: 'report.md',
         line: 7,
@@ -49,7 +51,7 @@ describe('tableRows', () => {
 
   it('goes on behind a fence, and with Windows line ends', () => {
     const content = `\`\`\`\nx\n\`\`\`\n${HEAD}| a | 1 |\n`.replaceAll('\n', '\r\n');
-    expect(tableRows('a.markdown', content)).toMatchObject([{ line: 6, cells: ['a', '1'] }]);
+    expect(rowsOf(content, 'a.markdown')).toMatchObject([{ line: 6, cells: ['a', '1'] }]);
   });
 
   it('ends a table at the first line without a border', () => {
@@ -63,13 +65,15 @@ describe('tableRows', () => {
     ]);
   });
 
-  it('reads Markdown only', () => {
-    expect(tableRows('a.txt', `${HEAD}| a | 1 |`)).toEqual([]);
+  it('reads Markdown only, by name or language', () => {
+    expect(rowsOf(`${HEAD}| a | 1 |`, 'a.mdx')).toHaveLength(1);
+    expect(rowsOf(`${HEAD}| a | 1 |`, 'notes', 'markdown')).toHaveLength(1);
+    expect(rowsOf(`${HEAD}| a | 1 |`, 'a.txt')).toEqual([]);
   });
 
   it('keeps to the limits of a row and a file', () => {
     const wide = `${HEAD}|${'x|'.repeat(50)}\n| a | ${'😀'.repeat(300)} |\n`;
-    const [row, long] = tableRows('a.md', wide + '| b | 1 |\n'.repeat(1000));
+    const [row, long] = rowsOf(wide + '| b | 1 |\n'.repeat(1000));
     expect(row.cells).toHaveLength(CAPS.cellsPerRow);
     expect(long.cells[1]).toBe('😀'.repeat(150));
     expect(cellsOf(HEAD + '| b | 1 |\n'.repeat(1000))).toHaveLength(CAPS.rowsPerFile);

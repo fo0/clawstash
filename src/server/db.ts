@@ -887,7 +887,9 @@ export class ClawStashDB {
     // Wrap the row delete + FTS cleanup + audit record so a mid-operation
     // failure does not leave the FTS index pointing at a stash row that no
     // longer exists, and the audit row is written iff the delete happened.
+    let unlinked: { id: string; name: string }[] = [];
     const tx = this.db.transaction((stashId: string) => {
+      unlinked = this.knowledge.links.sourcesOf(stashId);
       const result = this.db.prepare('DELETE FROM stashes WHERE id = ?').run(stashId);
       if (result.changes > 0) {
         this.removeFtsIndex(stashId);
@@ -910,10 +912,15 @@ export class ClawStashDB {
       }
       return result.changes > 0;
     });
-    const deleted = tx(id);
+    const deleted = tx.immediate(id);
     if (deleted) {
       this.knowledge.wrote(id);
-      this.fireMutation({ action: 'delete', stashId: id, name: existing?.name || '' });
+      this.fireMutation({
+        action: 'delete',
+        stashId: id,
+        name: existing?.name || '',
+        ...(unlinked.length > 0 && { unlinked }),
+      });
     }
     return deleted;
   }
@@ -938,45 +945,6 @@ export class ClawStashDB {
       this.fireMutation({ action: 'update', stashId: id, name: stash.name });
     }
     return stash;
-  }
-
-  /**
-   * Flip the per-stash backup opt-out flag. Mirrors archiveStash(): no
-   * version snapshot — the flag is sync bookkeeping, not stash content.
-   * Turning it off makes the next sync remove the stash from the backup
-   * repo (subject to the configured delete mode); turning it on re-adds it.
-   */
-  setStashBackupEnabled(id: string, enabled: boolean): Stash | null {
-    const tx = this.db.transaction((stashId: string, flag: number): boolean => {
-      const exists = this.db.prepare('SELECT 1 FROM stashes WHERE id = ?').get(stashId);
-      if (!exists) return false;
-      this.db.prepare('UPDATE stashes SET backup_enabled = ? WHERE id = ?').run(flag, stashId);
-      return true;
-    });
-    const ok = tx.immediate(id, enabled ? 1 : 0);
-    if (!ok) return null;
-    const stash = this.getStash(id);
-    if (stash) {
-      this.fireMutation({ action: 'update', stashId: id, name: stash.name });
-    }
-    return stash;
-  }
-
-  /**
-   * Flip the `archived` and/or `backup_enabled` flags together in a SINGLE
-   * transaction, without a version snapshot. Use this for the PATCH flag-only
-   * fast-path when both flags arrive at once: calling archiveStash() then
-   * setStashBackupEnabled() would run two independent transactions, so a crash
-   * (or concurrent DELETE) between them could leave one flag flipped and the
-   * other not (BACKLOG #114). Pass only the flags you want to change; omit a
-   * field to leave it untouched. Returns null if the stash does not exist or no
-   * flag was supplied (nothing to do). Fires a single `update` mutation event,
-   * matching the single-flag methods (one logical mutation per call).
-   */
-  setStashFlags(id: string, flags: { archived?: boolean; backup_enabled?: boolean }): Stash | null {
-    const { archived, backup_enabled } = flags;
-    if (archived === undefined && backup_enabled === undefined) return null;
-    return this.setStashNotes(id, { archived, backup_enabled })?.stash ?? null;
   }
 
   /**

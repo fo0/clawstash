@@ -1,10 +1,15 @@
 import { quoteInput } from './mcp-format';
-import { isMarkdown, markdownLines, headingText } from './knowledge/rules/markdown';
+import {
+  headingText,
+  isMarkdown,
+  markdownLines,
+  storedHeading,
+  type MarkdownLine,
+} from './knowledge/rules/markdown';
 
 /** Headings named when the asked one is not there. */
 const MAX_NAMED = 40;
 const LINE_RANGE = /^(\d+)(?:\s*-\s*(\d+))?$/;
-const HEADING_LEVEL = /^ {0,3}(#{1,6})/;
 
 export interface FilePart {
   /** `24-41`: 1-based lines of the stored file, both included. */
@@ -51,15 +56,12 @@ export function readFilePart(
     return cutLines(from, Math.min(to, stored.length));
   }
 
-  if (!isMarkdown(file.filename) && file.language !== 'markdown') {
+  if (!isMarkdown(file)) {
     return { error: `"${file.filename}" is not Markdown and has no sections. Use 'lines'.` };
   }
-  const headings = [...markdownLines(file.content)]
-    .filter(({ kind }) => kind === 'heading')
-    .map((line) => ({ ...line, level: HEADING_LEVEL.exec(line.text)![1].length }));
-  const wanted = plain(headingText(section));
-  const found = headings.filter((heading) => plain(heading.section) === wanted);
-  if (wanted === '' || found.length === 0) {
+  const headings = [...markdownLines(file.content)].filter(({ kind }) => kind === 'heading');
+  const found = headingsNamed(section, headings);
+  if (found.length === 0) {
     const named = headings.slice(0, MAX_NAMED).map((heading) => JSON.stringify(heading.section));
     const more = headings.length > MAX_NAMED ? `, and ${headings.length - MAX_NAMED} more` : '';
     return {
@@ -69,11 +71,33 @@ export function readFilePart(
     };
   }
   const [first, ...others] = found;
-  const next = headings.find(({ number, level }) => number > first.number && level <= first.level);
+  const next = headings.find(
+    ({ number, level }) => number > first.number && level! <= first.level!,
+  );
   return {
     ...cutLines(first.number, next ? next.number - 1 : stored.length),
     ...(others.length > 0 && { also: others.map(({ number }) => number) }),
   };
+}
+
+/**
+ * The headings a caller means: named as in a search result, as in a table row or
+ * the list of an error, else in words of its own. The first two find a heading
+ * whatever signs it holds ("## #5 fix", "## `*.example.com`").
+ */
+function headingsNamed(name: string, headings: MarkdownLine[]): MarkdownLine[] {
+  const stored = ({ text }: MarkdownLine) => storedHeading(text);
+  const shown = ({ section }: MarkdownLine) => section;
+  for (const [words, of] of [
+    [name, stored],
+    [name, shown],
+    [headingText(name), shown],
+  ] as const) {
+    const wanted = plain(words);
+    const found = wanted ? headings.filter((heading) => plain(of(heading)) === wanted) : [];
+    if (found.length > 0) return found;
+  }
+  return [];
 }
 
 /** A caller may leave out signs of markup or write a heading in another case. */

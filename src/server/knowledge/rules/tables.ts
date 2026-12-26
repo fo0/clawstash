@@ -21,13 +21,13 @@ const CELL_BORDER = /(?<!\\)\|/;
  * `|` above a separator line, and ends at the first line that does not start so.
  * A row counts when its first cell and one more are filled.
  */
-export function tableRows(filename: string, content: string): TableRow[] {
-  if (!isMarkdown(filename)) return [];
+export function tableRows(file: RuleFile): TableRow[] {
+  if (!isMarkdown(file)) return [];
   const rows: TableRow[] = [];
   let head: string[] | null = null;
   /** Line above, as long as no table has begun. */
   let above: string | null = null;
-  for (const { number, text, kind, section } of markdownLines(wholeLines(content))) {
+  for (const { number, text, kind, section } of markdownLines(wholeLines(file.content))) {
     if (kind !== 'text' || !TABLE_LINE.test(text)) {
       head = above = null;
     } else if (SEPARATOR.test(text) && text.includes('-')) {
@@ -37,7 +37,7 @@ export function tableRows(filename: string, content: string): TableRow[] {
     } else {
       const cells = splitRow(text);
       if (!cells[0] || !cells.some((cell, i) => i > 0 && cell)) continue;
-      rows.push({ file: filename, line: number, section, head, cells });
+      rows.push({ file: file.filename, line: number, section, head, cells });
       if (rows.length === CAPS.rowsPerFile) break;
     }
   }
@@ -49,9 +49,9 @@ export function stashRows(files: readonly RuleFile[]): TableRow[] {
   const rows: TableRow[] = [];
   let textLeft: number = CAPS.readPerStash;
   for (const file of files) {
-    if (!isReadable(file) || !isMarkdown(file.filename)) continue;
+    if (!isReadable(file) || !isMarkdown(file)) continue;
     if (textLeft <= 0 || rows.length >= CAPS.rowsPerStash) break;
-    rows.push(...tableRows(file.filename, file.content.slice(0, textLeft)));
+    rows.push(...tableRows({ ...file, content: file.content.slice(0, textLeft) }));
     textLeft -= Math.min(file.content.length, CAPS.tableText);
   }
   return rows.slice(0, CAPS.rowsPerStash);

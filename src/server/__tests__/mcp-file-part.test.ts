@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
+import { ClawStashDB } from '../db';
 import { readFilePart, type FilePart } from '../mcp-file-part';
+import { tableRows } from '../knowledge/rules/tables';
 
 const TEXT = [
   '# Proxy', // 1
@@ -58,6 +60,49 @@ describe('readFilePart by section', () => {
     expect(error({ section: 'x' }, file('# x', 'x.sh', 'bash'))).toMatch(/is not Markdown/);
     const many = Array.from({ length: 45 }, (_, i) => `# h${i}`).join('\n');
     expect(error({ section: 'x' }, file(many))).toMatch(/"h39", and 5 more$/);
+  });
+});
+
+describe('a section named by a search', () => {
+  const TABLE = '| Thing | Port |\n|---|---|\n| needle | 80 |\n';
+  const HEADINGS = [
+    'With `code`, **bold** and a [link](https://example.com/a)',
+    '`*.example.com`',
+    '#5 fix',
+    'C# #',
+    '![](x.png)',
+    'Cut ' + 'word '.repeat(80),
+    'Cut ' + '🤖'.repeat(200),
+    'Cut in a [link](https://example.com/' + 'x'.repeat(400) + ')',
+  ];
+  const named = (of: ReturnType<typeof file>) => {
+    const db = new ClawStashDB(':memory:');
+    db.createStash({ name: 'x', files: [of] });
+    const { heading } = db.searchStashes('needle').stashes[0].places![0];
+    db.close();
+    return heading!;
+  };
+
+  it.each(HEADINGS)('is found: %s', (heading) => {
+    const of = file(`# Top\n\n## ${heading}\n\n${TABLE}\n## Next\n`);
+    const shown = tableRows(of)[0].section;
+    for (const section of [named(of), heading, ...(shown ? [shown, `## ${heading}`] : [])]) {
+      expect(part({ section }, of).lines, section).toBe('3-8');
+    }
+  });
+
+  it.each([
+    ['x.mdx', ''],
+    ['x', 'markdown'],
+    ['x', 'md'],
+  ])('is found in %s with language "%s"', (filename, language) => {
+    const of = file(`## Hosts\n${TABLE}`, filename, language);
+    expect(part({ section: named(of) }, of).lines).toBe('1-5');
+  });
+
+  it('is found below front matter with a comment and a fence', () => {
+    const of = file(`---\n# note\nrun: |\n  \`\`\`\n---\n## Hosts\n${TABLE}`);
+    expect(part({ section: named(of) }, of).lines).toBe('6-10');
   });
 });
 

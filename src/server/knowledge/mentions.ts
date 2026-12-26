@@ -16,6 +16,12 @@ const MAX_TEXTS = 60;
 const MAX_TEXT = 1_000_000;
 /** A head found in more other texts than this is a common thing, not the stash. */
 const MAX_HEAD_USES = 4;
+/**
+ * Words of a phrase asked of the search index. For each one it runs over all
+ * places of that word: a hundred short words held up the process for seconds
+ * when a text repeats them. `replaceRows` compares the whole name.
+ */
+const MAX_PHRASE_WORDS = 12;
 
 /**
  * Which stashes name which others in their text (`stash_terms`, kind `m`: the
@@ -106,11 +112,11 @@ export function isRareHead(db: Database.Database, id: string, head: string): boo
   return textsSaying(db, head, id, MAX_HEAD_USES + 1).length <= MAX_HEAD_USES;
 }
 
-/** Other stashes with this phrase in description or files, up to `limit`. */
+/** Other stashes with the start of this phrase in description or files, up to `limit`. */
 function textsSaying(db: Database.Database, phrase: string, id: string, limit: number): string[] {
   // Without the signs that mean something to FTS5; it splits words there anyway.
-  const words = phrase.replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ');
-  const match = `{description file_content} : "${words}"`;
+  const words = phrase.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+  const match = `{description file_content} : "${words.slice(0, MAX_PHRASE_WORDS).join(' ')}"`;
   const ids = db
     .prepare(`SELECT c.c0 FROM ${FTS_MATCHES} WHERE stashes_fts MATCH ? LIMIT ?`)
     .pluck()

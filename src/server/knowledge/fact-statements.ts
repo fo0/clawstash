@@ -118,7 +118,7 @@ export function versionLines(file: TextFile): VersionLine[] {
 }
 
 function linesOf(file: TextFile): Iterable<{ number: number; text: string; section?: string }> {
-  if (isMarkdown(file.filename)) return markdownLines(file.content);
+  if (isMarkdown(file)) return markdownLines(file.content);
   return numberedLines(isHtml(file) ? blankHtmlTags(file.content) : file.content);
 }
 

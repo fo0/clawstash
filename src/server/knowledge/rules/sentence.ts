@@ -8,6 +8,8 @@ const NUMBER_NOT_ONE = /^(?!1[.)])\d{1,9}[.)][ \t]/;
 const HARD_BREAK = /(?: {2}|\\)\r?$/;
 /** The line below makes this one a heading or the head of a table. */
 const UNDERLINE = /^(?:[ \t|:-]*-[ \t|:]*|=+)$/;
+/** What an `.mdx` file loads and defines stands above its text. */
+const MDX_CODE = /^(?:import\s.*['"]|export\s+(?:default|const|function|let)\s)/;
 const WORD_CHAR = /[\p{L}\p{N}]/u;
 
 /**
@@ -16,7 +18,7 @@ const WORD_CHAR = /[\p{L}\p{N}]/u;
  */
 export function firstSentence(files: readonly RuleFile[], description: string): string {
   for (const file of files) {
-    if (!isReadable(file) || !isMarkdown(file.filename)) continue;
+    if (!isReadable(file) || !isMarkdown(file)) continue;
     const prose = firstProse(file.content.slice(0, CAPS.sentenceText));
     if (prose) return untilSentenceEnd(prose);
   }
@@ -63,6 +65,7 @@ function isProse(line: MarkdownLine, next: MarkdownLine | undefined): boolean {
     line.kind === 'text' &&
     !isIndented(line) &&
     !/^[|<]/.test(line.text.trim()) &&
+    !MDX_CODE.test(line.text) &&
     !isUnderlined(next)
   );
 }

@@ -234,7 +234,7 @@ export interface UpdateStashInput {
   // the version snapshot per the documented archive semantics.
   archived?: boolean;
   // Same transactional semantics as `archived`. When set alone, callers
-  // should use `setStashBackupEnabled()` instead — that path skips the
+  // should use `setStashNotes()` instead — that path skips the
   // version snapshot (the flag is sync bookkeeping, not content).
   backup_enabled?: boolean;
 }
@@ -383,6 +383,8 @@ export interface StashMutationEvent {
   stashId?: string;
   /** Last known stash name (needed for delete events — the row is gone). */
   name?: string;
+  /** Of a delete: stashes that had a link to this one, which went with it. */
+  unlinked?: { id: string; name: string }[];
 }
 
 /**

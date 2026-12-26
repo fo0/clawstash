@@ -41,6 +41,16 @@ export class LinkStore {
       .all(id) as StashLink[];
   }
 
+  /** The stashes that have a link to this one. */
+  sourcesOf(id: string): { id: string; name: string }[] {
+    return this.db
+      .prepare(
+        `SELECT s.id, s.name FROM stash_links l JOIN stashes s ON s.id = l.stash_id
+         WHERE l.target_id = ?`,
+      )
+      .all(id) as { id: string; name: string }[];
+  }
+
   /**
    * Replaces the links of a stash. False when they are what is stored already.
    * A link that stays keeps its date and author. Throws `LinkError` and stores

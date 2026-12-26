@@ -56,10 +56,15 @@ export class BackupScheduler {
         this.pendingFullSync = true;
       } else if (event.action === 'delete' && event.stashId) {
         // Persist the pending deletion (the stash row is gone, so the flag
-        // must survive a process restart). Links to it went with it, so the
-        // stashes that held one have changed as well → full sync.
+        // must survive a process restart). The run itself processes pending
+        // deletions regardless of scope.
         db.markBackupPendingDelete(event.stashId, event.name ?? '');
-        this.pendingFullSync = true;
+        this.pendingStashIds.add(event.stashId);
+        // `stash.json` holds the links of a stash, so these have changed too.
+        for (const { id, name } of event.unlinked ?? []) {
+          db.markBackupPending(id, name);
+          this.pendingStashIds.add(id);
+        }
       } else if (event.stashId) {
         db.markBackupPending(event.stashId, event.name ?? '');
         this.pendingStashIds.add(event.stashId);
