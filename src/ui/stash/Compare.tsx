@@ -1,8 +1,10 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { copy } from '../shared/copy';
 import { Lines, PlusMinus } from '../diff/Lines';
 import { Icon } from '../shared/icons';
 import { hasPatch, patchOf, rowsOf, startOf, type Comparison, type FileChange } from './comparison';
+import type { PagePart } from './inPage';
+import { InPage, type Pages } from './useChangePages';
 
 /** Lines drawn at once for one file and for all; the rest comes on request. */
 const PER_FILE = 500;
@@ -21,13 +23,15 @@ export const copyPatch = (files: readonly FileChange[], what: string): void =>
 
 interface Props {
   what: Comparison;
+  /** Of the files that are shown inside their page. */
+  pages: Pages;
   /** A file of this name gets its line also when it did not change. */
   asked?: string;
   children?: ReactNode;
 }
 
 /** What differs between two versions: the fields, then the files line by line. */
-export function Compare({ what: { fields, files }, asked, children }: Props) {
+export function Compare({ what: { fields, files }, pages, asked, children }: Props) {
   let room = AT_FIRST;
   const calm = asked && !files.some((file) => file.name === asked);
   return (
@@ -37,8 +41,8 @@ export function Compare({ what: { fields, files }, asked, children }: Props) {
         <div key={label} className={isShort(old + now) ? 'sv-field slim' : 'sv-field'} data-change>
           <span>{label}</span>
           <div>
-            {old && <s>{cut(old)}</s>}
-            {now && <b>{cut(now)}</b>}
+            {old && <s dir="auto">{cut(old)}</s>}
+            {now && <b dir="auto">{cut(now)}</b>}
           </div>
         </div>
       ))}
@@ -46,12 +50,14 @@ export function Compare({ what: { fields, files }, asked, children }: Props) {
         const rows = Math.min(PER_FILE, rowsOf(file));
         const start = rows <= room || room === AT_FIRST ? rows : 0;
         room -= start;
-        return <FilePart key={file.name} file={file} start={start} />;
+        return <FilePart key={file.name} file={file} page={pages.get(file)} start={start} />;
       })}
       {calm && (
         <section className="sv-file" data-file={asked}>
           <header className="sv-file-head">
-            <b className="t-cut">{asked}</b>
+            <b className="t-cut" dir="auto">
+              {asked}
+            </b>
             <small>unchanged</small>
           </header>
         </section>
@@ -63,19 +69,35 @@ export function Compare({ what: { fields, files }, asked, children }: Props) {
   );
 }
 
-function FilePart({ file, start }: { file: FileChange; start: number }) {
+interface FileProps {
+  file: FileChange;
+  page: PagePart | undefined;
+  start: number;
+}
+
+function FilePart({ file, page, start }: FileProps) {
   const { name, facts, count, binary } = file;
   const [rows, setRows] = useState(start);
   const part = useMemo(() => startOf(file, rows), [file, rows]);
-  const { over } = part;
+  const inPage = !!page && rows > 0;
+  const over = inPage ? 0 : part.over;
   return (
     <section className="sv-file" data-file={name} aria-label={name}>
       <header className="sv-file-head">
-        <b className="t-cut" title={name}>
+        <b className="t-cut" dir="auto" title={name}>
           {name}
         </b>
         <PlusMinus count={count} />
-        {facts.length > 0 && <small className="t-cut">{facts.join(' · ')}</small>}
+        {facts.length > 0 && (
+          <small className="t-cut">
+            {facts.map((fact, i) => (
+              <Fragment key={fact}>
+                {i > 0 && ' · '}
+                <bdi>{fact}</bdi>
+              </Fragment>
+            ))}
+          </small>
+        )}
         {hasPatch(file) && (
           <button
             type="button"
@@ -89,7 +111,7 @@ function FilePart({ file, start }: { file: FileChange; start: number }) {
         )}
       </header>
       {binary && <p className="sv-binary">{binary}</p>}
-      {part.blocks.length > 0 && <Lines {...part} />}
+      {inPage ? <InPage html={page.html} /> : part.blocks.length > 0 && <Lines {...part} />}
       {over > 0 &&
         (rows < MOST ? (
           <button

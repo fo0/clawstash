@@ -8,10 +8,11 @@ import { Values } from '../shared/Values';
 import { day, since } from '../shared/when';
 import { useApp } from '../app/store';
 import { Compare, copyPatch } from './Compare';
-import { hasPatch, type Comparison } from './comparison';
+import { hasPatch, type Comparison, type FileChange } from './comparison';
 import { Foot } from './Foot';
 import { Steps } from './Steps';
 import { fileOf, type TabProps } from './useStash';
+import { ShowAs, showAs, useChangePages } from './useChangePages';
 import { useComparison, useVersion, useVersions } from './useVersions';
 import './versions.css';
 
@@ -31,11 +32,12 @@ export function ChangesTab({ stash, route, wish }: TabProps) {
   const versions = useVersions(stash);
   const old = useVersion(versions, !known || first ? 0 : from || stash.version - 1);
   const what = useComparison(old.data, versions.newest);
+  const pages = useChangePages(what);
 
   const box = useRef<HTMLDivElement>(null);
   // The file of the address, once it is there and each time another one is chosen.
   const moved = useRef(false);
-  const ready = !!what;
+  const ready = !!pages;
   useEffect(() => {
     if (!ready) return;
     const parts = [...(box.current?.querySelectorAll<HTMLElement>('[data-file]') ?? [])];
@@ -46,9 +48,11 @@ export function ChangesTab({ stash, route, wish }: TabProps) {
   }, [ready, route.file, wish]);
 
   const total = useMemo(() => what && totalOf(what), [what]);
+  const stopsIn = (file: FileChange) => pages?.get(file)?.stops ?? file.blocks.length;
   const count = what
-    ? what.fields.length + what.files.reduce((sum, file) => sum + file.blocks.length, 0)
+    ? what.fields.length + what.files.reduce((sum, file) => sum + stopsIn(file), 0)
     : 0;
+  const as = showAs.use();
   const front = fileOf(stash, route);
   const values = from ? changed!.values : [];
   const patched = what?.files.filter(hasPatch) ?? [];
@@ -86,7 +90,7 @@ export function ChangesTab({ stash, route, wish }: TabProps) {
             </span>
           )}
           <span className="t-icons t-end">
-            {what && <Steps key={old.data?.version} box={box} count={count} />}
+            {pages && <Steps key={`${old.data?.version} ${as}`} box={box} count={count} />}
             {patched.length > 0 && (
               <button
                 type="button"
@@ -99,6 +103,7 @@ export function ChangesTab({ stash, route, wish }: TabProps) {
               </button>
             )}
           </span>
+          <ShowAs what={what} />
         </header>
         <div
           ref={box}
@@ -106,11 +111,11 @@ export function ChangesTab({ stash, route, wish }: TabProps) {
           data-scroll="changes"
           role="region"
           aria-label="Changes"
-          aria-busy={!what}
+          aria-busy={!pages}
           // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- scrolls by keyboard
           tabIndex={0}
         >
-          {what && <Compare what={what} asked={route.file} />}
+          {what && pages && <Compare what={what} pages={pages} asked={route.file} />}
         </div>
       </>
     );

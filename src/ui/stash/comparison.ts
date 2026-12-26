@@ -4,6 +4,7 @@ import {
   type VersionFile,
 } from '../../components/version-diff-utils';
 import type { Stash, StashVersion } from '../../types';
+import { kindOf, languageOf } from '../content/kind';
 import { blocksOf, countOf, linesOf, type Block, type Count } from '../diff/blocks';
 
 /** What differs between two versions of a stash, without a browser. */
@@ -27,6 +28,8 @@ export interface FileChange {
   count: Count;
   /** A file that is no text: its sizes instead of lines. */
   binary: string;
+  /** Markdown: the change can be shown inside the finished page. */
+  page: boolean;
   /** A side that does not end in a line break, for the copied diff. */
   open: { old: boolean; now: boolean };
 }
@@ -74,6 +77,7 @@ export const NOTHING: StashVersion = {
 };
 
 const isText = (file: VersionFile | undefined) => file?.encoding !== 'base64';
+const isPage = (file: VersionFile) => kindOf(file, languageOf(file)) === 'markdown';
 
 /** How much of two texts is the same, 0 to 1, by whole lines wherever they stand. */
 function alike(a: string, b: string): number {
@@ -166,6 +170,7 @@ export function changeOf({ old, now }: Pair): FileChange | null {
     blocks,
     count: blocks.length > 0 ? countOf(blocks) : NONE,
     binary,
+    page: blocks.length > 0 && isPage((now ?? old)!),
     open: { old: !closed(old?.content ?? ''), now: !closed(now?.content ?? '') },
   };
 }

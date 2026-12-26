@@ -1,0 +1,103 @@
+/* What changed inside the finished page of a Markdown file. Loaded with it. */
+.sv-page {
+  padding-top: 4px;
+}
+/* One column that scrolls: a table may use the room beside the text. */
+.sv-page > .in-md {
+  max-width: none;
+}
+.sv-page > .in-md > div > * {
+  max-width: var(--in-measure);
+}
+.sv-page > .in-md > div > .in-scroll {
+  max-width: 960px;
+}
+.sv-page .sv-gap + :is(h1, h2, h3, h4, h5, h6) {
+  margin-top: 0.5em;
+}
+/* Words that came and words that went. */
+.sv-ins {
+  margin: 0 -1px;
+  padding: 1px 2px;
+  border-radius: 3px;
+  background: var(--in-ins);
+  color: var(--in-ins-fg);
+  text-decoration: none;
+  box-decoration-break: clone;
+}
+.sv-ins * {
+  color: inherit;
+}
+.sv-del,
+.sv-gone {
+  color: var(--in-del);
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+}
+:is(.sv-del, .sv-gone) * {
+  color: inherit;
+}
+.sv-del + .sv-ins {
+  margin-left: 0.28em;
+}
+input.sv-ins {
+  outline: 2px solid var(--t-add);
+  outline-offset: 1px;
+}
+:is(.sv-del, .sv-gone) img {
+  opacity: 0.5;
+}
+
+/* Blocks, items and rows that went stand where they stood. */
+.sv-gone {
+  border-radius: 2px;
+  background: var(--in-del-bg);
+  box-shadow: 0 0 0 6px var(--in-del-bg);
+}
+tr.sv-gone {
+  box-shadow:
+    -6px 0 0 var(--in-del-bg),
+    6px 0 0 var(--in-del-bg);
+}
+tr.sv-gone > td {
+  text-decoration: inherit;
+}
+.in-row.sv-gone {
+  text-decoration: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+/* The number of an item that only moved. */
+.sv-page li.sv-num::marker {
+  color: var(--t-add);
+}
+
+/* What did not change. */
+.sv-gap {
+  color: var(--t-faint);
+  font: 400 12.5px/22px var(--in-body);
+}
+li.sv-gap {
+  list-style: none;
+}
+
+/* The change one stepped to: a bar left of its tone. */
+.sv-page .in-new[data-at],
+.sv-page .sv-gone[data-at] {
+  --sv-tone: var(--in-add-bg);
+  box-shadow:
+    0 0 0 6px var(--sv-tone),
+    -3px 0 0 6px var(--t-text);
+}
+.sv-page .sv-gone[data-at] {
+  --sv-tone: var(--in-del-bg);
+}
+.sv-page tr:is(.in-new, .sv-gone)[data-at] {
+  box-shadow:
+    -3px 0 0 var(--sv-tone),
+    -6px 0 0 var(--t-text),
+    6px 0 0 var(--sv-tone);
+}
+.sv-page .in-row[data-at] {
+  box-shadow: inset 3px 0 var(--t-text);
+}

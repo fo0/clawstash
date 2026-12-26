@@ -1,4 +1,3 @@
-import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { isNotFoundError } from '../../api';
 import type { Stash, StashVersion, StashVersionListItem } from '../../types';
@@ -9,10 +8,12 @@ import { PlusMinus } from '../diff/Lines';
 import { countOf } from '../diff/blocks';
 import { Icon } from '../shared/icons';
 import { Menu, MenuItem } from '../shared/Menu';
+import { lazily } from '../shared/part';
 import { Seg } from '../shared/Seg';
 import { full } from '../shared/when';
 import { hasPatch, NOTHING } from './comparison';
 import { Compare, copyPatch } from './Compare';
+import { ShowAs, useChangePages } from './useChangePages';
 import {
   moment,
   restore,
@@ -22,9 +23,7 @@ import {
   type useVersions,
 } from './useVersions';
 
-const WholeVersion = dynamic(() => import('./WholeVersion').then((it) => it.WholeVersion), {
-  ssr: false,
-});
+const WholeVersion = lazily(() => import('./WholeVersion').then((it) => it.WholeVersion));
 
 export type Mode = 'changes' | 'whole';
 
@@ -64,6 +63,7 @@ export function VersionPane(props: Props) {
     shown === 'changes' ? (alone ? NOTHING : old.data) : undefined,
     now.data,
   );
+  const pages = useChangePages(what);
   const count = useMemo(() => what && countOf(what.files.flatMap((file) => file.blocks)), [what]);
   const failed = !now.data ? now : shown === 'changes' && base && !old.data ? old : null;
   const patched = what?.files.filter(hasPatch) ?? [];
@@ -92,7 +92,7 @@ export function VersionPane(props: Props) {
     if (shown === 'whole') {
       return now.data && <WholeVersion version={now.data} newest={versions.newest} />;
     }
-    return what && <Compare what={what} />;
+    return what && pages && <Compare what={what} pages={pages} />;
   };
 
   const start = item?.started_at;
@@ -129,6 +129,7 @@ export function VersionPane(props: Props) {
               />
             )}
             <PlusMinus count={count} />
+            <ShowAs what={what} />
           </span>
         )}
         <span className="sv-tools">
@@ -165,7 +166,7 @@ export function VersionPane(props: Props) {
         data-scroll="version"
         role="region"
         aria-label={shown === 'whole' ? 'Files' : 'Changes'}
-        aria-busy={!failed?.error && (shown === 'whole' ? !now.data : !what)}
+        aria-busy={!failed?.error && (shown === 'whole' ? !now.data : !pages)}
         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- scrolls by keyboard
         tabIndex={0}
       >
@@ -256,7 +257,7 @@ function More({ stash, version, onDiff }: MoreProps) {
     >
       {onDiff && <MenuItem onSelect={onDiff}>Copy diff</MenuItem>}
       <MenuItem
-        hint={files.length === 1 ? files[0]!.filename : words}
+        hint={files.length === 1 ? <bdi>{files[0]!.filename}</bdi> : words}
         onSelect={() =>
           files.length === 1
             ? copy(files[0]!.content, `${files[0]!.filename} of v${n}`)

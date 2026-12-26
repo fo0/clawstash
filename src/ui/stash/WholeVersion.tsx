@@ -28,7 +28,7 @@ export function WholeVersion({ version, newest }: Props) {
       {fields.map(({ label, now }) => (
         <div key={label} className="sv-field">
           <span>{label}</span>
-          <div>{(label === 'Tags' ? tags : now) || '–'}</div>
+          <div dir="auto">{(label === 'Tags' ? tags : now) || '–'}</div>
         </div>
       ))}
       {version.files.map((file) => (
@@ -51,7 +51,7 @@ function WholeFile({ file, version }: { file: StashVersionFile; version: StashVe
   return (
     <section className="sv-file" aria-label={name}>
       <header className="sv-file-head">
-        <b className="t-cut" title={name}>
+        <b className="t-cut" dir="auto" title={name}>
           {name}
         </b>
         <span className="t-icons t-end">

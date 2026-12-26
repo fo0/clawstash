@@ -12,6 +12,7 @@ import { pickOf, useVersionList, useVersions } from './useVersions';
 import { VersionList } from './VersionList';
 import { VersionPane, type Mode } from './VersionPane';
 import './versions.css';
+import './versions-pane.css';
 
 /** An arrow key held down runs through the list; only where it rests a version is loaded. */
 const REST_MS = 120;

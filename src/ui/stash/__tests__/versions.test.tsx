@@ -7,6 +7,7 @@ import type { Stash, StashVersion, StashVersionListItem } from '../../../types';
 import App from '../../app/App';
 import { dismiss, getNotices } from '../../app/toast';
 import { forgetAll } from '../../app/useLoad';
+import { showAs } from '../useChangePages';
 import { changeWords, pickOf } from '../useVersions';
 
 vi.mock('../../../api', async (original) => {
@@ -23,6 +24,10 @@ vi.mock('../../map/MapScreen', async () => {
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const mocked = vi.mocked(api);
+
+/** By the clock of the reader: the same day and hour in every time zone. */
+const local = (month: number, day: number, hour: number, minute = 0) =>
+  new Date(2026, month - 1, day, hour, minute).toISOString();
 
 /** What the store holds: a stash whose only file says its version. */
 let count: number;
@@ -49,7 +54,7 @@ const stashOf = (): Stash =>
     archived: false,
     backup_enabled: true,
     created_at: '2026-12-01T00:00:00.000Z',
-    updated_at: '2026-12-02T00:00:00.000Z',
+    updated_at: local(12, 2, 12),
   }) as unknown as Stash;
 const itemOf = (n: number): StashVersionListItem => ({
   id: `v${n}`,
@@ -59,7 +64,7 @@ const itemOf = (n: number): StashVersionListItem => ({
   version: n,
   created_by: 'mcp',
   created_at: '',
-  started_at: `2026-11-01T10:${String(n % 60).padStart(2, '0')}:00.000Z`,
+  started_at: local(11, 1, 10, n % 60),
   written_by: 'mcp',
   file_count: 1,
   total_size: 100 + n,
@@ -93,6 +98,7 @@ function phone() {
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
+  showAs.set('lines');
   forgetAll();
   count = 7;
   kept = 200;
@@ -119,7 +125,7 @@ beforeEach(() => {
   mocked.getRelated.mockImplementation(
     async () => ({ related: [], total: 0, belongs: null, changed }) as StashContext,
   );
-  mocked.getSeen.mockResolvedValue({ until: null, since: '2026-12-03T12:00:00.000Z' });
+  mocked.getSeen.mockResolvedValue({ until: null, since: local(12, 3, 12) });
   mocked.getVersions.mockImplementation(async (_, limit = 1e9) =>
     Array.from({ length: Math.min(limit, kept, count) }, (_, i) => itemOf(count - i)),
   );
@@ -214,7 +220,7 @@ describe('versions', () => {
   it('shows the newest one, and any other by click or arrow, without a step in the history', async () => {
     await openVersions();
     await shows(7);
-    expect(rows()[0]?.textContent).toMatch(/^v71 Nov, \d\d:07\+1 BMCP$/);
+    expect(rows()[0]?.textContent).toMatch(/^v71 Nov, 10:07\+1 BMCP$/);
     expect(row(7).getAttribute('aria-current')).toBe('true');
     const steps = history.length;
     fireEvent.click(row(4));
