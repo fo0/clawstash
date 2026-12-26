@@ -252,4 +252,51 @@ describe('backup state store', () => {
     expect(db.getBackupLog()).toHaveLength(3);
     expect(db.getBackupLog({ limit: 2 })).toHaveLength(2);
   });
+
+  describe('a run with more stashes than rows are asked for or kept', () => {
+    const run = (run_id: string, minute: number, stashes: number) => {
+      const base = {
+        run_id,
+        trigger: 'manual' as const,
+        status: 'success' as const,
+        message: '',
+        commit_sha: 'sha',
+        started_at: `2026-01-01T00:0${minute}:00.000Z`,
+        finished_at: `2026-01-01T00:0${minute}:01.000Z`,
+      };
+      const of = Array.from({ length: stashes }, (_, n) => `${run_id}-${n}`);
+      db.insertBackupLogEntries([
+        ...of.map((id) => ({ ...base, stash_id: id, stash_name: id, action: 'update' })),
+        { ...base, stash_id: null, stash_name: null, action: null },
+      ]);
+    };
+    const heads = (limit: number) =>
+      db
+        .getBackupLog({ limit })
+        .flatMap((it, at) => (it.stash_id === null ? [[it.run_id, at]] : []));
+
+    it('comes with its own entry first, in the same order each time', () => {
+      run('a', 1, 40);
+      run('b', 2, 40);
+      // At the same moment: the rows of two runs are not mixed.
+      run('c', 2, 40);
+      expect(heads(200)).toEqual([
+        ['c', 0],
+        ['b', 41],
+        ['a', 82],
+      ]);
+      expect(db.getBackupLog({ limit: 60 })).toEqual(db.getBackupLog({ limit: 200 }).slice(0, 60));
+    });
+
+    it('keeps its own entry when the log is pruned', () => {
+      run('a', 1, 300);
+      run('b', 2, 300);
+      expect(heads(500)).toEqual([
+        ['b', 0],
+        ['a', 301],
+      ]);
+      run('c', 3, 600);
+      expect(heads(500)).toEqual([['c', 0]]);
+    });
+  });
 });

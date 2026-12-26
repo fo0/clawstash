@@ -14,6 +14,11 @@ import type {
 // history at the tightest schedule, which is plenty for the UI surface.
 const MAX_LOG_ROWS = 500;
 
+// All rows of a run share one `started_at`. Within a run the row of the run
+// itself (`stash_id` null) comes first, so neither a limit nor the pruning can
+// cut it off while rows of its stashes are left.
+const LOG_ORDER = 'started_at DESC, run_id DESC, stash_id IS NOT NULL, id DESC';
+
 interface BackupStateRow {
   stash_id: string;
   stash_name: string;
@@ -215,13 +220,12 @@ export class BackupStore {
           e.finished_at,
         );
       }
-      // Prune oldest rows beyond the cap (started_at + id as tiebreaker so
-      // same-timestamp rows from one run are pruned deterministically).
+      // Prune oldest rows beyond the cap.
       this.db
         .prepare(
           `
         DELETE FROM backup_log WHERE id NOT IN (
-          SELECT id FROM backup_log ORDER BY started_at DESC, id DESC LIMIT ?
+          SELECT id FROM backup_log ORDER BY ${LOG_ORDER} LIMIT ?
         )
       `,
         )
@@ -234,12 +238,10 @@ export class BackupStore {
     const limit = Math.min(Math.max(options.limit ?? 50, 1), MAX_LOG_ROWS);
     const rows = options.stashId
       ? (this.db
-          .prepare(
-            'SELECT * FROM backup_log WHERE stash_id = ? ORDER BY started_at DESC, id DESC LIMIT ?',
-          )
+          .prepare(`SELECT * FROM backup_log WHERE stash_id = ? ORDER BY ${LOG_ORDER} LIMIT ?`)
           .all(options.stashId, limit) as BackupLogRow[])
       : (this.db
-          .prepare('SELECT * FROM backup_log ORDER BY started_at DESC, id DESC LIMIT ?')
+          .prepare(`SELECT * FROM backup_log ORDER BY ${LOG_ORDER} LIMIT ?`)
           .all(limit) as BackupLogRow[]);
     return rows.map((row) => this.rowToLogEntry(row));
   }
