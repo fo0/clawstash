@@ -98,20 +98,24 @@ export class BackupStore {
     return rows.map((row) => this.rowToState(row));
   }
 
-  /** Mark a stash as awaiting sync (used by the mutation hook). */
+  /**
+   * Mark a stash as awaiting sync (used by the mutation hook). No-op for one
+   * that is out of the backup: no run would ever take the mark away.
+   */
   markBackupPending(stashId: string, stashName: string): void {
     this.db
       .prepare(
         `
       INSERT INTO backup_state (stash_id, stash_name, state, updated_at)
-      VALUES (?, ?, 'pending', ?)
+      SELECT @stashId, @stashName, 'pending', @now
+      WHERE NOT EXISTS (SELECT 1 FROM stashes WHERE id = @stashId AND backup_enabled = 0)
       ON CONFLICT(stash_id) DO UPDATE SET
         stash_name = excluded.stash_name,
         state = CASE WHEN backup_state.state = 'syncing' THEN backup_state.state ELSE 'pending' END,
         updated_at = excluded.updated_at
     `,
       )
-      .run(stashId, stashName, new Date().toISOString());
+      .run({ stashId, stashName, now: new Date().toISOString() });
   }
 
   /**

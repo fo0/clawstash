@@ -18,6 +18,9 @@ import { onAnswered, redone } from '../../api';
  * An error of several has a list of them. Anything else has a name for it:
  *
  *      fail('Not copied', 'copy');  …  over('copy');
+ *
+ * A name may be a part of another: `over('backup')` also ends `backup/1a`, not
+ * the other way round.
  */
 export interface Notice {
   id: number;
@@ -58,7 +61,8 @@ export function fail(what: unknown, of: unknown = what): void {
 
 /** What failed under this name has worked. */
 export function over(name: string): void {
-  if (notices.error?.of?.includes(name)) set({ error: null });
+  const ended = (it: unknown) => it === name || String(it).startsWith(`${name}/`);
+  if (notices.error?.of?.some(ended)) set({ error: null });
 }
 onAnswered((asked) => {
   const { error } = notices;

@@ -241,7 +241,7 @@ clawstash/
 │   │   │   ├── toast.ts, useUnsaved.ts # Notices with Undo, drafts on the way out
 │   │   │   ├── boot.ts, theme.ts, shown.ts # Before the first paint, light and dark, after the first screen
 │   │   │   ├── TopBar, SearchField, PlusMenu, Help, Login, Lost, Toasts (.tsx) # What is drawn around a screen
-│   │   │   └── theme.css           # Colour tokens; buttons, fields, layers, changes (.css) for all screens
+│   │   │   └── theme.css           # Colour tokens; buttons, fields, layers, changes, forced colours (.css) for all screens
 │   │   ├── map/                # Start page: main stashes and what hangs on them
 │   │   │   ├── layout.ts, model.ts, look.ts, plan.ts # Places, data, what a sign says, all together; pure
 │   │   │   └── Plane.tsx, List.tsx # Large window, phone
@@ -254,7 +254,7 @@ clawstash/
 │   │   ├── settings/           # Board of areas: Tokens, Backup*, Agents, Storage*, Mcp, Rest, General, About
 │   │   ├── content/            # Content.tsx: draws a file as page or source (Markdown, HTML, Mermaid, code)
 │   │   ├── diff/               # Changed lines of two texts
-│   │   ├── shared/             # Menu, Seg, Sure, Dialog, Bars, icons, dates, words of a search, chunks (part.ts)
+│   │   ├── shared/             # Menu, Seg, Sure, Dialog, Bars, icons, dates, numbers, words of a search, chunks (part.ts, NoPart.tsx)
 │   │   ├── */kept.css          # Look of the components from src/components/ in that folder
 │   │   └── __tests__/          # Rules for style sheets, contrast of the colours; each folder has its own tests
 │   ├── fonts/                  # Two fonts (woff2, with licences) and `fonts.ts`

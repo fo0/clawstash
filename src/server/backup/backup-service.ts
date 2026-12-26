@@ -412,7 +412,10 @@ export async function runBackupSync(
         commitSha: null,
         filesKept: false,
       });
-    } else if (!candidate.backup_enabled && state.last_synced_at) {
+    } else if (!candidate.backup_enabled && !state.last_synced_at) {
+      // Opted out before its first sync: nothing to remove, nothing to wait for.
+      db.deleteBackupState(state.stash_id);
+    } else if (!candidate.backup_enabled) {
       // Opted out after having been synced → remove the mirrored copy.
       if (scope && !scope.has(state.stash_id)) continue;
       removals.push({

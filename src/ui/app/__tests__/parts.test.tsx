@@ -99,10 +99,30 @@ describe('an error', () => {
     expect(shown()).toBe('Not archived');
     await act(() => api.archiveStash('1a', true));
     expect(shown()).toBe('');
+  });
 
-    await failing(() => api.triggerBackupSync({ stashId: '1a' }), 'Not backed up');
-    await act(() => api.triggerBackupSync({ stashId: '1b' }));
-    expect(shown()).toBe('Not backed up');
+  it.each([
+    ['archived', () => api.archiveStash('1a', true), () => api.archiveStash('1a', false)],
+    [
+      'tagged',
+      () => api.updateStash('1a', { tags: ['old', 'x'] }),
+      () => api.updateStash('1a', { tags: ['old', 'y'] }),
+    ],
+  ])('not %s stays when the same field got another value', async (word, ask, other) => {
+    render(<Toasts />);
+    await failing(ask, `Not ${word}`);
+    await act(other);
+    expect(shown()).toBe(`Not ${word}`);
+    await act(ask);
+    expect(shown()).toBe('');
+  });
+
+  it('goes when what is sent now has more tags and more text', async () => {
+    render(<Toasts />);
+    await failing(() => api.updateStash('1a', { tags: ['x'], files: [file] }), 'Not saved');
+    const files = [{ ...file, content: 'a and more' }];
+    await act(() => api.updateStash('1a', { tags: ['y', 'x'], files }));
+    expect(shown()).toBe('');
   });
 
   it('of several stays until all of it works', async () => {
@@ -125,6 +145,18 @@ describe('an error', () => {
     expect(shown()).toBe('Not copied');
     act(() => over('copy'));
     expect(shown()).toBe('');
+  });
+
+  it('of a part goes with the whole, that of the whole not with a part', () => {
+    render(<Toasts />);
+    act(() => fail('Not backed up', 'backup/1a'));
+    act(() => over('backup/1b'));
+    expect(shown()).toBe('Not backed up');
+    act(() => over('backup'));
+    expect(shown()).toBe('');
+    act(() => fail('Backup failed', 'backup'));
+    act(() => over('backup/1a'));
+    expect(shown()).toBe('Backup failed');
   });
 });
 

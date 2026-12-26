@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { askAhead, forgetAll, onLoadError, put, refresh, useLoad } from '../useLoad';
+import { askAhead, forgetAll, onLoadError, put, refresh, useLoad, without } from '../useLoad';
 
 /** A call that is answered by hand. */
 function calls() {
@@ -129,9 +129,17 @@ describe('useLoad', () => {
     load('tags', other.fetcher);
     await act(async () => gone.answers[0]!.give('old'));
     await act(async () => other.answers[0]!.give('old'));
-    act(() => refresh('', 'stash/a'));
-    expect(gone.fetcher).toHaveBeenCalledTimes(1);
+    let left = () => {};
+    act(() => void (left = without('stash/a')));
     expect(other.fetcher).toHaveBeenCalledTimes(2);
+    // However old the answer is, and wherever it is wanted.
+    vi.useFakeTimers({ now: Date.now() + 60_000 });
+    act(() => void window.dispatchEvent(new Event('focus')));
+    load('stash/a/related', gone.fetcher);
+    expect(gone.fetcher).toHaveBeenCalledTimes(1);
+    act(() => left());
+    load('stash/a/related', gone.fetcher);
+    expect(gone.fetcher).toHaveBeenCalledTimes(2);
   });
 
   it('forgets the oldest of more than 30, never what is on the screen', async () => {

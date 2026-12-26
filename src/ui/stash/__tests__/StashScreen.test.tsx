@@ -6,12 +6,12 @@ import type { StashContext, Tie } from '../../../knowledge-types';
 import type { Stash } from '../../../types';
 import { loadRecentViews, recordRecentView } from '../../../utils/recent-views';
 import App from '../../app/App';
-import { dismiss, getNotices } from '../../app/toast';
+import { dismiss, fail, getNotices } from '../../app/toast';
 import { forgetAll, refresh } from '../../app/useLoad';
 import type { Book } from '../layout';
 import { dropPlace } from '../place';
 import { getHere } from '../../app/nav';
-import { go, to } from '../../app/useRoute';
+import { back, go, to } from '../../app/useRoute';
 import { saveStash } from '../useStash';
 
 vi.mock('../../../api', async (original) => {
@@ -28,6 +28,10 @@ vi.mock('../../edit/EditScreen', async () => {
 vi.mock('../../map/MapScreen', async () => {
   const { Screen } = await import('../../app/Screen');
   return { MapScreen: () => <Screen title="Map">{null}</Screen> };
+});
+vi.mock('../../settings/SettingsScreen', async () => {
+  const { Screen } = await import('../../app/Screen');
+  return { SettingsScreen: () => <Screen title="Settings">{null}</Screen> };
 });
 // jsdom has no layout: three pages whatever the text. What goes where is tested in `pack.test.ts`.
 vi.mock('../layout', async (original) => {
@@ -272,9 +276,34 @@ describe('the head', () => {
       await step(to.stash(ID));
       await step(to.edit(ID));
       await step(to.stash(ID, { file: 'Caddyfile', line: 2 }));
+      mocked.getRelated.mockClear();
+      // Long enough for every kept answer to be asked for again.
+      const later = Date.now() + 60_000;
+      const clock = vi.spyOn(Date, 'now').mockImplementation(() => later);
       await removeIt();
       await waitFor(() => expect(url()).toBe('/?tag=infra'));
+      await act(async () => void (await new Promise((done) => setTimeout(done, 50))));
+      clock.mockRestore();
       expect(mocked.getStash).not.toHaveBeenCalled();
+      expect(mocked.getRelated).not.toHaveBeenCalled();
+    });
+
+    it('one step when Back was pressed as the answer came', async () => {
+      history.replaceState(null, '', '/settings');
+      render(<App />);
+      await waitFor(() => expect(getHere().route.screen).toBe('settings'));
+      await step(to.start({ tag: 'infra' }));
+      await step(to.stash(ID));
+      let done = () => {};
+      mocked.deleteStash.mockReturnValueOnce(new Promise<void>((resolve) => (done = resolve)));
+      await removeIt();
+      act(() => {
+        back();
+        done();
+      });
+      expect(await screen.findByText(/^Deleted caddy/)).toBeTruthy();
+      await act(async () => void (await new Promise((passed) => setTimeout(passed, 100))));
+      expect(url()).toBe('/?tag=infra');
     });
 
     it('not when the reader has gone on meanwhile', async () => {
@@ -320,6 +349,23 @@ describe('the head', () => {
     expect(await screen.findByText('waits')).toBeTruthy();
     fireEvent.click(item('Back up now'));
     await waitFor(() => expect(mocked.triggerBackupSync).toHaveBeenCalledWith({ stashId: ID }));
+  });
+
+  it('ends the error of its own backup only', async () => {
+    mocked.getBackupStatus.mockResolvedValue({ configured: true, states: [] } as never);
+    await open();
+    const backUp = async (status: string, message: string) => {
+      mocked.triggerBackupSync.mockResolvedValue({ status, message } as never);
+      fireEvent.click(button('More'));
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Back up now' }));
+      expect(await screen.findByText(message)).toBeTruthy();
+    };
+    act(() => fail('Another one failed', 'backup/other'));
+    await backUp('success', 'Pushed');
+    expect(getNotices().error?.text).toBe('Another one failed');
+    await backUp('error', 'Too large');
+    await backUp('success', 'Pushed again');
+    expect(getNotices().error).toBeNull();
   });
 });
 

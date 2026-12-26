@@ -8,10 +8,10 @@ import {
   recordRecentView,
   syncRecentViewTitle,
 } from '../../utils/recent-views';
-import { getHere, subscribe } from '../app/nav';
+import { getHere, run, subscribe } from '../app/nav';
 import type { StashRoute } from '../app/route';
 import { setting } from '../app/setting';
-import { put, refresh, useLoad } from '../app/useLoad';
+import { put, refresh, useLoad, without } from '../app/useLoad';
 import { back, go, replace, to } from '../app/useRoute';
 import { fail, say } from '../app/toast';
 import { useRelated } from './useRelated';
@@ -112,16 +112,18 @@ export async function archive(stash: Stash, archived: boolean): Promise<void> {
  * Away from a stash that is gone: to where the reader came from, past other
  * entries of the same stash. Who has gone on meanwhile stays there.
  */
-function leave(id: string): void {
-  const step = () => {
+function leave(id: string, left: () => void): void {
+  // Decided when it runs: the reader may have pressed Back at the same moment.
+  const look = () => {
     const { route, from } = getHere();
     if (!('id' in route) || !id.startsWith(route.id)) {
       stop();
-      // Once its page has left the screen nothing of it is kept, so Forward finds out.
-      setTimeout(() => refresh(keyOf(id), keyOf(id)));
+      // Once its page has left the screen, so Forward finds out.
+      setTimeout(left);
     } else if (from) back();
     else go(to.start(), { instead: true });
   };
+  const step = () => run(look);
   const stop = subscribe(step);
   step();
 }
@@ -130,9 +132,9 @@ export async function remove(stash: Stash): Promise<void> {
   try {
     await api.deleteStash(stash.id);
     forgetRecentView(stash.id);
-    refresh('', keyOf(stash.id));
+    const left = without(keyOf(stash.id));
     say(`Deleted ${titleOf(stash)}`);
-    leave(stash.id);
+    leave(stash.id, left);
   } catch (error) {
     fail(error);
   }

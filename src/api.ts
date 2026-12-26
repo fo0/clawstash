@@ -224,11 +224,16 @@ const fieldsOf = ({ body }: Asked): Record<string, unknown> =>
 export function redone(error: unknown, now: Asked): boolean {
   const then = error instanceof Error && failures.get(error);
   if (!then || then.url !== now.url || then.method !== now.method) return false;
-  const [failed, done] = [fieldsOf(then), fieldsOf(now)];
-  // One address for the backup of every stash, and one for all changes of a
-  // stash: a saved text does not make up for a tag that was not.
-  if (failed.stashId !== done.stashId) return false;
-  return now.method !== 'PATCH' || Object.keys(failed).every((field) => field in done);
+  if (now.method !== 'PATCH') return true;
+  // One address for all changes of a stash: a saved text does not make up for a
+  // tag that was not. The text itself may have grown since, a tag has to be there.
+  const done = fieldsOf(now);
+  return Object.entries(fieldsOf(then)).every(([field, value]) => {
+    if (field === 'archived') return done.archived === value;
+    if (field !== 'tags') return field in done;
+    const tags = done.tags as string[] | undefined;
+    return (value as string[]).every((tag) => tags?.includes(tag));
+  });
 }
 
 /** An answer that is none of an error; anything else is thrown and remembered. */

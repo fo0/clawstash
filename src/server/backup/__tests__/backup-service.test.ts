@@ -396,6 +396,63 @@ describe('runBackupSync — links between stashes (#860)', () => {
   );
 });
 
+describe('a stash that is out of the backup', () => {
+  let scheduler: BackupScheduler;
+  let stash: string;
+  const state = () => db.getBackupState(stash)?.state;
+  beforeEach(() => {
+    configureBackup();
+    stash = db.createStash({ name: 'Proxy', files: [] }).id;
+    // Its own runs come too late for a test: what waits is seen as it is.
+    scheduler = new BackupScheduler();
+    scheduler.attach(db);
+  });
+  afterEach(() => scheduler.stop());
+
+  it('never waits, neither after an edit nor when what it links to is deleted', async () => {
+    const target = db.createStash({ name: 'Login', files: [] }).id;
+    db.setStashNotes(stash, { links: [{ to: target, as: 'see' }], backup_enabled: false });
+    await runBackupSync(db, 'manual');
+    db.updateStash(stash, { name: 'Proxy 2' });
+    expect(state()).toBeUndefined();
+    db.deleteStash(target);
+    expect(state()).toBeUndefined();
+  });
+
+  it('waits no longer when it did before', async () => {
+    db.updateStash(stash, { name: 'Proxy 2' });
+    expect(state()).toBe('pending');
+    db.setStashNotes(stash, { backup_enabled: false });
+    expect(await runBackupSync(db, 'mutation', { stashIds: [stash] })).toMatchObject({
+      status: 'skipped',
+    });
+    expect(state()).toBeUndefined();
+  });
+
+  it('is backed up as it is now once it is in again', async () => {
+    const path = `stashes/${stash}/stash.json`;
+    await runBackupSync(db, 'manual');
+    db.setStashNotes(stash, { backup_enabled: false });
+    expect(await runBackupSync(db, 'mutation', { stashIds: [stash] })).toMatchObject({
+      removed: 1,
+    });
+    db.updateStash(stash, { name: 'Proxy 2' });
+    db.setStashNotes(stash, { backup_enabled: true });
+    expect(state()).toBe('pending');
+    await runBackupSync(db, 'mutation', { stashIds: [stash] });
+    expect(state()).toBe('idle');
+    expect(fake.headPaths('main').get(path)).toContain('Proxy 2');
+
+    // Out, changed and in again before any run.
+    db.setStashNotes(stash, { backup_enabled: false });
+    db.updateStash(stash, { name: 'Proxy 3' });
+    db.setStashNotes(stash, { backup_enabled: true });
+    expect(state()).toBe('pending');
+    await runBackupSync(db, 'mutation', { stashIds: [stash] });
+    expect(fake.headPaths('main').get(path)).toContain('Proxy 3');
+  });
+});
+
 describe('runBackupSync', () => {
   it('first sync creates the branch with envelope, raw files and INDEX.md', async () => {
     configureBackup();

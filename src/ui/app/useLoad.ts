@@ -96,19 +96,30 @@ export function askAhead(key: string, fetcher: () => Promise<unknown>): void {
   if (!answers.has(key)) load(key, fetcher, true);
 }
 
-/**
- * Asks again for all keys with this start that are on the screen, forgets the
- * others. `gone` starts the keys of what was deleted: its page may still stand
- * for a moment, but nobody asks for it any more.
- */
-export function refresh(prefix = '', gone?: string): void {
+/** Asks again for all keys with this start that are on the screen, forgets the others. */
+export function refresh(prefix = ''): void {
   for (const key of [...answers.keys()]) {
     if (!key.startsWith(prefix)) continue;
     const loaders = active.get(key);
-    if (loaders && gone && key.startsWith(gone)) continue;
     if (loaders) [...loaders][0]?.();
     else answers.delete(key);
   }
+}
+
+/** How the keys start of what was deleted, as long as the way out leads past its pages. */
+const dead = new Set<string>();
+/**
+ * After a delete: like `refresh()`, but nobody asks for keys with this start any
+ * more, however old the answers are, until the returned function is called.
+ * Then nothing of them is kept.
+ */
+export function without(prefix: string): () => void {
+  dead.add(prefix);
+  refresh();
+  return () => {
+    refresh(prefix);
+    dead.delete(prefix);
+  };
 }
 
 /** For the shell: told of every failed load (a session that ended). */
@@ -135,7 +146,8 @@ export function useLoad<T>(key: string | null, fetcher: () => Promise<T>): Loade
   const get = () => (key === null ? NONE : (answers.get(key) ?? NONE));
   const answer = useSyncExternalStore(subscribe, get, get);
   const reload = useCallback(() => {
-    if (key !== null) load(key, () => latest.current());
+    if (key === null || [...dead].some((prefix) => key.startsWith(prefix))) return;
+    load(key, () => latest.current());
   }, [key]);
 
   useEffect(() => {

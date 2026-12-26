@@ -12,7 +12,9 @@ import { showStash } from './useStash';
 /** GitHub backup of one stash, in "…". Nothing at all while no backup is set up. */
 export function BackupItems({ stash }: { stash: Stash }) {
   const { id, backup_enabled: on } = stash;
-  const { data, reload } = useLoad(`backup/${id}`, () => api.getBackupStatus(id));
+  // Names the answer, and what failed.
+  const name = `backup/${id}`;
+  const { data, reload } = useLoad(name, () => api.getBackupStatus(id));
   const [busy, setBusy] = useState(false);
   if (!data?.configured) return null;
   const state = data.states.find((it) => it.stash_id === id);
@@ -32,10 +34,10 @@ export function BackupItems({ stash }: { stash: Stash }) {
   const backUp = () =>
     run(async () => {
       const { status, message } = await api.triggerBackupSync({ stashId: id });
-      if (status === 'error') return fail(message, 'backup');
-      over('backup');
+      if (status === 'error') return fail(message, name);
+      over(name);
       say(status === 'skipped' ? 'The backup is up to date' : message);
-    }, 'backup');
+    }, name);
   const include = (next: boolean) =>
     run(async () => {
       showStash(await api.setStashBackupEnabled(id, next));

@@ -115,8 +115,8 @@ function arrive(route: Route, next: Entry, how: How): void {
   };
 }
 
-/** While a step back is on its way, everything else waits for it. */
-function run(action: () => void): void {
+/** While a step back is on its way, everything else waits for it, and sees where it led. */
+export function run(action: () => void): void {
   if (queue) queue.push(action);
   else action();
 }
