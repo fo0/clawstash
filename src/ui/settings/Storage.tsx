@@ -10,7 +10,7 @@ import { Sure } from '../shared/Sure';
 import { each } from '../table/many';
 import { Ranks } from './Bars';
 import { job } from './cell';
-import { copy } from './copy';
+import { copy } from '../shared/copy';
 import { count, some, type PageProps } from './names';
 import { statePrompt, tagsPrompt } from './prompts';
 import { StorageImport } from './StorageImport';

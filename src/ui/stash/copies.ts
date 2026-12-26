@@ -3,7 +3,7 @@ import { isBinaryFile } from '../../utils/attachment';
 import { buildAllFilesText, bundleFilename } from '../../utils/stash-bundle';
 import { downloadTextFile } from '../../utils/download';
 import { buildCurlCommand, buildStashUrl } from '../../utils/stash-url';
-import { copy } from '../settings/copy';
+import { copy } from '../shared/copy';
 import { titleOf } from './useStash';
 
 /** What can be taken out of a stash, each thing with the words that name it. */

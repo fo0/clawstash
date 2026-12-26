@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { api, isNotFoundError } from '../../api';
 import { useLoad } from '../app/useLoad';
 import { PlusMinus } from '../diff/Lines';
-import { countOf } from '../diff/lines';
+import { countOf } from '../diff/blocks';
 import { Icon } from '../shared/icons';
 import { Values } from '../shared/Values';
 import { day, since } from '../shared/when';
@@ -18,7 +18,7 @@ import './versions.css';
 const totalOf = ({ files }: Comparison) => countOf(files.flatMap((file) => file.blocks));
 
 /** What is new since the reader last looked, else what the last version brought. */
-export function ChangesTab({ stash, route }: TabProps) {
+export function ChangesTab({ stash, route, wish }: TabProps) {
   const phone = useApp().width === 'phone';
   // The same answer as `context`; here it matters whether it is still on its way.
   const around = useLoad(`stash/${stash.id}/related`, () => api.getRelated(stash.id));
@@ -43,7 +43,7 @@ export function ChangesTab({ stash, route }: TabProps) {
     // On arrival the fields above the first file are to be seen.
     if (part && (moved.current || part !== parts[0])) part.scrollIntoView({ block: 'start' });
     moved.current = true;
-  }, [ready, route.file]);
+  }, [ready, route.file, wish]);
 
   const total = useMemo(() => what && totalOf(what), [what]);
   const count = what

@@ -11,7 +11,7 @@ import { Seg } from '../shared/Seg';
 import { useMinute } from '../shared/when';
 import { DropZone } from './DropZone';
 import { Filter, type Choice } from './Filter';
-import { wordOf } from './filter';
+import { wordOf } from './queries';
 import { Grid } from './Grid';
 import { keepOrder, orderOf, turned, type Order, type Sort } from './order';
 import { unsavedIds } from './parts';

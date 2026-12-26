@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { blocksOf, countOf, linesOf, marksOf, wordsOf } from '../lines';
+import { blocksOf, countOf, linesOf, marksOf, wordsOf } from '../blocks';
 import { Lines, linesFor, PlusMinus } from '../Lines';
 
 afterEach(cleanup);

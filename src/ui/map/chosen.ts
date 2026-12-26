@@ -2,7 +2,7 @@ import type { Tie } from '../../knowledge-types';
 import { plateFor, reasonOnSign, tagFor, type OnSign, type Plate } from './reasonPlaces';
 import type { Box } from './layout';
 import type { Placed, Plan } from './plan';
-import { groupsOf, reasonsOf, type Group, type Reason } from './reasons';
+import { groupsOf, reasonsOf, type Group, type Reason } from './why';
 import { spotsOf } from './spots';
 import type { Measure } from './words';
 

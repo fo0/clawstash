@@ -5,7 +5,7 @@ import { languageOf } from '../content/kind';
 import { Icon } from '../shared/icons';
 import type { FileDiff } from './diffs';
 import type { Row } from './form';
-import { linesOf, marksOf } from '../diff/lines';
+import { linesOf, marksOf } from '../diff/blocks';
 import type { Heading } from './names';
 import { PageView, type Goal } from './PageView';
 import { SectionList } from './Sections';

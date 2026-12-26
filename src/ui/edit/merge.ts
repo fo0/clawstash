@@ -1,6 +1,6 @@
 import type { Stash } from '../../types';
 import { fieldsChanged, formOf, orBlank, sameFile, type Form, type Row } from './form';
-import { blocksOf } from '../diff/lines';
+import { blocksOf } from '../diff/blocks';
 
 /**
  * Both changes of a text put together, or null when they touch the same place.

@@ -5,7 +5,7 @@ import { fail } from '../app/toast';
 import { put, refresh } from '../app/useLoad';
 import { Sure } from '../shared/Sure';
 import { reason } from './cell';
-import { copy } from './copy';
+import { copy } from '../shared/copy';
 import { cancelSignIn, pending, signIn, type Pending } from './signIn';
 
 /**

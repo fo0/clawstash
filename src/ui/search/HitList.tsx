@@ -2,7 +2,7 @@ import { useEffect, useRef, type MouseEvent } from 'react';
 import type { SearchHit, Stash } from '../../types';
 import { HitRow, hitKey } from './HitRow';
 import { Places } from './Places';
-import type { Place, Spot } from './places';
+import type { Place, Spot } from './spots';
 
 /** The next page is asked for well before the end is in view. */
 const AHEAD = '300px';

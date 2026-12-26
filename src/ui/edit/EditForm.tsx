@@ -25,7 +25,7 @@ import { PlusMinus } from '../diff/Lines';
 import { FileTabs } from './FileTabs';
 import { formOf } from './form';
 import { Head } from './Head';
-import { countOf } from '../diff/lines';
+import { countOf } from '../diff/blocks';
 import { firstSentence, headingsOf } from './names';
 import { Notes } from './Notes';
 import { PageTab, type Goal } from './PageView';

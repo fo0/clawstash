@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { api } from '../../api';
 import { useLoad } from '../app/useLoad';
-import { copy } from '../settings/copy';
+import { copy } from '../shared/copy';
 import { Icon } from '../shared/icons';
 
 /** The line of the table for this stash: what only a list says about it. */

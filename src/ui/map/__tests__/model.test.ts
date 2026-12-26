@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { mapData } from '../model';
-import { groupsOf, reasonsOf } from '../reasons';
+import { groupsOf, reasonsOf } from '../why';
 import { changed, leaf, main, overview, tie } from './sample';
 
 const ids = (list: { id: string }[]) => list.map(({ id }) => id);

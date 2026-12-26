@@ -15,7 +15,7 @@ import { CopyMenu } from '../stash/CopyMenu';
 import { splitName } from '../stash/name';
 import { titleOf } from '../stash/useStash';
 import { ReaderFiles } from './ReaderFiles';
-import type { Spot } from './places';
+import type { Spot } from './spots';
 import { useAim } from './useAim';
 import type { Reading } from './useReading';
 import { wordsOf } from './words';

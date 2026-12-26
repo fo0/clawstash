@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../../../api';
-import { fits, queryOf, wordOf } from '../filter';
+import { fits, queryOf, wordOf } from '../queries';
 import { each } from '../many';
 import { comparer, join, loadRows, withChanges, type Rows } from '../rows';
 import { findTags } from '../TagItems';

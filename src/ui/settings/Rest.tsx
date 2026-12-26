@@ -4,7 +4,7 @@ import { api } from '../../api';
 import { useLoad } from '../app/useLoad';
 import { Icon } from '../shared/icons';
 import { callsOf, curlOf, type Call, type Spec } from './calls';
-import { copy } from './copy';
+import { copy } from '../shared/copy';
 import { some } from './names';
 import { CopyField, Missing, Tile } from './Tile';
 

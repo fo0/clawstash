@@ -7,7 +7,7 @@ import { useLoad } from '../app/useLoad';
 import { Icon } from '../shared/icons';
 import { Menu, MenuItem, MenuLine } from '../shared/Menu';
 import { since as sinceDay } from '../shared/when';
-import { queryOf, wordOf, WORDS } from './filter';
+import { queryOf, wordOf, WORDS } from './queries';
 import { loadNow } from './rows';
 import { TagItems } from './TagItems';
 

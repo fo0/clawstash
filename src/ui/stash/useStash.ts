@@ -20,6 +20,8 @@ export interface TabProps {
   stash: Stash;
   context: StashContext | null;
   route: StashRoute;
+  /** Counts the clicks on the names of files: another one, or the same once more. */
+  wish: number;
 }
 
 const keyOf = (id: string) => `stash/${id}`;

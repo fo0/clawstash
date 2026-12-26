@@ -4,7 +4,7 @@ import {
   type VersionFile,
 } from '../../components/version-diff-utils';
 import type { Stash, StashVersion } from '../../types';
-import { blocksOf, countOf, linesOf, type Block, type Count } from '../diff/lines';
+import { blocksOf, countOf, linesOf, type Block, type Count } from '../diff/blocks';
 
 /** What differs between two versions of a stash, without a browser. */
 

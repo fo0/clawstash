@@ -1,6 +1,6 @@
 import { pluralize } from '../../utils/format';
 import { fieldsChanged, sameFile, type Field, type Form, type Row } from './form';
-import { blocksOf, countOf, linesChanged, linesOf, type Block, type Count } from '../diff/lines';
+import { blocksOf, countOf, linesChanged, linesOf, type Block, type Count } from '../diff/blocks';
 
 /** One file on both sides. */
 export interface FileDiff {

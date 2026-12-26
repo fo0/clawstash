@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { wordsOf, type Block, type Count, type Piece } from './lines';
+import { wordsOf, type Block, type Count, type Piece } from './blocks';
 
 /** +12 −3; nothing where nothing changed. */
 export function PlusMinus({ count }: { count: Count | undefined }) {

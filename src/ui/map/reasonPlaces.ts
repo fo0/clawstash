@@ -1,6 +1,6 @@
 import { EDGE, hits, within, type Box, type Frame, type Path } from './layout';
 import { bold, type Look } from './look';
-import type { Group } from './reasons';
+import type { Group } from './why';
 import { widest, wrap, type Measure, type Type } from './words';
 
 /**

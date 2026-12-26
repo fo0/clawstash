@@ -2,7 +2,7 @@ import type { Stash } from '../../types';
 import { Icon } from '../shared/icons';
 import { Menu, MenuItem } from '../shared/Menu';
 import { useSize } from '../shared/useSize';
-import { isSame, type Place, type Spot } from './places';
+import { isSame, type Place, type Spot } from './spots';
 import { nextPlace } from './useReading';
 
 /** Width of a letter in the type of a file name, and what stands around it. */

@@ -5,7 +5,7 @@ import {
 } from '../../languages';
 import { downloadStashFile, fileDataSize } from '../../utils/binary';
 import { formatBytes } from '../../utils/format';
-import { copy } from '../settings/copy';
+import { copy } from '../shared/copy';
 import { MenuItem, MenuLine } from '../shared/Menu';
 import type { Row } from './form';
 import { flip, lineNumbers, wrapText } from './settings';

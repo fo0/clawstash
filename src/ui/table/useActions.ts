@@ -8,7 +8,7 @@ import { useApp } from '../app/store';
 import { fail, say } from '../app/toast';
 import { refresh } from '../app/useLoad';
 import type { StartRoute } from '../app/route';
-import { fits } from './filter';
+import { fits } from './queries';
 import { each, type Outcome } from './many';
 import { loadNow } from './rows';
 import type { RowList } from './useRows';

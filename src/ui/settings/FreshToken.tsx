@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Sure } from '../shared/Sure';
-import { copy } from './copy';
+import { copy } from '../shared/copy';
 import { nameOf, promptFor } from './tokenWords';
 import { useTokenDesk, type Fresh } from './TokenDesk';
 

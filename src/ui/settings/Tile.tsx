@@ -3,7 +3,7 @@ import { Link } from '../app/Link';
 import { to, type Area } from '../app/route';
 import type { Loaded } from '../app/useLoad';
 import { Icon } from '../shared/icons';
-import { copy } from './copy';
+import { copy } from '../shared/copy';
 import { AREA_NAMES } from './names';
 
 /**

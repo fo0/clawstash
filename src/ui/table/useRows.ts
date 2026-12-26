@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { StashRow } from '../../types';
 import type { StartRoute } from '../app/route';
 import { useLoad, type Loaded } from '../app/useLoad';
-import { queryOf } from './filter';
+import { queryOf } from './queries';
 import type { Order } from './order';
 import { FIRST_PAGE, join, loadPage, loadRows, withChanges, type Rows } from './rows';
 

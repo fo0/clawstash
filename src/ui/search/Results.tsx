@@ -12,7 +12,7 @@ import { HitList, isOver } from './HitList';
 import { hitKey } from './HitRow';
 import { leave, leftAt } from './left';
 import { Failed, Nothing } from './Nothing';
-import { isSame, type Place, type Spot } from './places';
+import { isSame, type Place, type Spot } from './spots';
 import { Reader } from './Reader';
 import { useReading } from './useReading';
 import { useSearch } from './useSearch';

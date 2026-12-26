@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { api } from '../../api';
 import type { SearchPlace, Stash } from '../../types';
 import { useLoad } from '../app/useLoad';
-import { findPlaces, isSame, type Place, type Spot } from './places';
+import { findPlaces, isSame, type Place, type Spot } from './spots';
 import { useSettled } from './useSettled';
 
 /** Walking over ten hits asks for the one it ends on. */

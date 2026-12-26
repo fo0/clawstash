@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { copy } from '../settings/copy';
+import { copy } from '../shared/copy';
 import { Lines, PlusMinus } from '../diff/Lines';
 import { Icon } from '../shared/icons';
 import { hasPatch, patchOf, rowsOf, startOf, type Comparison, type FileChange } from './comparison';

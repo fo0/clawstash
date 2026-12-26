@@ -5,7 +5,7 @@ import { to } from '../app/useRoute';
 import { splitName } from '../stash/name';
 import { Marked } from './Marked';
 import { plain, reach } from './passage';
-import type { Spot } from './places';
+import type { Spot } from './spots';
 
 export const hitKey = (id: string) => `hit ${id}`;
 

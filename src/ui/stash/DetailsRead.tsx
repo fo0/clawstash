@@ -2,7 +2,7 @@ import { Link } from '../app/Link';
 import { to } from '../app/useRoute';
 import type { Stash } from '../../types';
 import { Content } from '../content/Content';
-import { copy } from '../settings/copy';
+import { copy } from '../shared/copy';
 import { Icon } from '../shared/icons';
 import { stateSource } from './access';
 import { useAccessLog } from './AccessPanel';

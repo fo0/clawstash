@@ -5,7 +5,7 @@ import { downloadStashFile } from '../../utils/binary';
 import { versionedFilename } from '../../utils/download';
 import { Content } from '../content/Content';
 import { kindOf, languageOf } from '../content/kind';
-import { copy } from '../settings/copy';
+import { copy } from '../shared/copy';
 import { Icon } from '../shared/icons';
 import { fieldsOf } from './comparison';
 import { lineNumbers, wrapLines } from './useStash';

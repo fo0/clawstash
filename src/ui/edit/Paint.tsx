@@ -1,6 +1,6 @@
 import { memo, useDeferredValue, useMemo, type Ref } from 'react';
 import { LINE_LIMIT, highlightLines } from '../content/pieces';
-import type { Piece } from '../diff/lines';
+import type { Piece } from '../diff/blocks';
 
 /** Changed lines, from 0, with the words that differ; null when the whole line is new. */
 export type LineMarks = ReadonlyMap<number, readonly Piece[] | null>;

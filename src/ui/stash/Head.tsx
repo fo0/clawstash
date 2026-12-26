@@ -5,7 +5,7 @@ import { formatBytes, pluralize } from '../../utils/format';
 import { Link } from '../app/Link';
 import { useApp } from '../app/store';
 import { back, to } from '../app/useRoute';
-import { copy } from '../settings/copy';
+import { copy } from '../shared/copy';
 import { Icon } from '../shared/icons';
 import { ago, full, useMinute } from '../shared/when';
 import { CopyMenu } from './CopyMenu';

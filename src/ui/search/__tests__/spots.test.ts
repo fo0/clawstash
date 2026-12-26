@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { plain, reach } from '../passage';
-import { around, findPlaces, passageOf } from '../places';
+import { around, findPlaces, passageOf } from '../spots';
 
 const file = (filename: string, content: string, more = {}) => ({ filename, content, ...more });
 

@@ -137,7 +137,7 @@ export function StashScreen({ route }: { route: StashRoute }) {
       <FrameContext value={frame}>
         <div className="sp-sheet">
           {Other ? (
-            <Other stash={stash} context={context} route={route} />
+            <Other stash={stash} context={context} route={route} wish={wish} />
           ) : (
             <PageTab stash={stash} context={context} route={route} wish={wish} onFront={onFront} />
           )}

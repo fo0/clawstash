@@ -3,7 +3,7 @@ import { isBinaryFile } from '../../utils/attachment';
 import { downloadStashFile, fileDataSize } from '../../utils/binary';
 import { formatBytes } from '../../utils/format';
 import { to } from '../app/useRoute';
-import { copy } from '../settings/copy';
+import { copy } from '../shared/copy';
 import { Icon } from '../shared/icons';
 import { Menu, MenuItem } from '../shared/Menu';
 import { copyFile, rawPath } from './copies';

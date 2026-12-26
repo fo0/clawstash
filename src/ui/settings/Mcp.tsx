@@ -9,7 +9,7 @@ import {
 import { api } from '../../api';
 import { useLoad } from '../app/useLoad';
 import { Seg } from '../shared/Seg';
-import { copy } from './copy';
+import { copy } from '../shared/copy';
 import { some, type PageProps } from './names';
 import { CopyField, Missing, Tile } from './Tile';
 

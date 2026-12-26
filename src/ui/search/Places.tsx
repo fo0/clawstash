@@ -4,7 +4,7 @@ import { Link } from '../app/Link';
 import { to } from '../app/useRoute';
 import { Marked } from './Marked';
 import { plain, reach } from './passage';
-import { around, isSame, passageOf, type Place, type Spot } from './places';
+import { around, isSame, passageOf, type Place, type Spot } from './spots';
 
 const FEW = 5;
 /** A log of a million lines is one file too. */

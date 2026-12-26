@@ -1,5 +1,5 @@
 import { onForget } from '../app/useLoad';
-import type { Spot } from './places';
+import type { Spot } from './spots';
 
 /**
  * How a search looked when it was left, so that the way back finds it again:

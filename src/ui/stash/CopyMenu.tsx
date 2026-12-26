@@ -1,7 +1,7 @@
 import type { Stash, StashFile } from '../../types';
 import { Icon } from '../shared/icons';
 import { Menu, MenuItem, MenuLine } from '../shared/Menu';
-import { copy } from '../settings/copy';
+import { copy } from '../shared/copy';
 import { copyable, copyAll, copyCurl, copyFile, copyForAgent, copyLink, copyRaw } from './copies';
 
 interface Props {
