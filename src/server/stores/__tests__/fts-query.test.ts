@@ -6,7 +6,7 @@ import { limitOverlappingPhrases, type QueryPhrase } from '../_fts-query';
 /** `docker*` is a prefix, `a` an exact term, `docker.comp*` a phrase of two terms. */
 function phrase(text: string): QueryPhrase {
   const isPrefix = text.endsWith('*');
-  const terms = text.replace('*', '').split('.');
+  const terms = (isPrefix ? text.slice(0, -1) : text).split('.');
   return { match: text, terms, isPrefix };
 }
 
