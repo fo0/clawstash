@@ -70,27 +70,27 @@ Details: [docs/authentication.md → Token Scopes](authentication.md#token-scope
 ## Available Tools
 
 The cost of an answer is in tokens (o200k), measured on a store of 89 stashes; it is paid on
-every call. The tool list itself costs about 2,900 tokens per session, the instructions 350.
+every call. The tool list itself costs about 2,900 tokens per session, the instructions 370.
 
-| Tool                | Scope   | What it does                                                                                        | An answer costs                            |
-| ------------------- | ------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| `get_overview`      | `read`  | The store at a glance: main stashes and how each one stands, what changed. **Best first call.**     | 1,500                                      |
-| `search_stashes`    | `read`  | Ranked full-text search: table rows that answer, then stashes with the matching lines.              | 100 – 1,100                                |
-| `list_stashes`      | `read`  | All stashes, last updated first; with `since` only what changed, with old and new values.           | 80 per stash (50 of them: 4,100)           |
-| `read_stash`        | `read`  | One stash without its text: state, links, what belongs to it, files with sizes.                     | 400 – 550                                  |
-| `read_stash_file`   | `read`  | One file, or only a `section` or `lines` of it.                                                     | the text; a section often 200              |
-| `create_stash`      | `write` | Store a stash. Answers with related stashes and pages that may be outdated.                         | 40 – 400                                   |
-| `update_stash`      | `write` | Change a stash. Answers the same way.                                                               | 40 – 400                                   |
-| `archive_stash`     | `write` | Archive a stash or bring it back. Hidden in the GUI; MCP and REST list it unless `archived: false`. | 40                                         |
-| `delete_stash`      | `write` | Delete a stash and its history.                                                                     | 40                                         |
-| `list_tags`         | `read`  | All tags with their counts.                                                                         | 2,100                                      |
-| `get_tag_graph`     | `read`  | Which tags occur together. Rarely useful: links and `related` say more.                             | 24,000 without `tag`, 2,300 around one tag |
-| `get_stats`         | `read`  | Counts and languages.                                                                               | 90                                         |
-| `get_server_info`   | —       | Your scopes, callable tools, size limits, endpoints. After a refused call, not routinely.           | 430                                        |
-| `check_version`     | `read`  | Running version and whether an update is available; `upgrade` carries the steps.                    | short; more with an update to report       |
-| `refresh_tools`     | —       | Current tool specification, after an upgrade or a failed call.                                      | 6,900                                      |
-| `get_mcp_spec`      | —       | Full MCP specification (Markdown with tool schemas).                                                | 6,800                                      |
-| `get_rest_api_spec` | —       | OpenAPI specification of the REST API (JSON).                                                       | 13,100                                     |
+| Tool                | Scope   | What it does                                                                                        | An answer costs                                    |
+| ------------------- | ------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `get_overview`      | `read`  | The store at a glance: main stashes and how each one stands, what changed. **Best first call.**     | 1,600                                              |
+| `search_stashes`    | `read`  | Ranked full-text search: table rows that answer, then stashes with the matching lines.              | 60 – 1,100                                         |
+| `list_stashes`      | `read`  | All stashes, last updated first; with `since` only what changed, with old and new values.           | 80 per stash (50 of them: 4,100)                   |
+| `read_stash`        | `read`  | One stash without its text: state, links, what belongs to it, files with sizes.                     | 160 – 440                                          |
+| `read_stash_file`   | `read`  | One file, or only a `section` or `lines` of it.                                                     | the text; a section often 100 – 200                |
+| `create_stash`      | `write` | Store a stash. Answers with related stashes and pages that may be outdated.                         | 40 – 250                                           |
+| `update_stash`      | `write` | Change a stash. Answers the same way.                                                               | 40 – 300                                           |
+| `archive_stash`     | `write` | Archive a stash or bring it back. Hidden in the GUI; MCP and REST list it unless `archived: false`. | 40                                                 |
+| `delete_stash`      | `write` | Delete a stash and its history.                                                                     | 30                                                 |
+| `list_tags`         | `read`  | All tags with their counts.                                                                         | 2,100                                              |
+| `get_tag_graph`     | `read`  | Which tags occur together. Rarely useful: links and `related` say more.                             | 24,200 without `tag`, 2,100 – 9,100 around one tag |
+| `get_stats`         | `read`  | Counts and languages.                                                                               | 90                                                 |
+| `get_server_info`   | —       | Your scopes, callable tools, size limits, endpoints. After a refused call, not routinely.           | 460                                                |
+| `check_version`     | `read`  | Running version and whether an update is available; `upgrade` carries the steps.                    | 320; more with an update to report                 |
+| `refresh_tools`     | —       | Current tool specification, after an upgrade or a failed call.                                      | 7,100                                              |
+| `get_mcp_spec`      | —       | Full MCP specification (Markdown with tool schemas).                                                | 6,900                                              |
+| `get_rest_api_spec` | —       | OpenAPI specification of the REST API (JSON).                                                       | 16,200                                             |
 
 Tools marked — need no scope beyond `mcp`: they describe the server itself and touch no
 stash data, matching their unauthenticated REST twins (`/api/openapi`, `/api/mcp-spec`,
@@ -123,7 +123,7 @@ says that the hits hold at least one.
 `state` is one sentence (at most 500 characters) of what is true now, in the language of the stash:
 "Runs 2.11.9 on node-1 since 23 Dec". It is not a summary; that is the `description`. The overview,
 lists and searches show it, so one sentence there saves the next agent from reading the page. It is
-stored as `metadata.state`; an empty string removes it. In the overview, a main stash without one
+stored as `metadata.state`; an empty string removes it, new `metadata` without a `state` do not. In the overview, a main stash without one
 shows `about`, the first sentence of its page.
 
 ### Links
@@ -138,7 +138,8 @@ set**; `read_stash` shows the present one, `[]` removes all.
 | `replaces` | The other one is outdated; it counts as `ended` from then on |
 
 A target that does not exist, fits several stashes or is the stash itself is refused with a tool
-error that names the ID, and nothing of the call is stored.
+error that names the ID, and nothing of the call is stored. So is `replaces` to a stash that already
+replaces this one, directly or through others: all of them would count as ended.
 
 `belongs` (the main stash) and `related` in an answer come with the reason in `why`. Links count
 first; the rest the server derives from names, hosts and other shared terms. Setting only `state` or
@@ -154,14 +155,15 @@ version of last month. Look at the line before you change anything.
 
 `get_overview` and `list_stashes` take `since`, an ISO 8601 date. Each change comes with its values
 (`"Caddy 2.11.7 → 2.11.9"`) or `new: true`. `list_stashes` also takes `"seen"`: since the owner last
-looked at the web GUI. A stash counts as changed when the text of a file did; a new name, tag or
+looked at the web GUI. `line` is the place of the first change, `file` stands instead for an
+attachment, `removed` names files that are gone. A stash counts as changed when the text of a file did; a new name, tag or
 state alone does not count.
 
 ## Binary files and attachments
 
 Each file in `create_stash` / `update_stash` takes two optional fields besides `filename`, `content` and `language`:
 
-- `encoding`: `"utf8"` (default, text) or `"base64"` — the standard base64 of arbitrary bytes (images, PDFs, archives). Padding is optional, spaces and line breaks are ignored; anything else outside the base64 alphabet is rejected as a tool error (`Content is not valid base64 …`). The 10 MB content limit applies to the base64 text (≈ 7.5 MB of bytes).
+- `encoding`: `"utf8"` (default, text) or `"base64"` — the standard base64 of arbitrary bytes (images, PDFs, archives). Padding is optional, spaces and line breaks are ignored; anything else outside the base64 alphabet is rejected as a tool error (`Content is not valid base64 …`). The 10 MB content limit applies to the base64 text (≈ 7.5 MB of bytes). Over HTTP one call may have 50 MB, all files together; above that the answer is a `413`.
 - `attachment`: `true` shows the file as a plain attachment (name, size, download) instead of rendering it. Always `true` for base64 files.
 
 `read_stash` and `read_stash_file` return both fields where they are not at their default, and

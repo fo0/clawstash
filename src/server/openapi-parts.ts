@@ -1,5 +1,6 @@
 /** What the parts of the OpenAPI document are built from. */
 import type { TokenScope } from './db';
+import { MAX_REQUEST_SIZE } from './validation';
 
 export type Schema = Record<string, unknown>;
 
@@ -57,12 +58,19 @@ export const sharedResponses = {
     'An ID that several stashes start with, or another value that cannot be used',
   ),
   StashNotFound: error('No such stash, file or version'),
+  TooLarge: error(
+    `The request has more than ${MAX_REQUEST_SIZE / 1024 / 1024} MB, all files of the stash together`,
+  ),
+  Busy: error(
+    'Other large requests are being read; `Retry-After` says how many seconds to wait. Only for one above 10 MB',
+  ),
   TooManyAttempts: error('Too many attempts; `Retry-After` says how many seconds to wait'),
 };
 const shared = (name: keyof typeof sharedResponses) => ({ $ref: `#/components/responses/${name}` });
 export const UNAUTHORIZED = shared('Unauthorized');
 export const TOO_MANY_ATTEMPTS = shared('TooManyAttempts');
 export const STASH_ERRORS = { 400: shared('BadStashRequest'), 404: shared('StashNotFound') };
+export const BODY_ERRORS = { 413: shared('TooLarge'), 503: shared('Busy') };
 
 interface Described {
   tags: string[];

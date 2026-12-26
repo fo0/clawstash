@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import AdmZip from 'adm-zip';
 import { getDb } from '@/server/singleton';
-import { checkAdmin, getRequestInfo } from '@/app/api/_helpers';
+import { checkAdmin, getRequestInfo, refusedBody } from '@/app/api/_helpers';
 import {
   LINKS_FILE,
   MAX_KNOWLEDGE_FILE_SIZE,
@@ -10,6 +10,7 @@ import {
   checkPlaceRows,
 } from '@/server/import-knowledge';
 import { sanitizeLogValue, quoteLogValue } from '@/server/log-sanitize';
+import { discardBody, isBodyRefusal, withBodyShare } from '@/server/request-body';
 import {
   MAX_IMPORT_SIZE,
   MAX_IMPORT_UNCOMPRESSED_SIZE,
@@ -51,6 +52,7 @@ export async function POST(req: NextRequest) {
     // the size guard) are rejected up-front.
     const contentLengthHeader = req.headers.get('content-length');
     if (contentLengthHeader === null) {
+      await discardBody(req);
       return NextResponse.json(
         { error: 'Content-Length header required for import' },
         { status: 411 },
@@ -61,10 +63,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Invalid Content-Length header' }, { status: 400 });
     }
     if (contentLength > MAX_IMPORT_SIZE) {
+      await discardBody(req);
       return NextResponse.json({ error: 'Import file too large (max 100MB)' }, { status: 413 });
     }
 
-    const formData = await req.formData();
+    const formData = await withBodyShare(req, contentLength, () => req.formData());
+    if (isBodyRefusal(formData)) return refusedBody(formData);
     const file = formData.get('file');
     if (!file || !(file instanceof Blob)) {
       return NextResponse.json({ error: 'No file uploaded' }, { status: 400 });

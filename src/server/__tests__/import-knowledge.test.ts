@@ -48,6 +48,29 @@ describe('checkLinkRows', () => {
     expect(skipped).toBe(1);
   });
 
+  it('leaves out and counts what would let stashes replace each other', () => {
+    const replaces = (stash_id: string, target_id: string) =>
+      link({ stash_id, target_id, kind: 'replaces' });
+    const pair = [replaces('a', 'b'), replaces('b', 'a')];
+    expect(checkLinkRows(pair, ids)).toEqual({ rows: [pair[0]], skipped: 1 });
+    const ring = [replaces('c', 'a'), replaces('a', 'b'), replaces('b', 'c'), link()];
+    expect(checkLinkRows(ring.slice(0, 3), ids)).toEqual({ rows: ring.slice(0, 2), skipped: 1 });
+    // Two ways to the same stash are none, nor is a circle of other links.
+    const fork = [replaces('a', 'b'), replaces('a', 'c'), replaces('b', 'c')];
+    const see = link({ stash_id: 'c', target_id: 'a' });
+    expect(checkLinkRows([...fork, see], ids)).toEqual({ rows: [...fork, see], skipped: 0 });
+  });
+
+  it('takes a chain of replaced stashes of any length', () => {
+    const chain = Array.from({ length: 50_000 }, (_, i) => `s${i}`);
+    const rows = chain
+      .slice(1)
+      .map((id, i) => link({ stash_id: chain[i], target_id: id, kind: 'replaces' }));
+    for (const order of [rows, [...rows].reverse()]) {
+      expect(checkLinkRows(order, new Set(chain)).skipped).toBe(0);
+    }
+  });
+
   it('drops unknown fields, so they never reach the insert', () => {
     expect(checkLinkRows([link({ extra: 1 })], ids).rows).toEqual([link()]);
   });

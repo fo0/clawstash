@@ -22,8 +22,11 @@ const MAX_RELATED = 5;
 const MAX_ROW = 300;
 /** Of the overview. */
 const MAX_STATE = 120;
+const MAX_NAME = 80;
 const MAX_CHANGED = 8;
 const MAX_LOOSE = 20;
+/** Names of removed files. */
+const MAX_REMOVED = 3;
 
 export const CHECK_HINT =
   'A hint, sometimes wrong: these may still say an older version. Look before you change anything.';
@@ -32,6 +35,8 @@ const BUILDING_NOTE =
 
 const shortId = (ids: ShortIds, id: string) => ids.get(id) ?? id;
 const day = (iso: string) => iso.slice(0, 10);
+/** `+3` at the end counts what is not named. */
+const withRest = (names: string[], more: number) => (more > 0 ? [...names, `+${more}`] : names);
 
 // === One stash ===
 
@@ -89,13 +94,15 @@ function valueText({ label, old, now }: ChangedValue): string {
 }
 
 /** What changed, or that the stash is new. */
-export function changeFields({ kind, values, more, file, line }: ChangedStash): Fields {
+export function changeFields(change: ChangedStash): Fields {
+  const { kind, values, more, file, line, removed = [] } = change;
   if (kind === 'new') return { new: true };
   return dropEmpty({
     changed: values.map(valueText),
     more: more || undefined,
-    // Where to read on when no single value says it.
-    line: file ? `${file}:${line}` : undefined,
+    // Where to read on when no single value says it. An attachment has no lines.
+    ...(line === undefined ? { file } : { line: `${file}:${line}` }),
+    removed: withRest(removed.slice(0, MAX_REMOVED), removed.length - MAX_REMOVED),
   });
 }
 
@@ -124,10 +131,12 @@ export function overviewIds({ changed, mains }: Overview): string[] {
 
 export function formatOverview(overview: Overview, ids: ShortIds): Fields {
   const { ready, since, total, ended, changed, changed_total, mains, loose, tags } = overview;
-  const namesOf = (items: { sign: string }[], more: number) => [
-    ...items.map(({ sign }) => sign),
-    ...(more > 0 ? [`+${more}`] : []),
-  ];
+  const nameOf = (name: string) => shorten(name, MAX_NAME);
+  const namesOf = (items: { sign: string }[], more: number) =>
+    withRest(
+      items.map(({ sign }) => nameOf(sign)),
+      more,
+    );
   return {
     total,
     ...dropEmpty({
@@ -136,7 +145,7 @@ export function formatOverview(overview: Overview, ids: ShortIds): Fields {
       main: mains.map((main) =>
         dropEmpty({
           id: shortId(ids, main.id),
-          name: main.name,
+          name: nameOf(main.name),
           [main.state_by === 'agent' ? 'state' : 'about']: shorten(main.state, MAX_STATE),
           with: namesOf(main.leaves, main.more),
         }),
@@ -151,7 +160,7 @@ export function formatOverview(overview: Overview, ids: ShortIds): Fields {
       changed_total: changed_total > MAX_CHANGED ? changed_total : undefined,
       changed: changed.slice(0, MAX_CHANGED).map((stash) => ({
         id: shortId(ids, stash.id),
-        name: stash.sign,
+        name: nameOf(stash.sign),
         ...changeFields(stash),
       })),
       tags: Object.fromEntries(tags.map(({ tag, count }) => [tag, count])),

@@ -452,7 +452,8 @@ export class VersionStore {
           name: versionData.name,
           description: versionData.description,
           tags: versionData.tags,
-          metadata: versionData.metadata,
+          // With a `state` key in any case: without one the present state stays.
+          metadata: { state: undefined, ...versionData.metadata },
           files: versionData.files.map((f) => ({
             filename: f.filename,
             content: f.content,

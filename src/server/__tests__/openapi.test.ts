@@ -88,6 +88,12 @@ it('says what the access log leaves empty', () => {
   }
 });
 
+it('says what a login answers without an admin password', () => {
+  const answer = operations.get('POST /api/admin/auth') as unknown as Record<string, any>;
+  const { properties } = answer.responses[200].content['application/json'].schema;
+  expect(Object.keys(properties).sort()).toEqual(['expiresAt', 'message', 'token']);
+});
+
 it('refers only to parts it has', () => {
   const refs = [...JSON.stringify(spec).matchAll(/"\$ref":"([^"]+)"/g)].map(([, to]) => to);
   expect(refs.length).toBeGreaterThan(0);

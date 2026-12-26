@@ -420,11 +420,26 @@ describe('stdio MCP server', () => {
       }
     });
 
-    const request = (id: number, method: string, params: unknown) =>
-      new Promise<Record<string, unknown>>((resolve) => {
+    // A child that dies would leave the test waiting for its answer. `close` comes
+    // after the last of stderr, unlike `exit`.
+    let stderr = '';
+    child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
+    child.stdin.on('error', () => {});
+    const died = new Promise<never>((_, reject) => {
+      child.on('error', reject);
+      child.on('close', (code, signal) =>
+        reject(new Error(`npm run mcp ended (${code ?? signal}):\n${stderr}`)),
+      );
+    });
+    died.catch(() => {});
+
+    const request = (id: number, method: string, params: unknown) => {
+      const answered = new Promise<Record<string, unknown>>((resolve) => {
         pending.set(id, resolve);
         child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
       });
+      return Promise.race([answered, died]);
+    };
 
     try {
       const init = await request(1, 'initialize', {

@@ -16,6 +16,9 @@ const LoginBodySchema = z.object({
   password: z.string().min(1, 'Password is required'),
 });
 
+/** Read before anyone is known, so far below what a stash may take. */
+const MAX_LOGIN_BODY = 1024 * 1024;
+
 // Rate-limit state lives in an in-memory Map; this route MUST run on the
 // Node runtime so the route handler can share state with itself across
 // requests (Edge runtime has per-request isolation).
@@ -36,7 +39,7 @@ export async function POST(req: NextRequest) {
   // Otherwise a client posting 10 malformed bodies (no `password` field,
   // unparseable JSON, etc.) burns the bucket and locks out legitimate
   // users for 15 minutes without ever guessing a password.
-  const body = await parseJsonBody(req);
+  const body = await parseJsonBody(req, { limit: MAX_LOGIN_BODY });
   if ('error' in body) return body.error;
   const parsed = LoginBodySchema.safeParse(body.data);
   if (!parsed.success) {

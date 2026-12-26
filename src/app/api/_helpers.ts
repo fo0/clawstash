@@ -5,6 +5,8 @@ import { isTrustedProxy, extractClientIp } from '@/server/auth-rate-limit';
 import { isAmbiguousStashIdError } from '@/server/db';
 import type { TokenScope } from '@/server/db';
 import { isLinkError } from '@/server/knowledge/link-store';
+import { BODY_RETRY_AFTER, isBodyRefusal, readBody } from '@/server/request-body';
+import type { BodyRefusal } from '@/server/request-body';
 import { MomentSchema } from '@/server/validation';
 
 // Canonical auth error responses. Centralised so checkScope / checkAdmin
@@ -131,14 +133,30 @@ export function parseNonNegativeInt(value: string | null): number | undefined {
   return Number.isSafeInteger(num) && num >= 0 ? num : undefined;
 }
 
+/** Headers of an answer that says why a body was not read. */
+export function refusalHeaders({ status }: BodyRefusal): Record<string, string> {
+  return status === 503 ? { 'Retry-After': BODY_RETRY_AFTER } : {};
+}
+
+export function refusedBody(refusal: BodyRefusal): NextResponse {
+  const { status, message } = refusal;
+  return NextResponse.json({ error: message }, { status, headers: refusalHeaders(refusal) });
+}
+
 /**
- * Parse and return the JSON body from a request, or an error response.
+ * Parse and return the JSON body from a request, or an error response. Call it
+ * after the token is checked; a route without that check passes a small `limit`
+ * in bytes. `ifEmpty` stands for a request without a body, otherwise a 400.
  */
 export async function parseJsonBody(
   req: NextRequest,
+  { limit, ifEmpty }: { limit?: number; ifEmpty?: unknown } = {},
 ): Promise<{ data: unknown } | { error: NextResponse }> {
   try {
-    return { data: await req.json() };
+    const body = await readBody(req, limit);
+    if (isBodyRefusal(body)) return { error: refusedBody(body) };
+    if (ifEmpty !== undefined && !body.text.trim()) return { data: ifEmpty };
+    return { data: JSON.parse(body.text) };
   } catch {
     return { error: NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 }) };
   }

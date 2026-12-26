@@ -3,7 +3,8 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import { createMcpServer } from '@/server/mcp-server';
 import { getDb } from '@/server/singleton';
 import { callerLabel, requireScopeAuth } from '@/server/auth';
-import { getBaseUrl, bearerChallenge } from '@/app/api/_helpers';
+import { isBodyRefusal, readBody } from '@/server/request-body';
+import { getBaseUrl, bearerChallenge, refusalHeaders } from '@/app/api/_helpers';
 
 function jsonRpcError(
   code: number,
@@ -38,6 +39,19 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  // Read here, not by the transport, so that MCP and REST have the same limit
+  // (the transport's own is 4 MiB) and share the memory for large requests.
+  let message: unknown;
+  try {
+    const body = await readBody(req);
+    if (isBodyRefusal(body)) {
+      return jsonRpcError(-32000, body.message, body.status, refusalHeaders(body));
+    }
+    message = JSON.parse(body.text);
+  } catch {
+    return jsonRpcError(-32700, 'Parse error: Invalid JSON', 400);
+  }
+
   const baseUrl = getBaseUrl(req);
   // The `mcp` scope checked above is a TRANSPORT gate — it says the token may
   // speak MCP, not that it may do anything through it. Hand the caller's real
@@ -58,7 +72,7 @@ export async function POST(req: NextRequest) {
     await mcpServer.connect(transport);
 
     // Handle the request using Web Standard API (NextRequest extends Request)
-    const response = await transport.handleRequest(req);
+    const response = await transport.handleRequest(req, { parsedBody: message });
 
     return response;
   } catch (err) {
@@ -67,19 +81,19 @@ export async function POST(req: NextRequest) {
     // instead of collapsing everything to -32603/500. Falls back to the
     // generic internal-error code for anything we cannot classify.
     // Reference: https://www.jsonrpc.org/specification#error_object
-    const message = err instanceof Error ? err.message.toLowerCase() : '';
+    const reason = err instanceof Error ? err.message.toLowerCase() : '';
     if (
       err instanceof SyntaxError ||
-      message.includes('parse error') ||
-      message.includes('json') ||
-      message.includes('unexpected token')
+      reason.includes('parse error') ||
+      reason.includes('json') ||
+      reason.includes('unexpected token')
     ) {
       return jsonRpcError(-32700, 'Parse error', 400);
     }
     if (
-      message.includes('invalid request') ||
-      message.includes('invalid jsonrpc') ||
-      message.includes('missing method')
+      reason.includes('invalid request') ||
+      reason.includes('invalid jsonrpc') ||
+      reason.includes('missing method')
     ) {
       return jsonRpcError(-32600, 'Invalid Request', 400);
     }

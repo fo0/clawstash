@@ -11,6 +11,8 @@ export interface FileChange extends Pick<ChangedValues, 'values' | 'more'> {
   /** The file that changed first. Without a line when nothing of it can be shown. */
   file?: string;
   line?: number;
+  /** Files of the old version that are gone. */
+  removed?: string[];
 }
 
 export interface BaseVersion {
@@ -82,8 +84,20 @@ export function changeOfFiles(
     files.map((file) => toFile(file, file.now)),
     MAX_VALUES,
   );
-  if (place) return { values, more, ...place };
-  return { values, more, ...(files[0] && { file: files[0].filename }) };
+  const removed = db
+    .prepare(
+      `SELECT o.filename FROM stash_version_files o WHERE o.version_id = ? AND NOT EXISTS (
+         SELECT 1 FROM stash_files f WHERE f.stash_id = ? AND f.filename = o.filename)
+       ORDER BY o.sort_order`,
+    )
+    .pluck()
+    .all(base.id, stashId) as string[];
+  return {
+    values,
+    more,
+    ...(place ?? (files[0] && { file: files[0].filename })),
+    ...(removed.length > 0 && { removed }),
+  };
 }
 
 /** A line cut in the middle would show a value nobody wrote. */

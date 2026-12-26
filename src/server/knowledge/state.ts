@@ -14,6 +14,18 @@ export function holdsOwnState({ state }: Metadata, written: string | null): bool
 }
 
 /**
+ * New metadata from a caller, with the state a `state` write stored unless they
+ * bring a `state` themselves: an agent that replaces its own fields does not
+ * think of that one. A `state` key without a value takes it away.
+ */
+export function carryState(next: Metadata, existing: Metadata, written: string | null): Metadata {
+  if ('state' in next || existing.state === undefined || holdsOwnState(existing, written)) {
+    return next;
+  }
+  return { ...next, state: existing.state };
+}
+
+/**
  * `metadata` with this state; `''` removes it. Returns the same object when no
  * state is given or it is the one already there, so callers can tell a change
  * by identity.

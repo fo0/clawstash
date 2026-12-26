@@ -60,6 +60,9 @@ export class LinkStore {
        ON CONFLICT (stash_id, target_id) DO UPDATE SET
          kind = excluded.kind, created_by = excluded.created_by, created_at = excluded.created_at`,
     );
+    for (const [target, kind] of written) {
+      if (kind === 'replaces') this.refuseCircle(id, target);
+    }
     const now = new Date().toISOString();
     this.db.transaction(() => {
       for (const target of gone) remove.run(id, target);
@@ -78,6 +81,29 @@ export class LinkStore {
       .pluck()
       .all(JSON.stringify(ids)) as string[];
     return new Set(rows);
+  }
+
+  /**
+   * Stashes that replace each other would all count as ended. `target` may do so
+   * itself or through others (A replaces B, B replaces C, C replaces A).
+   */
+  private refuseCircle(id: string, target: string): void {
+    const name = this.db
+      .prepare(
+        `WITH RECURSIVE replaced(id) AS (
+           SELECT @target
+           UNION
+           SELECT l.target_id FROM stash_links l JOIN replaced r ON l.stash_id = r.id
+           WHERE l.kind = 'replaces'
+         )
+         SELECT name FROM stashes WHERE id = @target AND @id IN (SELECT id FROM replaced)`,
+      )
+      .pluck()
+      .get({ id, target }) as string | undefined;
+    if (name === undefined) return;
+    throw new LinkError(
+      `"${name}" (${target}) already replaces this stash, directly or through others, so this one cannot replace it. Remove that link first.`,
+    );
   }
 
   /** Target to kind, with full IDs. */

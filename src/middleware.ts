@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { CACHE_CONTROL_API, CORS_HEADERS, SECURITY_HEADERS } from './server/response-headers';
 
 // ---------------------------------------------------------------------------
 // Rate limiting for /api/admin/auth and /api/tokens/validate has moved to
@@ -12,105 +13,8 @@ import { NextRequest, NextResponse } from 'next/server';
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// CORS headers — permissive for AI agent access from any origin
+// HSTS — the one security header that depends on the request
 // ---------------------------------------------------------------------------
-
-// `Access-Control-Allow-Methods` must list every method a route handler
-// actually exports, or the browser preflight rejects the call before it is
-// sent. `PUT` was the drift: `PUT /api/backup/settings` exists (and is
-// documented in docs/api-reference.md and the OpenAPI spec) but was absent
-// here, so no cross-origin browser client could reach it. Regenerate with
-// `grep -rhoE "export async function (GET|POST|PUT|PATCH|DELETE)" src/app`
-// when a route gains a method.
-//
-// `Access-Control-Expose-Headers` is needed because only the CORS-safelisted
-// response headers (Cache-Control, Content-Language, Content-Length,
-// Content-Type, Expires, Last-Modified, Pragma) are readable from a
-// cross-origin script. `Retry-After` carries the backoff for the 429 the auth
-// rate limiter returns and `Allow` the supported methods for the 405 /mcp
-// returns, so without this a cross-origin caller sees the status but not the
-// one piece of information the status exists to deliver.
-//
-// `Mcp-Protocol-Version` is the header every Streamable HTTP MCP client sends
-// on each request after `initialize` (MCP spec 2025-06-18; the SDK client sets
-// it). Without it in `Access-Control-Allow-Headers`, a browser-based MCP
-// client got through `initialize` and then had every follow-up call
-// (`tools/list`, `tools/call`) refused at the preflight.
-const CORS_HEADERS: Record<string, string> = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers':
-    'Content-Type, Authorization, X-Access-Source, X-Requested-With, Mcp-Protocol-Version',
-  'Access-Control-Expose-Headers': 'Retry-After, Allow',
-  'Access-Control-Max-Age': '86400',
-};
-
-// ---------------------------------------------------------------------------
-// Security headers — safe defaults that don't break agent/LAN access
-// ---------------------------------------------------------------------------
-
-// `X-Frame-Options: DENY` blocks the admin UI from being rendered inside
-// a third-party `<iframe>`, defending against clickjacking against the
-// login form and any admin-scoped action surface. We use the legacy
-// header (rather than CSP `frame-ancestors`) because it is universally
-// honored by older browsers and is sufficient here — ClawStash never
-// needs to be embedded.
-//
-// The Content-Security-Policy below is intentionally MINIMAL and ADDITIVE.
-// It omits `script-src` / `style-src` / `default-src` on purpose so the
-// Next.js inline runtime, React hydration, PrismJS highlighting, and the
-// inline-SVG/style Mermaid rendering keep working WITHOUT a per-request
-// nonce pipeline (a full script-restricting CSP needs nonces and is a
-// larger, separately-tracked hardening task). The directives set here are
-// pure defense-in-depth that cannot break current functionality:
-//   - `base-uri 'self'`        blocks `<base>` href hijacking (reinforces the
-//                              markdown sanitiser, which already strips <base>)
-//   - `object-src 'none'`      blocks legacy plugin / <object>/<embed> vectors
-//                              (the app never renders them)
-//   - `frame-ancestors 'none'` modern clickjacking defense, complementing the
-//                              legacy `X-Frame-Options: DENY` on browsers that
-//                              prefer CSP over the legacy header
-//   - `form-action 'self'`     stops an injected <form> from exfiltrating to a
-//                              third-party origin
-const CONTENT_SECURITY_POLICY = [
-  "base-uri 'self'",
-  "object-src 'none'",
-  "frame-ancestors 'none'",
-  "form-action 'self'",
-].join('; ');
-
-// `Permissions-Policy` restricts access to browser features the app never
-// needs. Disabling camera, microphone, geolocation, and payment prevents a
-// compromised dependency or injected script from silently accessing them.
-// The header has no effect on ClawStash's functionality.
-const PERMISSIONS_POLICY =
-  'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()';
-
-// `Cross-Origin-Opener-Policy: same-origin` severs the `window.opener` link
-// when a cross-origin page opens ClawStash in a popup. `X-Frame-Options: DENY`
-// and CSP `frame-ancestors 'none'` above only cover the <iframe> case; the
-// popup channel stays open without COOP, and it lets the opener navigate the
-// ClawStash tab (phishing the admin login form, tabnabbing-style) and probe
-// it through the window handle (`window.length`, named frames — XS-Leaks).
-//
-// Behaviour-neutral here: ClawStash never reads `window.opener` and never
-// needs a handle back to an opener. Every external link it renders already
-// carries `rel="noopener noreferrer"` (markdown link renderers in
-// utils/markdown.ts and StashViewer.tsx), so no in-app flow depends on the
-// opener relationship. The header is defined on documents only — browsers
-// ignore it on the API/MCP JSON responses it is also emitted on, so it cannot
-// interact with the deliberately permissive CORS policy above.
-const CROSS_ORIGIN_OPENER_POLICY = 'same-origin';
-
-const SECURITY_HEADERS: Record<string, string> = {
-  'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'strict-origin-when-cross-origin',
-  'X-DNS-Prefetch-Control': 'off',
-  'X-Frame-Options': 'DENY',
-  'Content-Security-Policy': CONTENT_SECURITY_POLICY,
-  'Permissions-Policy': PERMISSIONS_POLICY,
-  'Cross-Origin-Opener-Policy': CROSS_ORIGIN_OPENER_POLICY,
-};
 
 // `Strict-Transport-Security` pins the host to HTTPS in every browser that
 // has seen the header once. ClawStash is documented/designed for plain-HTTP
@@ -122,10 +26,6 @@ const SECURITY_HEADERS: Record<string, string> = {
 // (`TRUST_PROXY=1` + `x-forwarded-proto: https`). Browsers ignore HSTS
 // received over plain HTTP anyway, so the gate costs nothing.
 const STRICT_TRANSPORT_SECURITY = 'max-age=31536000'; // 1 year
-
-// Applied to API/MCP responses only. Page responses keep Next.js's own
-// caching headers so the static shell and `_next` assets stay cacheable.
-const CACHE_CONTROL_API = 'no-store';
 
 // Self-describing agent endpoints that live OUTSIDE `/api/` but whose body is
 // built from `getBaseUrl(req)` — i.e. from the request's own `Host` header
@@ -212,6 +112,34 @@ export function middleware(req: NextRequest) {
 // `X-Frame-Options` and the CSP. Real assets only gain the security headers;
 // they keep the `Cache-Control: immutable` that Next.js sets. Do not add an
 // exclusion back without making the paths under it stop rendering the app.
+//
+// The one exception are requests with a body to `/api/` and `/mcp`. For a
+// request that goes through a middleware Next.js reads the whole body into
+// memory before any route runs, so before any token is checked, and cuts it at
+// `experimental.proxyClientMaxBodySize` (10 MB) without an error: a larger
+// stash came out as "Invalid JSON body". Past the middleware the route checks
+// the token first and then reads the body with a limit of its own
+// (`src/server/request-body.ts`). Such an answer has the same headers from
+// `headers()` in `next.config.ts`, only HSTS is missing: whether to send it is
+// known at runtime, and a browser has it from the page that sends the request.
+//
+// Next.js reads this object at build time: literals only.
 export const config = {
-  matcher: '/:path*',
+  matcher: [
+    '/((?!api/|mcp$).*)',
+    {
+      source: '/api/:path*',
+      missing: [
+        { type: 'header', key: 'content-length' },
+        { type: 'header', key: 'transfer-encoding' },
+      ],
+    },
+    {
+      source: '/mcp',
+      missing: [
+        { type: 'header', key: 'content-length' },
+        { type: 'header', key: 'transfer-encoding' },
+      ],
+    },
+  ],
 };

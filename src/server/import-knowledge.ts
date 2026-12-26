@@ -73,13 +73,47 @@ function keepRows<T>(
   return { rows: kept, skipped: rows.length - kept.length };
 }
 
-/** Links between two different stashes of the same ZIP, one per pair. */
+/**
+ * The `replaces` rows that close a circle: stashes that replace each other would
+ * all count as ended (`LinkStore` refuses to store such a link). Walks from stash
+ * to stash and finds each row that leads back to one it is coming from.
+ */
+function closingCircles(rows: readonly ImportLinkRow[]): Set<ImportLinkRow> {
+  const from = new Map<string, ImportLinkRow[]>();
+  for (const row of rows) {
+    if (row.kind !== 'replaces') continue;
+    from.set(row.stash_id, [...(from.get(row.stash_id) ?? []), row]);
+  }
+  const closing = new Set<ImportLinkRow>();
+  const done = new Set<string>();
+  for (const start of from.keys()) {
+    const path = [start];
+    const onPath = new Set(path);
+    while (path.length > 0) {
+      const id = path[path.length - 1];
+      const row = done.has(id) ? undefined : from.get(id)?.shift();
+      if (!row) {
+        done.add(id);
+        onPath.delete(id);
+        path.pop();
+      } else if (onPath.has(row.target_id)) {
+        closing.add(row);
+      } else {
+        onPath.add(row.target_id);
+        path.push(row.target_id);
+      }
+    }
+  }
+  return closing;
+}
+
+/** Links between two different stashes of the same ZIP, one per pair and none in a circle. */
 export function checkLinkRows(
   rows: unknown[],
   stashIds: ReadonlySet<unknown>,
 ): CheckedRows<ImportLinkRow> {
   const targets = new Map<string, Set<string>>();
-  return keepRows(rows, stashIds.size * MAX_LINKS, LinkRowSchema, (row) => {
+  const kept = keepRows(rows, stashIds.size * MAX_LINKS, LinkRowSchema, (row) => {
     if (row.stash_id === row.target_id) return false;
     if (!stashIds.has(row.stash_id) || !stashIds.has(row.target_id)) return false;
     const seen = targets.get(row.stash_id) ?? new Set<string>();
@@ -87,6 +121,11 @@ export function checkLinkRows(
     targets.set(row.stash_id, seen.add(row.target_id));
     return true;
   });
+  const closing = closingCircles(kept.rows);
+  return {
+    rows: kept.rows.filter((row) => !closing.has(row)),
+    skipped: kept.skipped + closing.size,
+  };
 }
 
 /** One cell per stash and one stash per cell; the first row wins. */

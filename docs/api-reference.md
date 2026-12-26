@@ -68,7 +68,7 @@ An unknown stash, file or version is a `404`.
 
 #### List parameters
 
-Without any of these the answer is the plain list, newest update first. One of them is enough to add the fields of the next table to every item, and `next` to the answer (absent on the last page). `limit` is 50 by default; at most 1000 in the plain list, at most 200 with one of these.
+Without any of these the answer is the plain list, newest update first. One of them is enough to add the fields of the next table to every item, and `next` to the answer (`null` on the last page). `limit` is 50 by default; at most 1000 in the plain list, at most 200 with one of these.
 
 | Parameter  | Meaning                                                                                                                                                                                                                                                                      |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -82,16 +82,16 @@ Without any of these the answer is the plain list, newest update first. One of t
 
 A date is ISO 8601: a day (`2026-03-01`, from midnight UTC) or a moment with its zone. A value that cannot be used is a `400` that names the parameter.
 
-| Field on each item | Meaning                                                                                                                                                                    |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sign`             | Short name: what differs from the other names                                                                                                                              |
-| `state`            | What is true now, in one sentence                                                                                                                                          |
-| `state_by`         | `agent`: written by an agent. `page`: the first sentence of the page                                                                                                       |
-| `changed_at`       | When one of its files last changed or went                                                                                                                                 |
-| `reads`            | How often agents read it, through REST or MCP; reads in the web GUI do not count                                                                                           |
-| `ended`            | See above                                                                                                                                                                  |
-| `belongs`          | The stash it hangs on: `{ id, sign, why }` or `null`                                                                                                                       |
-| `change`           | With `since` or `changed`, when it changed: `{ kind, at, from, to, values, more, state, main, file, line, … }`. `values` names up to three values as `{ label, old, now }` |
+| Field on each item | Meaning                                                                                                                                                                                                                |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sign`             | Short name: what differs from the other names                                                                                                                                                                          |
+| `state`            | What is true now, in one sentence                                                                                                                                                                                      |
+| `state_by`         | `agent`: written by an agent. `page`: the first sentence of the page                                                                                                                                                   |
+| `changed_at`       | When one of its files last changed or went                                                                                                                                                                             |
+| `reads`            | How often agents read it, through REST or MCP; reads in the web GUI do not count                                                                                                                                       |
+| `ended`            | See above                                                                                                                                                                                                              |
+| `belongs`          | The stash it hangs on: `{ id, sign, why }` or `null`                                                                                                                                                                   |
+| `change`           | With `since` or `changed`, when it changed: `{ kind, at, from, to, values, more, state, main, file, line, removed, … }`. `values` names up to three values as `{ label, old, now }`, `removed` the files that are gone |
 
 #### Stash graph
 
@@ -113,12 +113,12 @@ Create and update take two fields that say what the content alone does not:
 
 | Field   | Input                                                                                                                                                                    | In the answer                                                               |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| `state` | One sentence on what is true now, up to 500 characters. Kept in `metadata.state` and wins over it; `""` removes it                                                       | `state`, absent without one                                                 |
+| `state` | One sentence on what is true now, up to 500 characters. Kept in `metadata.state` and wins over it; `""` removes it, new `metadata` without a `state` key do not          | `state`, absent without one                                                 |
 | `links` | Up to 20 `{ "to": "<stash-id>", "as": "part_of" \| "see" \| "replaces" }`. Replaces the whole set, like tags; `[]` removes all. A stash that is replaced counts as ended | `links` with the full `to` and the `name` of the target, absent without any |
 
 - **No new version**: a PATCH with only `state`, `links`, `archived` or `backup_enabled` keeps `version`, `updated_at` and the file dates. The access log shows `state` or `links` instead of `update`, and nothing when both were stored already. The exception is a stash whose `metadata.state` holds something no `state` ever wrote, a field of your own: replacing or removing that is a new version, so it stays in the history.
 - Links are not part of a version, so a restore leaves them alone.
-- A link to an unknown or ambiguous stash, to the stash itself, or two links to the same stash are a `400` that names the ID. Nothing is stored then, the other fields included.
+- A link to an unknown or ambiguous stash, to the stash itself, or two links to the same stash are a `400` that names the ID. So is `replaces` to a stash that already replaces this one, directly or through others: all of them would count as ended. Nothing is stored then, the other fields included.
 - When a create or update wrote a version, the answer also has `related` (up to five stashes that belong to it, with the reason) and `check`: other stashes that name a lower version of something just written, as `{ id, name, says, file, line }`. `check` is a hint to look there. It cannot tell an outdated text from a second installation.
 
 #### What belongs together, what changed
@@ -144,6 +144,7 @@ Every file in `files[]` carries these fields (create / update accept the first t
 | `updated_at` | ISO 8601 string        | —        | Server-managed: last change to this file. An update that resends a file with the same filename, content, language, `attachment` and `encoding` keeps its `updated_at`; changed and new files get the update time.                                                                                                                             |
 
 - The content limit (10 MB of characters) applies to the base64 text, so a binary file can hold about 7.5 MB of bytes.
+- One request may have 50 MB, all files of the stash together; above that the answer is `413`. While other large requests are being read, one above 10 MB may get a `503` with `Retry-After`.
 - `size` (and `total_size`) in list / meta responses is the **decoded byte count** for base64 files and the character count for text files.
 - Base64 content is not full-text indexed — `?search=` never matches it; the filename still is. Base64 files get no auto-detected `language`.
 - `GET /api/stashes/:id` returns base64 content as stored (base64 text); use the raw route to download the bytes.
@@ -231,7 +232,7 @@ Every file in `files[]` carries these fields (create / update accept the first t
 > The answer counts what was stored in `imported`: `stashes`, `files`, `versions`,
 > `versionFiles`, `links`, `places` (on the map), and in `skipped` the `links` and `places`
 > that could not be kept — see [backup.md](backup.md#zip-export-and-import). Errors: `400` for a
-> file that is no export, `411` without `Content-Length`, `413` above 100 MB.
+> file that is no export, `411` without `Content-Length`, `413` above 100 MB, `503` with `Retry-After` while other large requests are being read.
 
 ### GitHub Backup
 

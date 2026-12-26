@@ -1,4 +1,11 @@
 import type { NextConfig } from 'next';
+import { CACHE_CONTROL_API, CORS_HEADERS, SECURITY_HEADERS } from './src/server/response-headers';
+
+const API_HEADERS = Object.entries({
+  ...CORS_HEADERS,
+  ...SECURITY_HEADERS,
+  'Cache-Control': CACHE_CONTROL_API,
+}).map(([key, value]) => ({ key, value }));
 
 const nextConfig: NextConfig = {
   // Use server-side external packages for native modules
@@ -20,6 +27,13 @@ const nextConfig: NextConfig = {
   images: {
     unoptimized: true,
   },
+  // The same headers `src/middleware.ts` sets, for the requests its matcher
+  // leaves out: those with a body to `/api/` and `/mcp`. Where both run, the
+  // middleware's values replace these.
+  headers: async () => [
+    { source: '/api/:path+', headers: API_HEADERS },
+    { source: '/mcp', headers: API_HEADERS },
+  ],
 };
 
 export default nextConfig;

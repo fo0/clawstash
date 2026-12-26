@@ -84,9 +84,11 @@ export interface ChangedStash {
   state: string;
   /** ID of the main stash it belongs to. */
   main: string | null;
-  /** Place of the first change. */
+  /** Place of the first change; without a line in a file that has none to show. */
   file?: string;
   line?: number;
+  /** Files that are gone since. */
+  removed?: string[];
 }
 
 // === Fields a stash gains in lists ===

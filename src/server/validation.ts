@@ -23,6 +23,13 @@ export const MAX_FILES = 100;
 export const MAX_FILENAME_LENGTH = 255;
 export const MAX_RECORD_ID_LENGTH = 100;
 export const MAX_FILE_CONTENT_LENGTH = 10 * 1024 * 1024; // 10MB per file
+/**
+ * Bytes of one request, over REST and over MCP. An update replaces all files of
+ * a stash at once, so this is also what they can take together: `MAX_FILES`
+ * files of `MAX_FILE_CONTENT_LENGTH` each do not fit. Storing and indexing a
+ * stash holds up the one process, for this much text some seconds at a time.
+ */
+export const MAX_REQUEST_SIZE = 50 * 1024 * 1024;
 export const MAX_IMPORT_SIZE = 100 * 1024 * 1024; // 100MB for ZIP import
 /**
  * Cap on the COMBINED uncompressed size of the JSON entries read out of an

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/server/singleton';
-import { checkScope, resolveStashId } from '@/app/api/_helpers';
+import { checkScope, parseJsonBody, resolveStashId } from '@/app/api/_helpers';
 import { BackupSyncSchema, formatZodError } from '@/server/validation';
 import { getBackupScheduler } from '@/server/backup/backup-scheduler';
 
@@ -14,15 +14,10 @@ export async function POST(req: NextRequest) {
   if (!scope.ok) return scope.response;
 
   // Lenient body handling: an empty body means "back up everything".
-  let data: unknown = {};
-  try {
-    const text = await req.text();
-    if (text.trim()) data = JSON.parse(text);
-  } catch {
-    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
-  }
+  const body = await parseJsonBody(req, { ifEmpty: {} });
+  if ('error' in body) return body.error;
 
-  const parsed = BackupSyncSchema.safeParse(data);
+  const parsed = BackupSyncSchema.safeParse(body.data);
   if (!parsed.success) {
     return NextResponse.json({ error: formatZodError(parsed.error) }, { status: 400 });
   }

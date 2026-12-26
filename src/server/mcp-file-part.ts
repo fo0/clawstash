@@ -1,3 +1,4 @@
+import { quoteInput } from './mcp-format';
 import { isMarkdown, markdownLines, headingText } from './knowledge/rules/markdown';
 
 /** Headings named when the asked one is not there. */
@@ -40,7 +41,9 @@ export function readFilePart(
     const from = Number(range?.[1]);
     const to = Number(range?.[2] ?? from);
     if (!range || from < 1 || to < from) {
-      return { error: `Invalid 'lines' value "${lines}". Use a range such as "24-60".` };
+      return {
+        error: `Invalid 'lines' value ${quoteInput(lines ?? '')}. Use a range such as "24-60".`,
+      };
     }
     if (from > stored.length) {
       return { error: `"${file.filename}" has only ${stored.length} lines.` };
@@ -61,7 +64,7 @@ export function readFilePart(
     const more = headings.length > MAX_NAMED ? `, and ${headings.length - MAX_NAMED} more` : '';
     return {
       error:
-        `Section "${section}" not found in "${file.filename}". ` +
+        `Section ${quoteInput(section)} not found in "${file.filename}". ` +
         (named.length > 0 ? `Sections: ${named.join(', ')}${more}` : 'It has no headings.'),
     };
   }

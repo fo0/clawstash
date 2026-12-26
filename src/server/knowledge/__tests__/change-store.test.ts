@@ -95,6 +95,7 @@ describe('since', () => {
     const gone = { id, kind: 'changed', at: at(4), from: 1, to: 2, values: [] };
     expect(changes().since(at(3), 10)).toMatchObject({ items: [gone], total: 1 });
     expect(changes().one(id, at(3))).not.toHaveProperty('file');
+    expect(changes().one(id, at(3))).toMatchObject({ removed: ['a.md'] });
     expect(db.findStashes({ changed: { since: at(3), is: true } }).total).toBe(1);
     on(6);
     db.updateStash(id, { files: files.slice(1), name: 'B' });
@@ -179,6 +180,7 @@ describe('values', () => {
     const change = changes().one(id, at(3));
     expect(change).toMatchObject({ kind: 'changed', from: 1, to: 3, values: [], more: 0 });
     expect(change).not.toHaveProperty('file');
+    expect(change).not.toHaveProperty('removed');
   });
 
   it('an attachment is named without a line, a long file is read in part', () => {
@@ -218,7 +220,7 @@ describe('values', () => {
     changes().one(id, at(3));
     const prepare = vi.spyOn(db.knowledge.db, 'prepare');
     const compared = () =>
-      prepare.mock.calls.filter(([sql]) => sql.includes('stash_version_files')).length;
+      prepare.mock.calls.filter(([sql]) => sql.includes('JOIN stash_version_files')).length;
     expect(values(id, 4)).toEqual(['Limit: 1 MB → 2 MB']);
     expect(compared()).toBe(0);
     write(6, id, 'Limit: 3 MB');

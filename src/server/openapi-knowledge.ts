@@ -40,14 +40,14 @@ export const STATE_INPUT = {
   type: 'string',
   maxLength: MAX_STATE_LENGTH,
   description:
-    'One sentence on what is true now, with the value that matters. Kept in `metadata.state` and wins over it; an empty string removes it.',
+    'One sentence on what is true now, with the value that matters. Kept in `metadata.state` and wins over it; an empty string removes it, new `metadata` without a `state` key do not.',
 };
 export const LINKS_INPUT = {
   type: 'array',
   maxItems: MAX_LINKS,
   items: { $ref: '#/components/schemas/LinkInput' },
   description:
-    'Links to other stashes. Replaces the whole set, like tags. An unknown target is a 400 that names it.',
+    'Links to other stashes. Replaces the whole set, like tags. An unknown target is a 400 that names it, and so is a stash that already replaces this one under `replaces`.',
 };
 export const NOTES_RULE =
   '`state`, `links`, `archived` and `backup_enabled` without a content field make no new version: `version`, `updated_at` and the file dates stay. Only a `state` that replaces or removes a `metadata.state` that no `state` wrote makes one, so that yours stays in the history.';
@@ -169,7 +169,8 @@ export const knowledgeSchemas: Record<string, Schema> = {
       state: text(),
       main: orNull(text('ID of the main stash it belongs to')),
       file: text('Place of the first change'),
-      line: count(),
+      line: count('Absent when nothing of the file can be shown, such as an attachment'),
+      removed: list(text(), 'Names of the files that are gone; absent without any'),
     },
     'What changed in a stash since a date',
   ),

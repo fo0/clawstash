@@ -60,6 +60,28 @@ describe('formatOverview', () => {
     expect(formatOverview(few, NONE)).not.toHaveProperty('changed_total');
   });
 
+  it('shortens names like the state beside them', () => {
+    const long = 'word '.repeat(98).trim();
+    const mains = [main('hub', { name: long, leaves: [leaf(long)] })];
+    const answer = formatOverview(
+      overview({
+        mains,
+        changed: [changed('c', { sign: long })],
+        loose: { items: [leaf(long)], more: 0 },
+      }),
+      NONE,
+    ) as Record<string, any>;
+    for (const name of [
+      answer.main[0].name,
+      answer.main[0].with[0],
+      answer.changed[0].name,
+      answer.alone[0],
+    ]) {
+      expect(name).toMatch(/^word .*…$/);
+      expect(name.length).toBeLessThanOrEqual(80);
+    }
+  });
+
   it('says plainly when the index is being built, but not of an empty store', () => {
     expect(formatOverview(overview({ ready: false }), NONE).note).toMatch(/still being built/);
     expect(formatOverview(overview({ ready: false, total: 0 }), NONE)).toEqual({
@@ -86,6 +108,13 @@ describe('changeFields', () => {
     expect(changeFields(changed('a', { kind: 'new', file: 'a.md', line: 1 }))).toEqual({
       new: true,
     });
+  });
+
+  it('names an attachment without a line, and files that are gone', () => {
+    expect(changeFields(changed('a', { file: 'a.bin' }))).toEqual({ file: 'a.bin' });
+    expect(changeFields(changed('a', { removed: ['b.md'] }))).toEqual({ removed: ['b.md'] });
+    const removed = ['a', 'b', 'c', 'd', 'e'];
+    expect(changeFields(changed('a', { removed }))).toEqual({ removed: ['a', 'b', 'c', '+2'] });
   });
 });
 

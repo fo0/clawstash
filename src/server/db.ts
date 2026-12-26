@@ -22,7 +22,7 @@ import { BackupStore } from './stores/backup-store';
 import { ListQuery, type FindStashesOptions, type FoundStashes } from './stores/list-query';
 import { readStoreHints, type StoreHints } from './stores/store-hints';
 import { Knowledge } from './knowledge';
-import { agentState, holdsOwnState, withState } from './knowledge/state';
+import { agentState, carryState, holdsOwnState, withState } from './knowledge/state';
 import {
   safeParseTags,
   safeParseMetadata,
@@ -700,6 +700,11 @@ export class ClawStashDB {
     return this.writeVersion(id, input, createdBy);
   }
 
+  private stateWritten(id: string): string | null {
+    return this.db.prepare('SELECT state_written FROM stashes WHERE id = ?').pluck().get(id) as
+      string | null;
+  }
+
   private writeVersion(id: string, input: UpdateStashInput, createdBy: string): Stash | null {
     // Normalize before the transaction (see createStash).
     const inputFiles = input.files?.map(normalizeFileInput);
@@ -713,7 +718,11 @@ export class ClawStashDB {
       const now = new Date().toISOString();
       const newVersion = existing.version + 1;
       // Undefined when neither `metadata` nor a changed `state` came in.
-      const kept = withState(input.metadata ?? existing.metadata, input.state);
+      const given =
+        input.metadata && input.state === undefined
+          ? carryState(input.metadata, existing.metadata, this.stateWritten(id))
+          : input.metadata;
+      const kept = withState(given ?? existing.metadata, input.state);
       const metadata = kept === existing.metadata ? undefined : kept;
 
       // Compute change summary

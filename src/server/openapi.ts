@@ -19,6 +19,7 @@ import {
 } from './openapi-knowledge';
 import { adminPaths, adminSchemas } from './openapi-admin';
 import {
+  BODY_ERRORS,
   error,
   FLAG_PARAM,
   needs,
@@ -621,6 +622,7 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
               },
             },
             400: error('Validation error'),
+            ...BODY_ERRORS,
           },
         }),
       },
@@ -807,6 +809,7 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
               },
             },
             400: error('Validation error, an ambiguous ID, or a link that does not fit'),
+            ...BODY_ERRORS,
             404: error('Not found'),
           },
         }),

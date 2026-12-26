@@ -155,7 +155,7 @@ The main stashes with how each one stands (state: written by an agent; about: fi
         .describe('Changes after this ISO date; default: since the owner last looked'),
     }),
     returns:
-      '{ total, ended?, note?, main?: [{ id, name, state? | about?, with?: string[] }], alone?: string[], since, changed_total?, changed?: [{ id, name, new? | changed?: ["Caddy 2.11.7 → 2.11.9"], more?, line? }], tags?: { [tag]: count } } — with, alone and the names in changed are short names (search finds them), "+3" counts the rest; ended: archived, replaced or named so; note: the index is still being built, main and alone are missing',
+      '{ total, ended?, note?, main?: [{ id, name, state? | about?, with?: string[] }], alone?: string[], since, changed_total?, changed?: [{ id, name, new? | changed?: ["Caddy 2.11.7 → 2.11.9"], more?, line? | file?, removed?: string[] }], tags?: { [tag]: count } } — with, alone and the names in changed are short names (search finds them), "+3" counts the rest; ended: archived, replaced or named so; note: the index is still being built, main and alone are missing',
   },
   {
     name: 'search_stashes',
@@ -191,7 +191,7 @@ With since: only stashes with a file changed after that date, newest change firs
       limit: z.number().optional().describe('Default 50, at most 1000 (200 with since)'),
     }),
     returns:
-      '{ total, stashes: [{ id, name?, state? | description?, archived?, ended?, tags?, updated, files, file_count? }] } — files: the first 5. With since: { since, total, stashes: [{ id, name?, state?, description?, archived?, ended?, new? | changed?: string[], more?, line?, updated }] }, line: place of the first change. With search the answer of search_stashes, where since marks the hits and does not filter',
+      '{ total, stashes: [{ id, name?, state? | description?, archived?, ended?, tags?, updated, files, file_count? }] } — files: the first 5. With since: { since, total, stashes: [{ id, name?, state?, description?, archived?, ended?, new? | changed?: string[], more?, line? | file?, removed?: string[], updated }] }, line: place of the first change (file: one without lines); removed: files that are gone. With search the answer of search_stashes, where since marks the hits and does not filter',
   },
   {
     name: 'read_stash',
@@ -262,7 +262,7 @@ Then read what you need with read_stash_file. include_content=true gives all tex
     scope: 'write',
     description: `Change a stash; fields you leave out stay.
 
-- files, tags, metadata and links each replace the whole set: read first, send everything you want to keep. A file sent unchanged keeps its date.
+- files, tags, metadata and links each replace the whole set: read first, send everything you want to keep. A file sent unchanged keeps its date. The state stays when metadata comes without one.
 - After changing facts, write state anew. state and links alone make no new version.
 - Answers like create_stash; check is a hint, not a finding.`,
     schema: z.object({

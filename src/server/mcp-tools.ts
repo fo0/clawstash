@@ -14,6 +14,7 @@ import {
   formatStash,
   formatWrite,
   jsonResult,
+  quoteInput,
   textResult,
 } from './mcp-format';
 import { contextFields, echoFields, formatOverview, overviewIds } from './mcp-format-knowledge';
@@ -40,7 +41,7 @@ interface SearchOptions {
 
 export function stashNotFoundResult(id: string): CallToolResult {
   return errorResult(
-    `Stash "${id}" not found.` +
+    `Stash ${quoteInput(id)} not found.` +
       (id.length < SHORT_ID_LENGTH
         ? ` Give the full ID or at least its first ${SHORT_ID_LENGTH} characters.`
         : ''),
@@ -131,7 +132,7 @@ export function registerStashTools(
     if (!file) {
       const available = db.getStashMeta(id)?.files.map((f) => f.filename) ?? [];
       return errorResult(
-        `File "${filename}" not found in stash "${id}". Available files: ${available.join(', ')}`,
+        `File ${quoteInput(filename)} not found in stash "${id}". Available files: ${available.join(', ')}`,
       );
     }
     if (section === undefined && lines === undefined) {
@@ -223,7 +224,7 @@ function parseSince(
   if (value === 'seen') return { since: db.knowledge.since() };
   const parsed = MomentSchema.safeParse(value);
   if (parsed.success) return { since: parsed.data };
-  return { error: `Invalid 'since' value "${value}". Use an ISO 8601 date or "seen".` };
+  return { error: `Invalid 'since' value ${quoteInput(value)}. Use an ISO 8601 date or "seen".` };
 }
 
 /** `describe` for a page of any length. */

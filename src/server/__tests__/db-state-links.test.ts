@@ -199,13 +199,29 @@ describe('state and links beside content', () => {
     expect(JSON.parse(summary[0] as string)).toEqual({ name: true });
   });
 
-  it('metadata replaces the whole object as ever; a state beside it wins', () => {
+  it('metadata replaces the whole object but the state; a state beside it wins', () => {
     const id = create('Caddy', { metadata: { a: 1 }, state: 'One.' });
-    expect(db.updateStash(id, { metadata: { b: 2 } })!.metadata).toEqual({ b: 2 });
+    const kept = db.updateStash(id, { metadata: { b: 2 } })!;
+    expect(kept).toMatchObject({ version: 2, state: 'One.' });
+    expect(kept.metadata).toEqual({ b: 2, state: 'One.' });
+    // It is still a state: another one makes no version.
+    expect(db.setStashNotes(id, { state: 'One, later.' })).toMatchObject({ changed: 'state' });
+    expect(db.updateStash(id, { metadata: {}, state: '' })!.metadata).toEqual({});
     const both = db.updateStash(id, { metadata: { c: 3, state: 'Two.' }, state: 'Three.' })!;
     expect(both.metadata).toEqual({ c: 3, state: 'Three.' });
     const removed = db.updateStash(id, { metadata: { c: 3, state: 'Four.' }, state: '' })!;
     expect(removed.metadata).toEqual({ c: 3 });
+  });
+
+  it('metadata with a state key says itself what becomes of it', () => {
+    const id = create('Caddy', { state: 'One.' });
+    expect(db.updateStash(id, { metadata: { state: 'mine' } })!.metadata).toEqual({
+      state: 'mine',
+    });
+    // That one is the user's own and goes with the metadata, as every field does.
+    expect(db.updateStash(id, { metadata: { b: 2 } })!.metadata).toEqual({ b: 2 });
+    const other = create('Keycloak', { metadata: { state: { phase: 3 } } });
+    expect(db.updateStash(other, { metadata: { b: 2 } })!.metadata).toEqual({ b: 2 });
   });
 
   it('a bad link stores nothing of a create or an update', () => {
@@ -246,6 +262,14 @@ describe('state and links beside content', () => {
     const restored = db.restoreStashVersion(id, 1, 'ui')!;
     expect(restored).toMatchObject({ version: 3, state: 'One.' });
     expect(restored.links).toHaveLength(1);
+  });
+
+  it('a restore of a version without a state leaves none', () => {
+    const id = create('Caddy', { metadata: { owner: 'ops' } });
+    db.updateStash(id, { files: [file('two')], state: 'Two.' });
+    const restored = db.restoreStashVersion(id, 1, 'ui')!;
+    expect(restored).not.toHaveProperty('state');
+    expect(restored.metadata).toEqual({ owner: 'ops' });
   });
 });
 
@@ -463,6 +487,32 @@ describe('links', () => {
       ]),
     ).toBeUndefined();
     expect(db.getStash(id)!.links).toHaveLength(1);
+  });
+
+  it('replace no stash that replaces this one, directly or through others', () => {
+    const [a, b, c] = ['A', 'B', 'C'].map((name) => create(name));
+    const replace = (id: string, to: string) =>
+      db.setStashNotes(id, { links: [{ to, as: 'replaces' }] }, 'mcp');
+    replace(a, b);
+    expect(() => replace(b, a)).toThrow(
+      `"A" (${a}) already replaces this stash, directly or through others`,
+    );
+    replace(b, c);
+    expect(() => replace(c, a)).toThrow(/^"A" /);
+    expect(() => db.updateStash(c, { name: 'x', links: [{ to: b, as: 'replaces' }] })).toThrow(
+      /^"B" /,
+    );
+    expect(db.getStash(c)).toMatchObject({ name: 'C', version: 1 });
+    expect(db.getStash(c)).not.toHaveProperty('links');
+
+    // Another kind is no circle, and one that is stored already (by an older server) stays.
+    db.setStashNotes(c, { links: [{ to: a, as: 'see' }] });
+    db.knowledge.db.prepare("UPDATE stash_links SET kind = 'replaces'").run();
+    const again = [
+      { to: a, as: 'replaces' as const },
+      { to: b, as: 'see' as const },
+    ];
+    expect(db.setStashNotes(c, { links: again })!.stash.links).toHaveLength(2);
   });
 
   it('go with either stash', () => {

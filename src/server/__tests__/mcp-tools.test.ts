@@ -131,6 +131,24 @@ describe('get_overview', () => {
       );
     }
   });
+
+  it('does not repeat long input in an error', async () => {
+    const long = 'x'.repeat(100_000);
+    const files = [{ filename: 'a.md', content: '# One' }];
+    const { id } = db.createStash({ files });
+    const calls: [string, Record<string, unknown>][] = [
+      ['get_overview', { since: long }],
+      ['read_stash', { id: long }],
+      ['read_stash_file', { id, filename: long }],
+      ['read_stash_file', { id, filename: 'a.md', section: long }],
+      ['read_stash_file', { id, filename: 'a.md', lines: long }],
+    ];
+    for (const [tool, args] of calls) {
+      const text = await agent.error(tool, args);
+      expect(text).toMatch(/"x+…"/);
+      expect(text.length).toBeLessThan(300);
+    }
+  });
 });
 
 describe('list_stashes with since', () => {

@@ -2,6 +2,7 @@
 import {
   answer,
   BEARER,
+  BODY_ERRORS,
   count,
   date,
   error,
@@ -58,10 +59,12 @@ export const adminPaths: Paths = {
           object({
             token: text('To send as Bearer token; empty when the server has no password'),
             expiresAt: orNull(date('null: it does not expire')),
+            message: text('Only when the server has no password'),
           }),
         ),
         400: error('No password sent'),
         401: error('Wrong password'),
+        413: error('Body too large'),
         429: TOO_MANY_ATTEMPTS,
       },
     }),
@@ -132,6 +135,7 @@ export const adminPaths: Paths = {
         400: error('Not a valid export'),
         411: error('No `Content-Length` sent'),
         413: error(`Larger than ${MAX_IMPORT_SIZE / 1024 / 1024} MB`),
+        503: BODY_ERRORS[503],
       },
     }),
   },

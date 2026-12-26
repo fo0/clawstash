@@ -58,6 +58,14 @@ export function dropEmpty(fields: Fields): Fields {
   );
 }
 
+/** Longest input of a caller repeated in an error: an ID, and most file names. */
+const MAX_QUOTED = 100;
+
+/** Input of a caller in an error text, which must not grow with it. */
+export function quoteInput(input: string): string {
+  return `"${input.length > MAX_QUOTED ? `${input.slice(0, MAX_QUOTED - 1)}…` : input}"`;
+}
+
 /** One line of at most `max` characters, cut between words where possible. */
 export function shorten(text: string, max: number): string {
   const line = text.replace(/\s+/g, ' ').trim();
