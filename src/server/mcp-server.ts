@@ -1,8 +1,10 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { allScopes, hasScope } from './auth';
-import { isAmbiguousStashIdError, SHORT_ID_LENGTH } from './db';
-import type { ClawStashDB, ListStashesOptions, TokenScope } from './db';
+import { isAmbiguousStashIdError } from './db';
+import type { ClawStashDB, TokenScope } from './db';
+import { isLinkError } from './knowledge/link-store';
+import { errorResult, jsonResult, textResult } from './mcp-format';
 import { getOpenApiSpec } from './openapi';
 import { getMcpSpecText, getMcpRefreshText, getMcpOnboardingText } from './mcp-spec';
 import { getAgentSkillText, getMcpInstructionsText } from './agent-guide';
@@ -10,18 +12,8 @@ import { buildServerInfo } from './server-info';
 import { getToolDef } from './tool-defs';
 import type { ToolDef, ToolName } from './tool-defs';
 import { checkVersion } from './version';
-import {
-  errorResult,
-  formatArchived,
-  formatDeleted,
-  formatFile,
-  formatList,
-  formatSearch,
-  formatStash,
-  formatWrite,
-  jsonResult,
-  textResult,
-} from './mcp-format';
+import { registerStashTools, stashNotFoundResult } from './mcp-tools';
+import type { ToolHandler } from './mcp-tools';
 
 /**
  * Who is calling this MCP server.
@@ -46,6 +38,8 @@ export interface McpAuthContext {
    * re-authorizes every stdio server in the process.
    */
   readonly scopes: readonly TokenScope[];
+  /** Name of the caller for the access log (`callerLabel`); the stdio server has none. */
+  readonly client?: string;
 }
 
 /**
@@ -88,9 +82,6 @@ export function createLocalStdioMcpServer(db: ClawStashDB): McpServer {
   return createMcpServer(db, undefined, LOCAL_STDIO_AUTH);
 }
 
-/** Tool handler shape. Args are validated against the tool's Zod schema by the SDK. */
-type ToolHandler = (args: Record<string, any>) => Promise<CallToolResult>;
-
 /**
  * Result for a call the caller's scopes do not cover.
  *
@@ -104,15 +95,6 @@ function insufficientScopeResult(def: ToolDef): CallToolResult {
       `This token is authorized for the MCP transport (scope "mcp") but not for ` +
       `"${def.scope}" operations. The "mcp" scope only permits connecting to the MCP ` +
       `endpoint — issue a token that also carries "${def.scope}" (see GET /api/mcp-onboarding).`,
-  );
-}
-
-function stashNotFoundResult(id: string): CallToolResult {
-  return errorResult(
-    `Stash "${id}" not found.` +
-      (id.length < SHORT_ID_LENGTH
-        ? ` Give the full ID or at least its first ${SHORT_ID_LENGTH} characters.`
-        : ''),
   );
 }
 
@@ -187,7 +169,8 @@ export function createMcpServer(
    * list) and enforced once here, using the ladder from `server/auth.ts`.
    *
    * A stash `id` is resolved here as well, after the scope check: it may be a
-   * short one, and handlers get the full ID of a stash that exists.
+   * short one, and handlers get the full ID of a stash that exists. An ID or
+   * link target that does not fit is a tool error that names it.
    */
   const register = (name: ToolName, handler: ToolHandler): void => {
     const def = getToolDef(name);
@@ -198,104 +181,20 @@ export function createMcpServer(
         if (def.scope !== 'none' && !hasScope(auth.scopes, def.scope)) {
           return insufficientScopeResult(def);
         }
-        if (typeof args.id !== 'string') return handler(args);
         try {
+          if (typeof args.id !== 'string') return await handler(args);
           const id = db.resolveStashId(args.id);
           if (id === null) return stashNotFoundResult(args.id);
           return await handler({ ...args, id });
         } catch (err) {
-          if (isAmbiguousStashIdError(err)) return errorResult(err.message);
+          if (isAmbiguousStashIdError(err) || isLinkError(err)) return errorResult(err.message);
           throw err;
         }
       },
     );
   };
 
-  // Create a new stash
-  register('create_stash', async ({ name, description, files, tags, metadata }) => {
-    const stash = db.createStash({ name, description, files, tags, metadata });
-    db.logAccess(stash.id, 'mcp', 'create');
-    return jsonResult(formatWrite(stash));
-  });
-
-  // Read a stash by ID (metadata + file list by default, optionally with content)
-  register('read_stash', async ({ id, include_content }) => {
-    const stash = include_content ? db.getStash(id) : db.getStashMeta(id);
-    if (!stash) return stashNotFoundResult(id);
-    db.logAccess(id, 'mcp', 'read');
-    return jsonResult(formatStash(stash));
-  });
-
-  // Read a single file from a stash
-  register('read_stash_file', async ({ id, filename }) => {
-    const file = db.getStashFile(id, filename);
-    if (!file) {
-      const available = db.getStashMeta(id)?.files.map((f) => f.filename) ?? [];
-      return errorResult(
-        `File "${filename}" not found in stash "${id}". Available files: ${available.join(', ')}`,
-      );
-    }
-    db.logAccess(id, 'mcp', `read_file:${filename}`);
-    return jsonResult(formatFile(file));
-  });
-
-  /** Ranked search, shared by `search_stashes` and `list_stashes(search=...)`. */
-  const search = (query: string, options: Omit<ListStashesOptions, 'search'>): CallToolResult => {
-    const result = db.searchStashes(query, options);
-    const shortIds = db.shortStashIds(result.stashes.map((s) => s.id));
-    const filtered = Boolean(options.tag) || options.archived !== undefined;
-    return jsonResult(formatSearch(result, shortIds, filtered));
-  };
-
-  // List stashes with optional filtering.
-  // When a search query is given, route to FTS5 ranked search to match REST
-  // /api/stashes behavior — otherwise MCP clients silently get a slower,
-  // unranked LIKE scan with different result ordering than the REST endpoint.
-  register('list_stashes', async ({ search: query, tag, archived, page, limit }) => {
-    if (query) return search(query, { tag, archived, page, limit });
-    const result = db.listStashes({ tag, archived, page, limit });
-    return jsonResult(formatList(result, db.shortStashIds(result.stashes.map((s) => s.id))));
-  });
-
-  // Update a stash
-  register('update_stash', async ({ id, name, description, files, tags, metadata }) => {
-    const stash = db.updateStash(id, { name, description, files, tags, metadata }, 'mcp');
-    if (!stash) return stashNotFoundResult(id);
-    db.logAccess(id, 'mcp', 'update');
-    return jsonResult(formatWrite(stash));
-  });
-
-  // Delete a stash
-  // No logAccess: access_log has ON DELETE CASCADE, so entries are removed with
-  // the stash. The deletion is recorded in the non-cascading deletion_audit
-  // table instead (BACKLOG #42).
-  register('delete_stash', async ({ id }) => {
-    const stash = db.getStashMeta(id);
-    if (!stash || !db.deleteStash(id, { source: 'mcp' })) return stashNotFoundResult(id);
-    return textResult(formatDeleted(stash));
-  });
-
-  // Archive / unarchive a stash
-  register('archive_stash', async ({ id, archived }) => {
-    const stash = db.archiveStash(id, archived);
-    if (!stash) return stashNotFoundResult(id);
-    db.logAccess(id, 'mcp', archived ? 'archive' : 'unarchive');
-    return jsonResult(formatArchived(stash));
-  });
-
-  // Search stashes (FTS5 with BM25 ranking)
-  // clampPagination() inside searchStashes already defaults limit to 20.
-  register('search_stashes', async ({ query, tag, archived, limit, page }) =>
-    search(query, { tag, archived, limit, page }),
-  );
-
-  register('list_tags', async () => jsonResult(db.getAllTags()));
-
-  register('get_tag_graph', async ({ tag, depth, min_weight, min_count, limit }) =>
-    jsonResult(db.getTagGraph({ tag, depth, min_weight, min_count, limit })),
-  );
-
-  register('get_stats', async () => jsonResult(db.getStats()));
+  registerStashTools(register, db, auth.client);
 
   // REST API spec (OpenAPI)
   register('get_rest_api_spec', async () => jsonResult(getOpenApiSpec(fallbackBaseUrl)));
@@ -308,7 +207,7 @@ export function createMcpServer(
   // Check version (current + latest from GitHub)
   register('check_version', async () => jsonResult(await checkVersion()));
 
-  // Server info — the one call an agent makes first. Self-description only
+  // Server info: scopes, limits, endpoints. Self-description only
   // (scope 'none'), but the build fingerprint follows the same rule as
   // /api/version and check_version: it is withheld unless the caller holds
   // `read`, so an mcp-only token learns which tools it may call, not which

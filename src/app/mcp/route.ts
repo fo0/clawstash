@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { createMcpServer } from '@/server/mcp-server';
 import { getDb } from '@/server/singleton';
-import { requireScopeAuth } from '@/server/auth';
+import { callerLabel, requireScopeAuth } from '@/server/auth';
 import { getBaseUrl, bearerChallenge } from '@/app/api/_helpers';
 
 function jsonRpcError(
@@ -44,7 +44,10 @@ export async function POST(req: NextRequest) {
   // scopes to the server so every tool is authorized individually (write tools
   // need `write`, read tools need `read`); without this the MCP endpoint would
   // be a privilege-escalation path around the REST scope checks.
-  const mcpServer = createMcpServer(db, baseUrl, { scopes: auth.scopes });
+  const mcpServer = createMcpServer(db, baseUrl, {
+    scopes: auth.scopes,
+    client: callerLabel(db, auth),
+  });
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,

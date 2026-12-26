@@ -11,28 +11,15 @@
  * stored, including empty content and `null` or `false` inside metadata (an
  * agent reads metadata to send it back whole).
  *
- * Pure functions, no database access: `mcp-server.ts` looks up, this module
- * formats.
+ * Pure functions, no database access: `mcp-tools.ts` looks up; this module,
+ * `mcp-format-lists.ts` and `mcp-format-knowledge.ts` format.
  */
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import type {
-  SearchPlace,
-  SearchStashItem,
-  SearchStashesResult,
-  Stash,
-  StashFile,
-  StashFileInfo,
-  StashListItem,
-  StashMeta,
-} from './db-types';
+import type { Stash, StashFile, StashFileInfo, StashMeta } from './db-types';
 import { toFileInfo } from './file-encoding';
+import type { FilePart } from './mcp-file-part';
 
-/** Longest description in a list or search result, ellipsis included. */
-export const LIST_DESCRIPTION_MAX = 160;
-/** File names named per list item; more are given as `file_count`. */
-export const LIST_FILES_MAX = 5;
-
-type Fields = Record<string, unknown>;
+export type Fields = Record<string, unknown>;
 
 /** Full stash ID to the form shown in lists (`ClawStashDB.shortStashIds`). */
 export type ShortIds = ReadonlyMap<string, string>;
@@ -72,7 +59,7 @@ export function dropEmpty(fields: Fields): Fields {
 }
 
 /** One line of at most `max` characters, cut between words where possible. */
-export function shorten(text: string, max = LIST_DESCRIPTION_MAX): string {
+export function shorten(text: string, max: number): string {
   const line = text.replace(/\s+/g, ' ').trim();
   if (line.length <= max) return line;
   const cut = line.slice(0, max - 1);
@@ -96,76 +83,16 @@ function fileFields(file: StashFileInfo): Fields {
 }
 
 // ---------------------------------------------------------------------------
-// Lists and search
-// ---------------------------------------------------------------------------
-
-function listItem(stash: StashListItem, shortIds: ShortIds): Fields {
-  const names = stash.files.map((f) => f.filename);
-  return {
-    ...dropEmpty({
-      id: shortIds.get(stash.id) ?? stash.id,
-      name: stash.name,
-      description: shorten(stash.description),
-      tags: stash.tags,
-      archived: stash.archived || undefined,
-      updated: stash.updated_at.slice(0, 10),
-    }),
-    files: names.slice(0, LIST_FILES_MAX),
-    ...(names.length > LIST_FILES_MAX ? { file_count: names.length } : {}),
-  };
-}
-
-export function formatList(
-  result: { stashes: StashListItem[]; total: number },
-  shortIds: ShortIds,
-): Fields {
-  return { total: result.total, stashes: result.stashes.map((s) => listItem(s, shortIds)) };
-}
-
-function placeFields(place: SearchPlace): Fields {
-  return dropEmpty({
-    line: `${place.file}:${place.line}`,
-    heading: place.heading,
-    text: place.text,
-  });
-}
-
-/** Where a hit matched. Name and tags stand in the item whole and need no snippet. */
-function matchFields({ places, snippets }: SearchStashItem): Fields {
-  if (places?.length) return { places: places.map(placeFields) };
-  return dropEmpty({
-    snippet: snippets?.file_content ?? snippets?.filenames ?? snippets?.description,
-  });
-}
-
-/** `filtered`: a tag or archive filter was set, so stashes outside it were not looked at. */
-export function formatSearch(
-  result: SearchStashesResult,
-  shortIds: ShortIds,
-  filtered: boolean,
-): Fields {
-  const note =
-    result.match === 'any' && result.total > 0
-      ? `No stash ${filtered ? 'with this filter ' : ''}holds all words; these hold at least one.`
-      : undefined;
-  return {
-    total: result.total,
-    ...dropEmpty({ note }),
-    stashes: result.stashes.map((s) => ({ ...listItem(s, shortIds), ...matchFields(s) })),
-  };
-}
-
-// ---------------------------------------------------------------------------
 // One stash
 // ---------------------------------------------------------------------------
 
 /**
- * `read_stash`. A stash with file content (`include_content`) yields the
+ * `read_stash`; `context` is what `contextFields` gives. A stash with file content (`include_content`) yields the
  * content of its text files; base64 bytes stay out of this bulk read (#802):
  * they are no use as text and can dwarf every other file. `formatFile`
  * returns them.
  */
-export function formatStash(stash: Stash | StashMeta): Fields {
+export function formatStash(stash: Stash | StashMeta, context: Fields = {}): Fields {
   const files = stash.files.map((f) =>
     'content' in f
       ? {
@@ -178,6 +105,7 @@ export function formatStash(stash: Stash | StashMeta): Fields {
     ...dropEmpty({
       id: stash.id,
       name: stash.name,
+      state: stash.state,
       description: stash.description,
       tags: stash.tags,
       archived: stash.archived || undefined,
@@ -188,6 +116,7 @@ export function formatStash(stash: Stash | StashMeta): Fields {
       updated_at: stash.updated_at,
       total_size: files.reduce((sum, f) => sum + (f.size as number), 0),
     }),
+    ...context,
     files,
   };
 }
@@ -197,11 +126,29 @@ export function formatFile(file: StashFile): Fields {
   return { ...fileFields(toFileInfo(file)), content: file.content };
 }
 
-/** Answer of `create_stash` and `update_stash`: the full ID, and the names to check. */
-export function formatWrite(stash: Stash): Fields {
+/** `read_stash_file` with `section` or `lines`. */
+export function formatFilePart(file: StashFile, { content, ...place }: FilePart): Fields {
+  return { filename: file.filename, ...place, content };
+}
+
+/**
+ * Answer of `create_stash` and `update_stash`: the full ID, and the names to
+ * check; `echo` is what `echoFields` gives.
+ */
+export function formatWrite(stash: Stash, echo: Fields = {}): Fields {
   return {
     ...dropEmpty({ id: stash.id, version: stash.version, name: stash.name }),
     files: stash.files.map((f) => f.filename),
+    ...echo,
+  };
+}
+
+/** Answer to a write of state or links alone, which makes no new version. */
+export function formatNotes(stash: Stash, changed: boolean, related: Fields = {}): Fields {
+  return {
+    ...dropEmpty({ id: stash.id, version: stash.version, name: stash.name }),
+    ...(changed ? { saved: true } : { unchanged: true }),
+    ...related,
   };
 }
 

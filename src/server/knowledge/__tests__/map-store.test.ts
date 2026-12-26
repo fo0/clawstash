@@ -273,7 +273,8 @@ describe('a place', () => {
     });
   });
 
-  it('survives anything that is no reason to leave', () => {
+  // 600 refreshes: 1.5 s on a quiet machine, more than the usual 5 s on a busy one.
+  it('survives anything that is no reason to leave', { timeout: 30_000 }, () => {
     store.db.close();
     store = new MapFixture(path.join(dir, 'random.db'));
     const random = randomNumbers(7);

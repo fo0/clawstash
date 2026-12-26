@@ -45,7 +45,7 @@ export function buildServerInfo(
   const endpoints = getAgentEndpoints(baseUrl);
   const nextSteps = canRead
     ? [
-        'Call get_stats and list_tags to see what is stored and which tags are in use.',
+        'Call get_overview: the main stashes, how each one stands and what changed.',
         'Use search_stashes before creating a stash so you extend existing material instead of duplicating it.',
         ...(canWrite
           ? ['Store with create_stash; tell the user the stash name and ID afterwards.']

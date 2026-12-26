@@ -1,12 +1,13 @@
 # Key Patterns -- clawstash
 
-Detailed pattern descriptions for clawstash internals. CLAUDE.md points here; the index below names the three an agent would otherwise rebuild.
+Detailed pattern descriptions for clawstash internals. CLAUDE.md points here; the index below names the four an agent would otherwise rebuild.
 
-## Index -- the three an agent would otherwise rebuild
+## Index -- the four an agent would otherwise rebuild
 
 Moved from `CLAUDE.md -> Key Patterns` (context budget, v1.56.0).
 
 - **Database Layer** -- SQLite + WAL, FTS5 search, version history, access log; delegates to `src/server/stores/`. `src/server/db.ts`
+- **Knowledge Index** -- what belongs together, what changed, what stands on the map: computed from the texts in the background, read through `db.knowledge` only. `src/server/knowledge/`
 - **Spec Architecture (SoT)** -- `tool-defs.ts` + `shared-text.ts` + `agent-guide.ts` feed OpenAPI, MCP spec and the API tabs; every number in them is an import. `src/server/`
 - **Error handling** -- try/catch in async route handlers, error state in components, validation through `formatZodError()`.
 
@@ -19,27 +20,47 @@ Moved from `CLAUDE.md -> Key Patterns` (context budget, v1.56.0).
 - Transactions for multi-table operations (stash + files)
 - Language auto-detection from file extension
 - **FTS5 Full-Text Search**: `stashes_fts` virtual table indexes name, description, tags, filenames, and file content with Porter stemming and unicode61 tokenizer
-- `searchStashes(query, options)` returns BM25-ranked results with match snippets (`**highlighted**` markdown); falls back to LIKE search on FTS syntax error
+- `searchStashes(query, options)` returns BM25-ranked results with match snippets (`**highlighted**` markdown); falls back to LIKE search on FTS syntax error. Weights stand in one place, `RANK` in `search-store.ts`: name 8, description and tags 4, filenames 2, content 1; the newest update breaks a tie
 - FTS index auto-synced on `createStash()`, `updateStash()`, `deleteStash()`, and `importAllData()` (full rebuild via `rebuildFtsIndex()`)
-- `buildFtsQuery()` quotes every query word (`"ai.example.com"*`), so FTS5 splits it with the index's own tokenizer and matches the parts as a phrase; no FTS5 operator from user input is active. Prefix matching on the last part (not for one character), implicit AND between words, at most 50 parts per query
-- Search runs synchronously in the one server process, so its work has to stay bounded: `_fts-query.ts` limits how many query words may match at the same place, and `_fts-snippet.ts` builds the snippets in JS with the output of FTS5's `snippet()` (tests compare the two) and a match limit per search. FTS5's own `snippet()` / `highlight()` give no such bound -- do not go back to them. Terms and the part limit come from SQLite's tokenizer through a scratch table (`_fts-tokenizer.ts`)
-- `archiveStash(id, archived)` toggles archive status without creating a new version
+- `parseQuery()` (`stores/_search-query.ts`) quotes every query word (`"ai.example.com"*`), so FTS5 splits it with the index's own tokenizer and matches the parts as a phrase; no FTS5 operator from user input is active. Prefix matching on the last part (not for one character), at most 50 parts per query. All words are searched first (`match: 'all'`); only when no stash holds them all, any of them (`match: 'any'`)
+- Search runs synchronously in the one server process, so its work has to stay bounded: `_fts-query.ts` limits how many query words may match at the same place, and `_fts-snippet.ts` builds the snippets in JS with the output of FTS5's `snippet()` (tests compare the two) and a match limit per search. FTS5's own `snippet()` / `highlight()` give no such bound -- do not go back to them. The places of a hit (file, line, heading) come from `_search-places.ts` under a limit of characters read per search. Terms and the part limit come from SQLite's tokenizer through a scratch table (`_fts-tokenizer.ts`)
+- `setStashNotes(id, input, by)` is the one way to change `state`, `links`, `archived` and `backup_enabled` without a new version; `archiveStash()` goes through it, and `updateStash()` too when nothing else comes in. `version`, `updated_at`, file dates and the FTS index stay; `changed` in its return is the action for the access log
 - `listStashes` returns `StashListItem[]` (summary without metadata/file content, includes file sizes and total_size); supports `archived` filter (true/false/undefined)
+- `findStashes()` (`stores/list-query.ts`) answers the list as soon as one of the newer parameters is given (`ids`, `ended`, `since`, `changed`, `sort`, `dir`, `after`): extra fields per item, 200 per page at most, paging by cursor. Without them `listStashes` answers as it always did, field for field -- a test compares the answers, so a new field goes into `findStashes`
+- A stash ID may be short (from 8 characters): resolve it with `resolveStashId()` at the door (`_helpers.ts`, `register()` of the MCP server), never deeper. More than one match throws `AmbiguousStashIdError`, a `400` or a tool error
 - `getStashMeta(id)` returns stash with metadata + file info (filename, language, size) and total_size, without file content
 - `getStashFile(stashId, filename)` returns a single file's content by stash ID and filename
 - `stashExists(id)` lightweight existence check (SELECT 1, no data loaded)
 - `getAllMetadataKeys()` aggregates unique keys across all stashes
 - `getTagGraph(options?)` returns tag nodes with counts + co-occurrence edges; supports focus tag with BFS depth traversal, min_weight, min_count, and limit filters
-- `access_log` table tracks all read/write access per stash (source: api/mcp/ui); bounded by `MAX_ACCESS_LOG_ROWS = 20_000` (oldest rows pruned, same `id NOT IN (… ORDER BY … LIMIT n)` shape as `backup_log`). Because it is written on every request the prune is amortised over `ACCESS_LOG_PRUNE_INTERVAL = 500` inserts instead of running per insert, so the table stays ≤ cap + interval
+- `access_log` table tracks all read/write access per stash (source: api/mcp/ui; `client`: label of the calling token, migration 15); bounded by `MAX_ACCESS_LOG_ROWS = 20_000` (oldest rows pruned, same `id NOT IN (… ORDER BY … LIMIT n)` shape as `backup_log`). Because it is written on every request the prune is amortised over `ACCESS_LOG_PRUNE_INTERVAL = 500` inserts instead of running per insert, so the table stays ≤ cap + interval
 - `api_tokens` table stores API tokens (SHA-256 hashed, with scopes, prefix and an optional `expires_at` from migration 14)
 - **Version History**: `stash_versions` + `stash_version_files` tables track every version of a stash
 - `stashes` table has `version` column (integer, starts at 1, incremented on every update)
 - `createStash()` sets `version=1` AND creates a v1 record in `stash_versions` (initial state stored for comparison)
 - `updateStash()` snapshots the current state into `stash_versions` before applying changes (skips if version record already exists, e.g. v1 from creation)
-- Auto-migration: existing stashes get `version=1` column added; stashes without version records get v1 backfilled
+- **Migrations** (`db-migrations.ts`, table `schema_migrations`): all pending ones run in one `IMMEDIATE` transaction that reads the list again inside it, so the web and the stdio process may start on an old database at the same time. A migration only creates and copies; what takes long is left to the knowledge builder
+- `stash_versions.started_at` is when a version began, `created_at` when it was replaced; the former answers "which version was live on that day" (`versionStartSql`)
 - `getStashVersions(id, { limit?, offset? })` returns version list (descending) with file counts and sizes, includes current live version at top when newer than latest stored. Optional `limit`/`offset` paginate large histories (LIMIT/OFFSET pushed into SQL); the synthetic current-\* row occupies one slot on the first page only. No options = full list (backward compatible). REST: `?limit=&offset=` on `GET /api/stashes/:id/versions`.
 - `getStashVersion(id, version)` returns full version snapshot with file content; falls back to current live stash data if version matches current version
 - `restoreStashVersion(id, version)` restores an old version as a new update (creates new version)
+
+## Knowledge Index (src/server/knowledge/)
+
+Why it exists and why without a language model: `docs/adr/0003-knowledge-index-and-map.md`.
+
+- **One door:** `db.knowledge` (class `Knowledge`, `index.ts`). Routes, MCP tools and `db.ts` call it, not the stores behind it. `rules/` holds the pure rules (names, tables, first sentence, versions, places on the map), without a database and tested alone.
+- **Kept data and derived data are apart.** Migration 15 `knowledge_kept`: `stash_links`, `map_places` and `stash_versions.started_at` cannot be computed again and are in the ZIP export (it also adds `access_log.client`; the log is not exported). Migration 16 `knowledge_index`: `stash_index`, `stash_terms`, `stash_ties`, `stash_facts`, `stash_fact_keys` can be emptied at any time and are built again. Never put something a user or agent entered into the second group.
+- **Who writes when:** `db.ts` calls `knowledge.wrote(id)` after the commit of every write that made a version, and of a delete; it renews index, table rows and ties of that one stash. It never throws: a failure is logged, and the row stays behind its stash version until the builder finds it. State and links alone do not reach it. After an import `reset()` empties the index.
+- **Builder** (`builder.ts`, started by `src/instrumentation.ts` and `src/server/mcp.ts`): one stash per slice, each slice a transaction of its own, then a rest as long as the slice took, because the process also answers requests. Order: missing or outdated index rows, then ties, once a day all ties again, then the map. A slice may run twice without harm, so the web and the stdio process share the work without a lock; when the other one is writing it tries again shortly after. Tests build in one go with `runBuilderToEnd(db)`.
+- **`RULES` in `rules/caps.ts`** is the version of the rules. Raise it whenever a change makes the index or the ties of an unchanged text come out differently; otherwise old rows stay. `CAPS` beside it bounds how much of a text is read.
+- **Reading never writes.** SQLite works synchronously in the one process, and the other process may hold the write lock, so a `GET` that builds what is missing would stop every other request. While too much is missing, `overview()` answers `ready: false`. Everything else answers from what is there.
+- **On request, not stored:** what changed (`change-store.ts` compares the files with the version live at the date and keeps the results in memory), which ties are shown (`TieStore.shownFor`: among the five strongest of either end, with the links of agents on top), reads (from `access_log`, `isReadSql`), rows that answer a search (`answer`), `check` after a write (`fact-check.ts`).
+- **State:** `metadata.state` when an agent wrote it, so it is versioned and backed up, else the first sentence of the page (`stash_index.sentence`). `state_by` says which; only `state.ts` reads or writes the key.
+- **Links** (`link-store.ts`): up to 20 per stash, one per target, a write replaces the whole set. They belong to the stash, not to a version. An invalid one is a `LinkError`; `writeWithLinks()` turns it into a `400`, `register()` into a tool error.
+- **Ended** means archived, target of a `replaces` link, or named so (`[archived]`, `[deprecated]`, …). Only `ended.ts` decides it, in SQL (`endedSql`) and in JS (`hasEndedName`); lists, ties, map and overview use it.
+- **Map** (`map-store.ts`, `map-rank.ts`): 20 cells, chosen by reads and strength of ties. A stash on the map never changes its cell. It leaves when it is deleted or ended, or in the daily pass when another one is clearly ahead, at most two a day and none in the 14 days after an import. People find a stash by its place, so a change to the ranking must not move the others.
+- `stash_relations` is not part of this: it holds shared tags for the graph endpoints, is written inside `createStash` / `updateStash`, and stays as it is.
 
 ## DB Singleton (src/server/singleton.ts)
 
@@ -85,9 +106,9 @@ Moved from `CLAUDE.md -> Key Patterns` (context budget, v1.56.0).
 ## API Route Handlers (src/app/api/)
 
 - Next.js Route Handlers replace Express routes
-- Shared helpers in `src/app/api/_helpers.ts`: `checkScope()`, `checkAdmin()`, `getBaseUrl()`, `parsePositiveInt()`, `parseJsonBody()`, `getRequestInfo()`
-- `checkScope(req, scope)` validates auth and returns `{ db, source }` or error `NextResponse`
-- `checkAdmin(req)` validates admin-level auth
+- Shared helpers in `src/app/api/_helpers.ts`: `checkScope()`, `checkAdmin()`, `getBaseUrl()`, `parsePositiveInt()`, `parseJsonBody()`, `getRequestInfo()`, `requireStashId()` / `resolveStashIds()` (short IDs), `parseSince()`, `writeWithLinks()`
+- `checkScope(req, scope)` validates auth and returns `{ ok: true, auth, client }` or `{ ok: false, response }`; `client` is the caller's name for `logAccess`
+- `checkAdmin(req)` validates admin-level auth, same shape without `auth` and `client`
 - `getBaseUrl(req)` extracts base URL from request headers for OpenAPI schema
 - `parseJsonBody(req)` returns `{ data }` or `{ error: NextResponse }` for safe JSON parsing
 - `getRequestInfo(req)` extracts IP and user agent for access logging
@@ -104,18 +125,19 @@ Moved from `CLAUDE.md -> Key Patterns` (context budget, v1.56.0).
 
 ## Spec Architecture (Single Source of Truth)
 
-- **`src/server/shared-text.ts`**: Shared text constants (`CLAWSTASH_PURPOSE`, `CLAWSTASH_PURPOSE_PLAIN`, `TOKEN_EFFICIENT_GUIDE`) used by OpenAPI, MCP spec, and MCP server description
-- **`src/server/tool-defs.ts`**: Single source of truth for all MCP tool definitions (name, description, Zod schema, return type). Consumed by mcp-server.ts, mcp-spec.ts, and `/api/mcp-tools`
+- **`src/server/shared-text.ts`**: Shared text constants (`CLAWSTASH_PURPOSE`, `CLAWSTASH_PURPOSE_PLAIN`) used by OpenAPI and MCP spec
+- **`src/server/tool-defs.ts`**: Single source of truth for all MCP tool definitions (name, description, Zod schema, return type). Consumed by mcp-server.ts, mcp-tools.ts, mcp-spec.ts, and `/api/mcp-tools`
 - **`src/server/agent-guide.ts`**: Single source of truth for the operational agent guidance -- limits (imported from validation.ts / the stores, never retyped), the endpoint map, the shared prose blocks (when to store, workflow, conventions, errors, maintenance), the compact MCP `instructions`, the SKILL.md (`GET /api/agent-skill`, MCP resource `clawstash://guide/skill`) and `/llms.txt`. mcp-spec.ts builds the onboarding guide from the same blocks; `get_server_info` returns the same limits + endpoints as JSON. Also home of `memoizeByBaseUrl`. Rule: new agent-facing prose goes here once, the surfaces only frame it -- and every number in it is an import
 - **`src/server/mcp-spec.ts`**: Uses Zod's own `z.toJSONSchema()` (target `openapi-3.0`) to auto-convert Zod schemas from tool-defs.ts to JSON Schema for the spec output. Pulls data types from OpenAPI. No hand-written JSON Schema.
 - **`src/server/openapi.ts`**: Uses `CLAWSTASH_PURPOSE_PLAIN` from shared-text.ts for `info.description`
 - **`src/components/api/api-data.ts`**: Contains only frontend-specific helpers (scope labels, config builders, `getRestConfigText()` which derives endpoints from OpenAPI JSON). No hardcoded tool or endpoint lists -- those come from the server.
 - **Data flow**: tool-defs.ts -> mcp-server.ts (registration) + mcp-spec.ts (JSON Schema) + /api/mcp-tools (summaries) -> frontend
 
-## OpenAPI Schema (src/server/openapi.ts)
+## OpenAPI Schema (src/server/openapi.ts, src/server/openapi-knowledge.ts)
 
 - Dynamic base URL from request headers
-- Documents the stash, token, backup and system endpoints; the version, stash-graph and admin routes are still missing (issue #456)
+- `openapi-knowledge.ts` holds the parts for lists, state, links, overview, activity, versions, export and import; `openapi.ts` puts them together
+- Still missing: `/api/stashes/graph/stashes` and `/api/admin/{auth,logout,session}` (issue #456)
 - Uses shared purpose text from `shared-text.ts`
 - Served at `/api/openapi`
 
@@ -212,7 +234,7 @@ Moved from `CLAUDE.md -> Key Patterns` (context budget, v1.56.0).
 
 ## Crash Guard (src/components/ErrorBoundary.tsx)
 
-- Class boundary wrapping `<App/>` at **both** mount points (`src/app/page.tsx` and `src/app/[...slug]/page.tsx`) -- without it a render-time throw unmounts React to a blank page
+- Class boundary wrapping `<App/>` in `src/app/OldApp.tsx`, which both pages reach through `src/app/Gate.tsx` -- without it a render-time throw unmounts React to a blank page
 - Fallback offers the three real recoveries: reset the boundary state ("Try again"), `location.reload()`, and `location.assign('/')`; the stack sits behind a collapsed `<details>`
 - `componentDidCatch` logs to the browser console only -- there is no client error-reporting endpoint, and adding one would be a new interface
 
@@ -242,12 +264,12 @@ Moved from `CLAUDE.md -> Key Patterns` (context budget, v1.56.0).
 - `code-copy.ts`: Copy-button scaffold for fenced code blocks in rendered Markdown -- `wrapCodeBlockWithCopy()` (markup), `findCodeCopyTarget()` (click resolver; copies only from a renderer-shaped block -- `div.code-block > pre > code` holding only text and Prism `<span>`s with at most `class` / `title` -- and refuses anything else, because raw HTML can forge the scaffold with text that is in the DOM but not on screen), `setCodeCopyState()` (transient feedback). See "Markdown Code Copy" below.
 - `markdown.ts`: `renderDescriptionMarkdown(content, { codeCopyButtons? })` -- renders stash descriptions as sanitized Markdown HTML (Marked + DOMParser sanitization, external links in new tab). Used by StashViewer (with copy buttons) and StashCard (without -- the card is a clamped teaser with no handler attached).
 - `markdown-classes.ts`: class allowlist applied by `sanitizeHtml()` -- raw HTML in Markdown keeps a `class` only if a Markdown renderer emits it, on the element and in the position the renderer uses (`code-block`, `code-copy-btn`, `code-copy-icon`, `heading-anchor`, `mermaid-placeholder`, `language-*` on `<code>`, `token` + the Prism token names `app.css` styles). Everything else is dropped so stash content cannot borrow app CSS (#819). A new class in renderer output, or a new `.token.<name>` rule in `app.css`, needs an entry there -- `markdown-classes.test.ts` pins the token list against the stylesheet.
-- `mermaid.ts`: `renderMermaid(code)` -- lazy-loads the `mermaid` lib via dynamic `import()`, initializes once with `theme: 'dark'` + `securityLevel: 'strict'`, returns `{svg?, error?}` (no throw). Shared by `<MermaidDiagram>` (`.mmd` files) and the inline ` ```mermaid ` markdown hydration effect in StashViewer.
+- `mermaid.ts`: `renderMermaid(code, theme?)` -- lazy-loads the `mermaid` lib via dynamic `import()`, always with `securityLevel: 'strict'`, dark unless a `theme` is given, returns `{svg?, error?}` (no throw). Shared by `<MermaidDiagram>` (`.mmd` files) and the inline ` ```mermaid ` markdown hydration effect in StashViewer.
 
 ## Mermaid Rendering (src/utils/mermaid.ts, src/utils/mermaid-hydrate.ts, src/components/MermaidDiagram.tsx, src/components/MarkdownBody.tsx)
 
 - `mermaid` npm lib is lazy-loaded via dynamic `import()` on first use -- kept out of the initial bundle (Next.js auto-code-splits dynamic imports)
-- Single shared render entry point: `renderMermaid(code)` returns `{svg?, error?}`; the lib is initialized exactly once with `theme: 'dark'`, `securityLevel: 'strict'`, `fontFamily: 'inherit'`
+- Single shared render entry point: `renderMermaid(code, theme?)` returns `{svg?, error?}`. `theme` covers look, colours and font only; `securityLevel: 'strict'` and `startOnLoad: false` are not the caller's to set, and every SVG goes through `sanitizeSvg()`
 - **Renders are serialized globally** (`renderChain` promise in `mermaid.ts`): Mermaid keeps mutable global state for the duration of a `render()`, so overlapping calls corrupt each other into blank/broken SVGs. At most one render runs at a time, app-wide.
 - **Two render paths sharing the util:**
   - Standalone `.mmd` / `.mermaid` files -> React component `<MermaidDiagram>` rendered directly in `StashViewer` (SVG held in component state)
@@ -257,7 +279,7 @@ Moved from `CLAUDE.md -> Key Patterns` (context budget, v1.56.0).
 - File extensions `.mmd` / `.mermaid` registered in `src/server/detect-language.ts` (server-side persistence) and `src/languages.ts` (frontend display + `RENDERABLE_LANGUAGES` set)
 - Errors render inline as `.mermaid-error` blocks (red border, message + source echoed) -- no app crash
 - Raw / Preview is the viewer's per-file toggle (`renderOverrides`; Mermaid is part of `RENDERABLE_LANGUAGES`)
-- Theme: ClawStash is dark-only today; `mermaid.initialize` is called once with `theme: 'dark'`. The hydration effect re-runs on `renderedContent` / `renderOverrides` / `activeTab` / `collapsedFiles` / `maximizedFileId`, so future theme switching can re-init + force re-hydration trivially.
+- Theme: `src/components/` is dark-only and passes none, which means `theme: 'dark'`. Mermaid takes its theme from `initialize()` for every render after it, so `applyTheme()` runs inside the render chain and initializes again only when a diagram asks for other colours than the one before. A diagram already drawn keeps its colours: the caller renders it again. Inline blocks do that by themselves -- `hydrateMermaidPlaceholders(root, themeOf?)` stores the theme in the claim attribute and draws again in place when it differs. The hydration effect re-runs on `renderedContent` / `renderOverrides` / `activeTab` / `collapsedFiles` / `maximizedFileId`.
 - **Zoom/pan toolbar** for the standalone `.mmd` viewer (`MermaidDiagram` component): + / - / Fit / 1:1 / Reset / Fullscreen buttons, current zoom % display, mouse-wheel zoom with Ctrl/Cmd modifier, pinch zoom on touch, drag to pan. Keyboard shortcuts (`+` / `-` / `0` / `f` / `Esc`) when the viewer has focus or is fullscreen. Initial render auto-fits to width; persistent zoom per stash file via `localStorage["clawstash_mermaid_zoom_${stash.id}:${filename}"]`. Powered by `react-zoom-pan-pinch`. Inline ` ```mermaid ` blocks in Markdown intentionally stay as static SVGs (separate DOM hydration path; small diagrams in practice).
 
 ## Markdown Code Copy (src/utils/code-copy.ts, src/hooks/useCodeBlockCopy.ts)
@@ -285,17 +307,17 @@ Moved from `CLAUDE.md -> Key Patterns` (context budget, v1.56.0).
 - `isRenderableLanguage(lang)`: Check if a language supports rendered preview (markdown, markup/HTML)
 - `getLanguageDisplayName(lang)`: Human-readable label for PrismJS language keys
 
-## MCP Server (src/server/mcp-server.ts, src/server/mcp.ts)
+## MCP Server (src/server/mcp-server.ts, src/server/mcp-tools.ts, src/server/mcp.ts)
 
-- Factory function `createMcpServer(db, baseUrl, auth)` in `mcp-server.ts` registers all tools. `auth` (`McpAuthContext`) is REQUIRED and carries the caller's scopes -- the route passes the scopes it resolved
+- Factory function `createMcpServer(db, baseUrl, auth)` in `mcp-server.ts` registers all tools. `auth` (`McpAuthContext`) is REQUIRED and carries the caller's scopes and name (`client`, for the access log) -- the route passes what it resolved
 - **The stdio entrypoint has its own door:** `createLocalStdioMcpServer(db)` (no `auth`, no `baseUrl`) is the only way to a full-trust server. `LOCAL_STDIO_AUTH` (full local trust, no token to check) is module-private behind it, so a request-served module cannot import full trust and pass it to `createMcpServer` -- it can only pass the scopes its own caller holds
-- Tool definitions (name, scope, description, Zod schema) imported from `tool-defs.ts` -- only handlers are defined in mcp-server.ts
+- Tool definitions (name, scope, description, Zod schema) imported from `tool-defs.ts`. Handlers of the stash tools stand in `mcp-tools.ts` (`registerStashTools`), those for guides, specs and version in `mcp-server.ts`; what a tool answers is formatted in `mcp-format*.ts`
 - **Scope gating lives in the local `register()` helper**, the only path to `server.registerTool` -- a new tool cannot bypass it. Required scope comes from `def.scope` in tool-defs.ts, checked with `hasScope()` from `auth.ts` (same ladder as REST: `admin` implies all, `write` implies `read`). `mcp` is a transport gate, never a capability; a denied call returns a normal tool error (`isError: true`), never an exception. "Only path" is enforced, not just asserted: `mcp-server-scopes.test.ts` fails if `.registerTool(` appears more than once in the file, if `LOCAL_STDIO_AUTH` is exported again, or if any module under `src/app/**` mentions it
 - Passes `def.schema.shape` as `inputSchema` to `server.registerTool()` (MCP SDK expects raw Zod shape, not ZodObject)
 - Streamable HTTP transport at `/mcp` endpoint (Next.js route handler in `src/app/mcp/route.ts`)
 - Stdio transport via `npm run mcp` for local CLI integration (`src/server/mcp.ts`)
-- Token-efficient design: `read_stash` returns metadata + file sizes by default (no content)
-- `read_stash_file` for selective single-file content access
+- Token-efficient design: answers have IDs of 8 characters, no empty fields and no field that only repeats another; `read_stash` returns metadata + file sizes by default (no content)
+- `read_stash_file` for selective single-file content access, also one section or a range of lines (`mcp-file-part.ts`)
 - `create_stash`/`update_stash` return confirmation summaries, not echoed content
 
 ## MCP Spec Generator (src/server/mcp-spec.ts)
@@ -316,7 +338,7 @@ Moved from `CLAUDE.md -> Key Patterns` (context budget, v1.56.0).
 - **Persistence:** migration v10 adds `app_settings` (generic KV — settings JSON, encrypted token, connection, health), `backup_state` (per-stash hash/state/commit, intentionally NO FK so deletions survive until mirrored), `backup_log` (capped at 500 rows), and `stashes.backup_enabled`.
 - **Mutation events:** `ClawStashDB.setMutationListener()` fires after successful create/update/delete/archive/import transactions (covers REST + MCP HTTP + import; stdio MCP is a separate process and is caught up by hash diffing on the next scheduled run). Listener errors are swallowed.
 - **Idempotence:** `computeStashContentHash()` excludes version/timestamps; a run with no changes makes zero GitHub calls and logs `skipped`.
-- **Boot:** `src/instrumentation.ts` (`register()`, nodejs runtime only) starts the scheduler so scheduled syncs run without any incoming request.
+- **Boot:** `src/instrumentation.ts` (`register()`, nodejs runtime only) starts the scheduler so scheduled syncs run without any incoming request (and the knowledge builder).
 - **Repo layout:** `<prefix>/<stash-id>/stash.json` (envelope) + `<prefix>/<stash-id>/files/<filename>` (raw) + `<prefix>/INDEX.md` (regenerated in the final commit of a run).
 - **Routes:** `src/app/api/backup/*` — settings/token/device (admin), sync (write), status/log (read). Shared response builder in `src/app/api/backup/_helpers.ts`. The token never appears in any response; stored errors are redacted at write time.
 - **UI:** `src/components/settings/BackupSection.tsx` (+ ConnectCard/ActivityCard) and `src/components/StashBackupControls.tsx` (viewer status bar; renders nothing when unconfigured).

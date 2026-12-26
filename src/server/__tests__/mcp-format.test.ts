@@ -1,14 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import type { SearchStashItem, Stash, StashFile, StashListItem, StashMeta } from '../db-types';
+import type { Stash, StashFile, StashMeta } from '../db-types';
 import {
-  LIST_DESCRIPTION_MAX,
   dropEmpty,
   errorResult,
   formatArchived,
   formatDeleted,
   formatFile,
-  formatList,
-  formatSearch,
   formatStash,
   formatWrite,
   jsonResult,
@@ -17,7 +14,6 @@ import {
 
 const ID = '0a1b2c3d-1111-4111-8111-111111111111';
 const AT = '2026-05-04T10:11:12.345Z';
-const SHORT = new Map([[ID, '0a1b2c3d']]);
 
 function file(overrides: Partial<StashFile> = {}): StashFile {
   return {
@@ -50,18 +46,6 @@ function stash(overrides: Partial<Stash> = {}): Stash {
   return { ...base, metadata: {}, files: [file()], ...overrides };
 }
 
-function item(overrides: Partial<StashListItem> = {}): StashListItem {
-  const { filename, language, attachment, encoding, updated_at } = file();
-  return {
-    ...base,
-    total_size: 3,
-    files: [{ filename, language, size: 3, attachment, encoding, updated_at }],
-    ...overrides,
-  };
-}
-
-const named = (...names: string[]) => names.map((filename) => ({ ...item().files[0], filename }));
-
 describe('envelope', () => {
   it('writes JSON without indentation and leaves the value alone', () => {
     const value = { version: null, list: [], nested: { off: false } };
@@ -88,123 +72,30 @@ describe('dropEmpty', () => {
 
 describe('shorten', () => {
   it('keeps a short text and puts it on one line', () => {
-    expect(shorten('one\n two\t three ')).toBe('one two three');
-    const exact = 'x'.repeat(LIST_DESCRIPTION_MAX);
-    expect(shorten(exact)).toBe(exact);
+    expect(shorten('one\n two\t three ', 160)).toBe('one two three');
+    const exact = 'x'.repeat(160);
+    expect(shorten(exact, 160)).toBe(exact);
   });
 
   it('cuts a long text between words, within the limit', () => {
     const text = 'word '.repeat(60);
-    const short = shorten(text);
-    expect(short.length).toBeLessThanOrEqual(LIST_DESCRIPTION_MAX);
+    const short = shorten(text, 160);
+    expect(short.length).toBeLessThanOrEqual(160);
     expect(short).toMatch(/word…$/);
     expect(shorten('aaaa bbbb cccc', 10)).toBe('aaaa bbbb…');
   });
 
   it('cuts inside a single long word without splitting a character', () => {
-    expect(shorten('x'.repeat(200))).toBe(`${'x'.repeat(159)}…`);
-    expect(shorten(`${'x'.repeat(158)}😀😀`)).toBe(`${'x'.repeat(158)}…`);
-  });
-});
-
-describe('formatList', () => {
-  it('says only what helps to choose', () => {
-    expect(formatList({ stashes: [item()], total: 7 }, SHORT)).toEqual({
-      total: 7,
-      stashes: [
-        {
-          id: '0a1b2c3d',
-          name: 'Caddy',
-          description: 'Reverse proxy',
-          tags: ['ops'],
-          updated: '2026-05-04',
-          files: ['a.md'],
-        },
-      ],
-    });
-  });
-
-  it('leaves out what is empty and marks an archived stash', () => {
-    const bare = item({ name: '', description: '', tags: [], archived: true });
-    expect(formatList({ stashes: [bare], total: 1 }, SHORT).stashes).toEqual([
-      { id: '0a1b2c3d', archived: true, updated: '2026-05-04', files: ['a.md'] },
-    ]);
-  });
-
-  it('names five files and counts when there are more', () => {
-    const [five, six] = formatList(
-      {
-        stashes: [
-          item({ files: named('1', '2', '3', '4', '5') }),
-          item({ files: named('1', '2', '3', '4', '5', '6') }),
-        ],
-        total: 2,
-      },
-      SHORT,
-    ).stashes as Record<string, unknown>[];
-    expect(five.files).toHaveLength(5);
-    expect(five).not.toHaveProperty('file_count');
-    expect(six).toMatchObject({ files: ['1', '2', '3', '4', '5'], file_count: 6 });
-  });
-
-  it('keeps an empty list visible', () => {
-    expect(formatList({ stashes: [], total: 0 }, new Map())).toEqual({ total: 0, stashes: [] });
-  });
-});
-
-describe('formatSearch', () => {
-  const search = (hit: Partial<SearchStashItem>, match?: 'all' | 'any', filtered = false) =>
-    formatSearch(
-      { stashes: [{ ...item(), relevance: 4.2, ...hit }], total: 1, query: 'q', match },
-      SHORT,
-      filtered,
-    );
-  const first = (hit: Partial<SearchStashItem>) =>
-    (search(hit).stashes as Record<string, unknown>[])[0];
-
-  it('gives each place as file:line, heading and text', () => {
-    const hit = first({
-      snippets: { file_content: 'not needed' },
-      places: [
-        { file: 'a.md', line: 12, heading: 'Upgrade', text: 'Caddy 2.11' },
-        { file: 'b.yml', line: 1, text: 'image: caddy' },
-      ],
-    });
-    expect(hit.places).toEqual([
-      { line: 'a.md:12', heading: 'Upgrade', text: 'Caddy 2.11' },
-      { line: 'b.yml:1', text: 'image: caddy' },
-    ]);
-    expect(hit).not.toHaveProperty('snippet');
-    expect(hit).not.toHaveProperty('relevance');
-  });
-
-  it('falls back to one snippet, content first', () => {
-    expect(first({ snippets: { name: 'n', description: 'd', file_content: 'c' } }).snippet).toBe(
-      'c',
-    );
-    expect(first({ snippets: { description: 'd' } }).snippet).toBe('d');
-    // Name and tags are in the item already.
-    expect(first({ snippets: { name: 'n', tags: 't' } })).not.toHaveProperty('snippet');
-    expect(first({})).not.toHaveProperty('snippet');
-  });
-
-  it('says so when no stash holds every word', () => {
-    expect(search({}, 'any').note).toMatch(/^No stash holds all words/);
-    expect(search({}, 'any', true).note).toMatch(/^No stash with this filter holds all words/);
-    expect(search({}, 'all')).not.toHaveProperty('note');
-    expect(formatSearch({ stashes: [], total: 0, query: 'q', match: 'any' }, SHORT, false)).toEqual(
-      {
-        total: 0,
-        stashes: [],
-      },
-    );
+    expect(shorten('x'.repeat(200), 160)).toBe(`${'x'.repeat(159)}…`);
+    expect(shorten(`${'x'.repeat(158)}😀😀`, 160)).toBe(`${'x'.repeat(158)}…`);
   });
 });
 
 describe('formatStash', () => {
   it('keeps metadata, dates, version and file facts, and drops defaults', () => {
-    const { total_size, files } = item();
-    const meta: StashMeta = { ...base, metadata: { kind: 'note' }, total_size, files };
+    const { filename, language, attachment, encoding, updated_at } = file();
+    const files = [{ filename, language, size: 3, attachment, encoding, updated_at }];
+    const meta: StashMeta = { ...base, metadata: { kind: 'note' }, total_size: 3, files };
     expect(formatStash(meta)).toEqual({
       id: ID,
       name: 'Caddy',
@@ -268,9 +159,6 @@ describe('a stash without files', () => {
     const none = { name: '', files: [] };
     expect(formatWrite(stash(none))).toEqual({ id: ID, version: 3, files: [] });
     expect(formatStash(stash(none))).toMatchObject({ total_size: 0, files: [] });
-    expect(formatList({ stashes: [item(none)], total: 1 }, SHORT).stashes).toEqual([
-      expect.objectContaining({ files: [] }),
-    ]);
   });
 });
 

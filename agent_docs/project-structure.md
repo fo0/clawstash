@@ -37,7 +37,7 @@ clawstash/
 │   ├── refactoring_guidelines.md  # Refactoring principles and rules
 │   ├── coding-conventions.md   # Conventions beyond CLAUDE.md's short list (not restated)
 │   ├── development-notes.md    # Runtime quirks, Docker/CI notes, refactoring candidates
-│   ├── key-patterns.md         # Full pattern reference, index of the top 3 first (CLAUDE.md only points here)
+│   ├── key-patterns.md         # Full pattern reference, short index first (CLAUDE.md only points here)
 │   ├── env-vars.md             # Full environment-variable reference + secrets locations
 │   ├── deployment.md           # Agent scope of a deploy (operator guide: docs/deployment.md)
 │   ├── context_budget.md       # Char budgets for CLAUDE/MEMORY/SCRATCHPAD + offload ladder
@@ -59,9 +59,12 @@ clawstash/
 │   ├── backup.md               # GitHub backup feature: setup, sync semantics, security
 │   ├── openclaw-onboarding-prompt.md  # Copy-paste onboarding prompt for OpenClaw agents
 │   ├── ARCHITECTURE.mmd        # Mermaid source of the architecture diagram
+│   ├── ARCHITECTURE.svg        # Rendered from it (command: CLAUDE.md -> Commands)
 │   └── adr/                    # Architecture Decision Records
+│       ├── README.md           # Index: title, status, decision of each
 │       ├── 0001-record-architecture-decisions.md
-│       └── 0002-github-backup-architecture.md
+│       ├── 0002-github-backup-architecture.md
+│       └── 0003-knowledge-index-and-map.md
 ├── .claude/
 │   ├── settings.json           # Tier-1 hooks (session start, context budget, quality-config guard) + trigger allowlist
 │   ├── loop.md                 # Default prompt for a bare `/loop`
@@ -83,10 +86,12 @@ clawstash/
 ├── public/                     # Next.js static assets
 ├── src/
 │   ├── middleware.ts            # Next.js middleware (CORS, security headers)
-│   ├── instrumentation.ts       # Next.js boot hook: starts the GitHub backup scheduler (nodejs runtime only)
+│   ├── instrumentation.ts       # Next.js boot hook: starts the GitHub backup scheduler and the knowledge builder (nodejs runtime only)
 │   ├── app/                    # Next.js App Router
 │   │   ├── layout.tsx          # Root layout with metadata + global CSS
-│   │   ├── page.tsx            # Client component wrapper for <App />
+│   │   ├── page.tsx            # Renders <Gate />
+│   │   ├── Gate.tsx            # Chooses the GUI: `?ui=new` the new one for this tab, else the old one
+│   │   ├── OldApp.tsx          # Loads the old GUI (src/App.tsx, src/components) with its styles
 │   │   ├── [...slug]/
 │   │   │   └── page.tsx        # Catch-all route for client-side routing
 │   │   ├── mcp/
@@ -94,11 +99,15 @@ clawstash/
 │   │   ├── llms.txt/
 │   │   │   └── route.ts        # GET /llms.txt discovery index (unauthenticated, no stash data)
 │   │   └── api/                # API Route Handlers
-│   │       ├── _helpers.ts     # Shared utilities (checkScope, checkAdmin, getBaseUrl)
-│   │       ├── __tests__/      # API helper unit tests (vitest: get-base-url)
+│   │       ├── _helpers.ts     # Shared utilities (checkScope, checkAdmin, short IDs, dates, getBaseUrl)
+│   │       ├── __tests__/      # Helper and route tests (vitest)
 │   │       ├── health/route.ts # GET health check (no auth, DB status + stats)
+│   │       ├── overview/route.ts # GET main stashes, ties, changes
+│   │       ├── seen/route.ts   # GET / PUT the date up to which changes are seen
 │   │       ├── stashes/
+│   │       │   ├── _list-params.ts     # Parses the newer list parameters
 │   │       │   ├── route.ts            # GET (list), POST (create)
+│   │       │   ├── activity/route.ts   # GET reads and writes by day, caller, stash
 │   │       │   ├── stats/route.ts      # GET storage statistics
 │   │       │   ├── tags/route.ts       # GET all tags with counts
 │   │       │   ├── metadata-keys/route.ts  # GET unique metadata keys
@@ -107,6 +116,7 @@ clawstash/
 │   │       │   └── [id]/
 │   │       │       ├── route.ts        # GET, PATCH, DELETE single stash
 │   │       │       ├── access-log/route.ts  # GET access log
+│   │       │       ├── related/route.ts     # GET what belongs to it and why
 │   │       │       ├── files/[filename]/raw/route.ts  # GET raw file content
 │   │       │       └── versions/
 │   │       │           ├── route.ts    # GET version list
@@ -155,28 +165,59 @@ clawstash/
 │   │   ├── log-sanitize.ts     # Strip control/bidi chars from request-derived values (IP, UA) before logging
 │   │   ├── detect-language.ts  # Filename → language tag (server persistence)
 │   │   ├── file-encoding.ts    # Per-file encoding + attachment rules (base64 check, decoded size, raw content types)
-│   │   ├── shared-text.ts      # Shared text constants (PURPOSE, TOKEN_EFFICIENT_GUIDE)
+│   │   ├── shared-text.ts      # Shared text constants (PURPOSE)
 │   │   ├── agent-guide.ts      # Single source of the agent-facing text (MCP instructions, SKILL.md, onboarding guide, /llms.txt)
 │   │   ├── server-info.ts      # Pure `get_server_info` payload builder (MCP)
 │   │   ├── tool-defs.ts        # MCP tool definitions (Zod schemas + descriptions)
-│   │   ├── mcp-server.ts       # MCP server factory (imports tool-defs.ts, defines handlers)
+│   │   ├── mcp-server.ts       # MCP server factory (scope gate, guides, spec tools)
+│   │   ├── mcp-tools.ts        # Handlers of the stash tools
+│   │   ├── mcp-format*.ts      # What the tools answer: one stash, lists and search, knowledge
+│   │   ├── mcp-file-part.ts    # Section or line range of a file
 │   │   ├── mcp-spec.ts         # MCP spec generator (z.toJSONSchema + OpenAPI data types)
 │   │   ├── mcp.ts              # MCP server stdio transport entry point
 │   │   ├── openapi.ts          # OpenAPI 3.0 schema generator
+│   │   ├── openapi-knowledge.ts # Its parts for lists, state, links, overview, versions, export
+│   │   ├── answer-rows.ts      # Table rows that answer a search, for REST and MCP
+│   │   ├── import-knowledge.ts # Checks links and map places of an import ZIP
 │   │   ├── validation.ts       # Zod schemas for API input validation + size limits
 │   │   ├── version.ts          # Version check utility (build info + GitHub latest commit)
 │   │   ├── stores/             # Persistence stores split out from db.ts
 │   │   │   ├── _fts-query.ts   # Query phrases + limit on overlapping ones
 │   │   │   ├── _fts-snippet.ts # Match snippets: bounded port of FTS5 snippet()
 │   │   │   ├── _fts-tokenizer.ts # SQLite's FTS5 tokenizer callable from JS
+│   │   │   ├── _search-query.ts # Query -> phrases; all words, then any word
+│   │   │   ├── _search-places.ts # Where in a file a hit stands (+ _search-lines.ts, _search-markers.ts)
+│   │   │   ├── _search-snippets.ts # Snippets per field of a hit
 │   │   │   ├── _parsers.ts     # Shared defensive parsers + pagination clamp for stash data model
 │   │   │   ├── _token-hash.ts  # Shared token hashing helper
 │   │   │   ├── backup-store.ts # BackupStore: backup settings, sync state, log persistence
+│   │   │   ├── list-query.ts   # List with filters, orders and cursor (`findStashes`)
 │   │   │   ├── search-store.ts # SearchStore: FTS5 full-text search operations
 │   │   │   ├── session-store.ts # Admin session CRUD
+│   │   │   ├── store-hints.ts  # What could be tidied: ended by name, similar tags
 │   │   │   ├── token-store.ts  # API token CRUD
 │   │   │   ├── version-store.ts # VersionStore: version history + diff operations
 │   │   │   └── __tests__/      # Store unit tests (vitest)
+│   │   ├── knowledge/          # Links, ties, facts, changes, map (key-patterns.md -> Knowledge Index)
+│   │   │   ├── index.ts            # `Knowledge`, the only door: `db.knowledge`
+│   │   │   ├── builder.ts          # Background work, one stash per slice
+│   │   │   ├── index-store.ts      # What a text holds: words, names, addresses (+ stash-reader.ts)
+│   │   │   ├── mentions.ts         # Which stash names which other (+ name-index.ts)
+│   │   │   ├── tie-store.ts        # Ties between stashes and their reasons (+ tie-signs.ts)
+│   │   │   ├── fact-store.ts       # Rows of Markdown tables
+│   │   │   ├── fact-answer.ts      # Rows that answer a search
+│   │   │   ├── fact-check.ts       # Other stashes that name a lower version (+ fact-statements.ts)
+│   │   │   ├── change-store.ts     # What changed since a date, with values (+ change-files.ts)
+│   │   │   ├── map-store.ts        # Places on the map (+ map-rank.ts)
+│   │   │   ├── overview.ts         # Answer of the overview
+│   │   │   ├── activity.ts         # Reads and writes from the access log (+ reads.ts)
+│   │   │   ├── link-store.ts       # Links set by agents
+│   │   │   ├── state.ts            # `metadata.state`, the only reader and writer
+│   │   │   ├── ended.ts            # When a stash counts as ended, in SQL and JS
+│   │   │   ├── seen.ts             # Date up to which changes are seen
+│   │   │   ├── cards.ts            # What every view of a stash shows (+ short-names.ts)
+│   │   │   ├── rules/              # Pure rules without a database; `caps.ts` holds their version
+│   │   │   └── __tests__/          # Knowledge tests (vitest)
 │   │   ├── backup/             # GitHub backup service layer
 │   │   │   ├── backup-crypto.ts    # AES-256-GCM encryption for stored GitHub token
 │   │   │   ├── backup-scheduler.ts # BackupScheduler: mutation-debounce + interval sync
@@ -185,8 +226,11 @@ clawstash/
 │   │   │   ├── device-sessions.ts  # OAuth device-flow session management (in-memory)
 │   │   │   ├── github-client.ts    # GitHubClient: REST calls (repos, branches, Git Data API)
 │   │   │   └── __tests__/          # Backup unit tests (vitest)
-│   │   └── __tests__/          # Server unit tests (vitest, e.g. mcp-spec)
-│   ├── App.tsx                 # Main app component, state management
+│   │   └── __tests__/          # Server unit tests (vitest); `fixtures/` holds a store of schema 14
+│   ├── ui/                     # New web GUI, behind `?ui=new`
+│   ├── fonts/                  # Its two fonts (woff2, with licences) and `fonts.ts`
+│   ├── knowledge-types.ts      # Shapes of the knowledge answers, shared by server and GUI
+│   ├── App.tsx                 # Main component of the old GUI, state management
 │   ├── api.ts                  # API client (fetch wrapper)
 │   ├── types.ts                # Shared TypeScript interfaces
 │   ├── languages.ts            # PrismJS language detection, mapping, highlighting

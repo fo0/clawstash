@@ -111,10 +111,31 @@ describe('getMcpInstructionsText', () => {
     expect(text.split('\n').filter((l) => l.trim()).length).toBeLessThanOrEqual(12);
   });
 
-  it('points at get_server_info first and at the skill URL', () => {
+  it('starts with get_overview and points at the skill URL', () => {
     const text = getMcpInstructionsText(BASE);
+    expect(text).toContain('Start with get_overview');
     expect(text).toContain('get_server_info');
     expect(text).toContain(`${BASE}/api/agent-skill`);
+  });
+});
+
+describe('what every guide says', () => {
+  const texts = { skill: getAgentSkillText(BASE), instructions: getMcpInstructionsText(BASE) };
+
+  it.each(Object.entries(texts))('%s: overview first, state, links, parts of files', (_, text) => {
+    expect(text).toMatch(/Start\W+(?:with )?\W*get_overview/);
+    for (const word of ['state', 'part_of', 'replaces', 'section', 'lines']) {
+      expect(text).toContain(word);
+    }
+    expect(text).toMatch(/not a summary/i);
+    // The old advice cost 2,000 tokens and named no stash.
+    expect(text).not.toContain('get_stats and list_tags');
+  });
+
+  it.each(Object.entries(texts))('%s: check is a hint, not a finding', (_, text) => {
+    expect(text).toMatch(/may still say an older version/);
+    expect(text).toMatch(/hint/);
+    expect(text).toMatch(/look before you change anything/);
   });
 });
 
