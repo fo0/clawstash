@@ -8,6 +8,9 @@ import type {
 } from '../db-types';
 import { safeParseTags, clampPagination, rowToStashListItem } from './_parsers';
 import { fileInfoColumnsSql, indexableContent, rowToFileInfo } from '../file-encoding';
+import { limitOverlappingPhrases, type QueryPhrase } from './_fts-query';
+import { SnippetBuilder } from './_fts-snippet';
+import { getFtsTokenizer } from './_fts-tokenizer';
 
 // FTS5 snippet markers — Unicode private-use characters that cannot
 // appear in legitimate user content. Used internally so we can detect a
@@ -23,11 +26,28 @@ const FTS_SNIPPET_CLOSE = '';
 const MAX_QUERY_LENGTH = 2000;
 const MAX_QUERY_TOKENS = 50;
 
-// Runs of characters the `unicode61` tokenizer keeps together. An approximation:
-// SQLite's older Unicode table also counts newer symbols (many emoji) as token
-// characters. It only counts and measures the parts of a query word -- what a
-// word is split into, and whether it holds a token at all, is left to FTS5.
+// Runs of letters and digits, close to what the `unicode61` tokenizer keeps
+// together. Only measures the last part of a query word; what a word is split
+// into, and how many parts that makes, is left to SQLite.
 const TOKEN_RUNS = /[\p{L}\p{N}\p{Co}]+/gu;
+
+// Columns of `stashes_fts` a snippet is built for, with its length in tokens.
+// The names double as the keys of `SearchStashItem.snippets`.
+const SNIPPET_COLUMNS = [
+  ['name', 32],
+  ['description', 64],
+  ['tags', 32],
+  ['filenames', 32],
+  ['file_content', 64],
+] as const;
+
+type SnippetColumn = (typeof SNIPPET_COLUMNS)[number][0];
+
+interface SearchHit {
+  stashId: string;
+  rank: number;
+  snippets: Record<string, string>;
+}
 
 function formatSnippet(raw: string): string {
   // The snippet text may contain literal "**" that the user typed into their
@@ -181,20 +201,20 @@ export class SearchStore {
   // === Query parsing ===
 
   /**
-   * Turn user input into an FTS5 MATCH expression: one quoted string per word,
-   * implicitly AND-combined. FTS5 splits each string with the index's own
-   * tokenizer, so `ai.example.com` becomes the phrase `ai example com` and
-   * matches the text as it was indexed. Inside quotes no FTS5 operator or
-   * keyword is active, and FTS5 ignores a string without any token (`"..."`).
-   * Returns '' for empty input or when a limit is exceeded.
+   * Turn user input into the phrases of an FTS5 MATCH expression: one quoted
+   * string per word, implicitly AND-combined. FTS5 splits each string with the
+   * index's own tokenizer, so `ai.example.com` becomes the phrase
+   * `ai example com` and matches the text as it was indexed. Inside quotes no
+   * FTS5 operator or keyword is active. A string without any token (`"..."`) is
+   * left out, as FTS5 ignores it. Returns [] for empty input or when a limit is
+   * exceeded.
    */
-  buildFtsQuery(input: string): string {
+  buildFtsQuery(input: string): QueryPhrase[] {
     // Guard against excessively long queries
     const trimmed = input.trim();
-    if (!trimmed || trimmed.length > MAX_QUERY_LENGTH) return '';
+    if (!trimmed || trimmed.length > MAX_QUERY_LENGTH) return [];
 
-    let tokenCount = 0;
-    const phrases: string[] = [];
+    const words: { text: string; isPrefix: boolean }[] = [];
     for (const word of trimmed.split(/\s+/)) {
       // Strip the snippet sentinels (U+E000 / U+E001) so a query cannot carry
       // them into snippet detection. `"` would end the string and NUL would
@@ -207,17 +227,27 @@ export class SearchStore {
         .replace(/["\x00-\x1F\x7F]/g, ' ');
       // NFC: a decomposed accent must not count as a split.
       const parts = text.normalize('NFC').match(TOKEN_RUNS) ?? [];
-      tokenCount += Math.max(parts.length, 1);
 
       // Prefix matching: "pyth" matches "python". In a phrase the star applies
       // to the last part. Skip 1-char prefix scans — `a*` matches every word
       // starting with `a` and can produce a very expensive scan with huge
       // result sets on big DBs.
       const isPrefix = [...(parts.at(-1) ?? '')].length >= 2;
-      phrases.push(`"${text}"${isPrefix ? '*' : ''}`);
+      words.push({ text, isPrefix });
     }
+    // Every word has at least one part, so this also bounds the lookup below.
+    if (words.length > MAX_QUERY_TOKENS) return [];
 
-    return tokenCount > MAX_QUERY_TOKENS ? '' : phrases.join(' ');
+    const terms = getFtsTokenizer().terms(words.map(({ text }) => text));
+    const tokenCount = terms.reduce((sum, parts) => sum + Math.max(parts.length, 1), 0);
+    if (tokenCount > MAX_QUERY_TOKENS) return [];
+
+    const phrases = words.map(({ text, isPrefix }, i) => ({
+      match: `"${text}"${isPrefix ? '*' : ''}`,
+      terms: terms[i],
+      isPrefix,
+    }));
+    return phrases.filter((phrase) => phrase.terms.length > 0);
   }
 
   // === Search ===
@@ -231,11 +261,14 @@ export class SearchStore {
     // parsePositiveInt) cannot send page=0 → negative OFFSET → SQLite
     // throw, or limit=0 → empty results despite non-zero `total`.
     const { limit, offset } = clampPagination(options.page, options.limit, 20);
-    const ftsQuery = this.buildFtsQuery(query);
+    const phrases = this.buildFtsQuery(query);
 
-    if (!ftsQuery) {
+    if (phrases.length === 0) {
       return { stashes: [], total: 0, query };
     }
+    const ftsQuery = limitOverlappingPhrases(phrases)
+      .map((phrase) => phrase.match)
+      .join(' ');
 
     // Build the shared WHERE clauses (tag + archived) that are appended
     // identically to both the COUNT and the row-fetch queries. Extracting
@@ -252,15 +285,7 @@ export class SearchStore {
 
     // Run FTS5 query — may throw on syntax errors despite sanitization
     let countRow: { count: number };
-    let rows: {
-      stash_id: string;
-      rank: number;
-      name_snippet: string;
-      desc_snippet: string;
-      tags_snippet: string;
-      filenames_snippet: string;
-      content_snippet: string;
-    }[];
+    const hits: SearchHit[] = [];
 
     try {
       const countSql = `
@@ -273,26 +298,27 @@ export class SearchStore {
         count: number;
       };
 
-      // Use private-use Unicode markers (U+E000 / U+E001) so we can detect
-      // a real FTS hit without confusing it with literal "**" the user wrote
-      // (markdown bold, `**kwargs`, etc.). Replaced with "**" before return.
-      const O = FTS_SNIPPET_OPEN;
-      const C = FTS_SNIPPET_CLOSE;
       const sql = `
-        SELECT f.stash_id, f.rank,
-          snippet(stashes_fts, 1, '${O}', '${C}', '…', 32) as name_snippet,
-          snippet(stashes_fts, 2, '${O}', '${C}', '…', 64) as desc_snippet,
-          snippet(stashes_fts, 3, '${O}', '${C}', '…', 32) as tags_snippet,
-          snippet(stashes_fts, 4, '${O}', '${C}', '…', 32) as filenames_snippet,
-          snippet(stashes_fts, 5, '${O}', '${C}', '…', 64) as content_snippet
+        SELECT f.stash_id, f.rank, ${SNIPPET_COLUMNS.map(([column]) => `f.${column}`).join(', ')}
         FROM stashes_fts f
         JOIN stashes s ON s.id = f.stash_id
         WHERE stashes_fts MATCH ?${filterSuffix.sql}
         ORDER BY f.rank LIMIT ? OFFSET ?
       `;
-      rows = this.db
+      const snippets = new SnippetBuilder(phrases, FTS_SNIPPET_OPEN, FTS_SNIPPET_CLOSE);
+      // One row at a time, so that only one text of the page is in memory.
+      const rows = this.db
         .prepare(sql)
-        .all(ftsQuery, ...filterSuffix.params, limit, offset) as typeof rows;
+        .iterate(ftsQuery, ...filterSuffix.params, limit, offset) as IterableIterator<
+        { stash_id: string; rank: number } & Record<SnippetColumn, string>
+      >;
+      for (const row of rows) {
+        hits.push({
+          stashId: row.stash_id,
+          rank: row.rank,
+          snippets: this.buildSnippets(row, snippets),
+        });
+      }
     } catch (err) {
       // Only fall back to LIKE search for FTS5-specific errors (syntax /
       // malformed MATCH). Other errors (Zod, schema, I/O, etc.) must
@@ -325,7 +351,7 @@ export class SearchStore {
     // Batch-load the stash rows and their files in two IN(...) queries instead
     // of two queries per result row (former N+1 pattern). Bounded by the search
     // limit (default 20). Closes BACKLOG #45.
-    const ids = rows.map((row) => row.stash_id);
+    const ids = hits.map((hit) => hit.stashId);
     const placeholders = ids.map(() => '?').join(', ');
 
     const stashRowsById = new Map<string, Record<string, unknown>>();
@@ -354,8 +380,8 @@ export class SearchStore {
       }
     }
 
-    const stashes: SearchStashItem[] = rows.flatMap((row) => {
-      const stashRow = stashRowsById.get(row.stash_id);
+    const stashes: SearchStashItem[] = hits.flatMap(({ stashId, rank, snippets }) => {
+      const stashRow = stashRowsById.get(stashId);
       // The FTS hit and the batched `stashes` fetch are two separate
       // statements. A stash deleted between them (the stdio MCP server runs in
       // its own process against the same file) leaves a hit with no row, and
@@ -368,32 +394,31 @@ export class SearchStore {
       const files = filesByStash.get(item.id) ?? [];
       const total_size = files.reduce((sum, f) => sum + f.size, 0);
 
-      // Only include snippets that contain highlighted matches. Detect via
-      // the private-use sentinel (cannot appear in user content), then format
-      // with the public "**…**" markers documented in the API contract.
-      const snippets: Record<string, string> = {};
-      if (row.name_snippet && row.name_snippet.includes(FTS_SNIPPET_OPEN))
-        snippets.name = formatSnippet(row.name_snippet);
-      if (row.desc_snippet && row.desc_snippet.includes(FTS_SNIPPET_OPEN))
-        snippets.description = formatSnippet(row.desc_snippet);
-      if (row.tags_snippet && row.tags_snippet.includes(FTS_SNIPPET_OPEN))
-        snippets.tags = formatSnippet(row.tags_snippet);
-      if (row.filenames_snippet && row.filenames_snippet.includes(FTS_SNIPPET_OPEN))
-        snippets.filenames = formatSnippet(row.filenames_snippet);
-      if (row.content_snippet && row.content_snippet.includes(FTS_SNIPPET_OPEN))
-        snippets.file_content = formatSnippet(row.content_snippet);
-
       return [
         {
           ...item,
           total_size,
           files,
-          relevance: Math.abs(row.rank),
+          relevance: Math.abs(rank),
           snippets: Object.keys(snippets).length > 0 ? snippets : undefined,
         },
       ];
     });
 
     return { stashes, total: countRow.count, query };
+  }
+
+  /** Snippets of the columns that contain a match, with the public "**…**" markers. */
+  private buildSnippets(
+    row: Record<SnippetColumn, string>,
+    builder: SnippetBuilder,
+  ): Record<string, string> {
+    const snippets: Record<string, string> = {};
+    for (const [column, size] of SNIPPET_COLUMNS) {
+      const snippet = row[column] ? builder.build(row[column], size) : undefined;
+      // A match longer than the window can leave the snippet without a marker.
+      if (snippet?.includes(FTS_SNIPPET_OPEN)) snippets[column] = formatSnippet(snippet);
+    }
+    return snippets;
   }
 }

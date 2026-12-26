@@ -22,6 +22,7 @@ Moved from `CLAUDE.md -> Key Patterns` (context budget, v1.56.0).
 - `searchStashes(query, options)` returns BM25-ranked results with match snippets (`**highlighted**` markdown); falls back to LIKE search on FTS syntax error
 - FTS index auto-synced on `createStash()`, `updateStash()`, `deleteStash()`, and `importAllData()` (full rebuild via `rebuildFtsIndex()`)
 - `buildFtsQuery()` quotes every query word (`"ai.example.com"*`), so FTS5 splits it with the index's own tokenizer and matches the parts as a phrase; no FTS5 operator from user input is active. Prefix matching on the last part (not for one character), implicit AND between words, at most 50 parts per query
+- Search runs synchronously in the one server process, so its work has to stay bounded: `_fts-query.ts` limits how many query words may match at the same place, and `_fts-snippet.ts` builds the snippets in JS with the output of FTS5's `snippet()` (tests compare the two) and a match limit per search. FTS5's own `snippet()` / `highlight()` give no such bound -- do not go back to them. Terms and the part limit come from SQLite's tokenizer through a scratch table (`_fts-tokenizer.ts`)
 - `archiveStash(id, archived)` toggles archive status without creating a new version
 - `listStashes` returns `StashListItem[]` (summary without metadata/file content, includes file sizes and total_size); supports `archived` filter (true/false/undefined)
 - `getStashMeta(id)` returns stash with metadata + file info (filename, language, size) and total_size, without file content

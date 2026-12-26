@@ -13,6 +13,7 @@ import { ClawStashDB } from '../db';
  * - Words with punctuation inside match as a phrase (#850)
  * - LIKE-fallback path when buildFtsQuery returns an empty string
  * - Filter combinations (tag, archived)
+ * - Bounded work on texts with many matches
  */
 function makeDb(): ClawStashDB {
   return new ClawStashDB(':memory:');
@@ -317,6 +318,57 @@ describe('ClawStashDB searchStashes', () => {
       db.createStash({ name: 'long', files: [{ filename: 'a.txt', content: parts(60) }] });
       expect(search(parts(50))).toEqual(['long']);
       expect(search(parts(51))).toEqual([]);
+    });
+  });
+
+  describe('texts with many matches', () => {
+    // Generous for a slow CI machine: each of these takes a few milliseconds,
+    // and seconds as soon as the work grows with the square of the matches. Keep
+    // the texts this small: a search cannot be interrupted, so with a larger one
+    // a regression would hang the run instead of failing it.
+    const LIMIT_MS = 500;
+    const digits = '1234567890'.repeat(5);
+    const prefixes = Array.from({ length: 49 }, (_, i) => digits.slice(0, i + 2)).join(' ');
+    const repeated = Array<string>(50).fill('a').join(' ');
+
+    it.each([
+      ['one word', 'a', 'a', 20_000],
+      ['a repeated word', repeated, 'a', 300],
+      ['words that extend each other', prefixes, digits, 300],
+    ])('answers a query for %s quickly', (_case, query, word, count) => {
+      db.createStash({
+        name: 'dense',
+        files: [{ filename: 'f.txt', content: Array<string>(count).fill(word).join(' ') }],
+      });
+      const start = performance.now();
+      const r = db.searchStashes(query);
+      const elapsed = performance.now() - start;
+
+      expect(r.total).toBe(1);
+      expect(r.stashes[0].snippets?.file_content).toBe(
+        `${Array<string>(64).fill(`**${word}**`).join(' ')}…`,
+      );
+      expect(elapsed).toBeLessThan(LIMIT_MS);
+    });
+
+    it('covers every indexed field, not only the file content', () => {
+      db.createStash({
+        name: 'dense',
+        description: Array<string>(20_000).fill('a').join(' '),
+        files: [{ filename: 'f.txt', content: 'x' }],
+      });
+      const start = performance.now();
+      const r = db.searchStashes('a');
+      expect(performance.now() - start).toBeLessThan(LIMIT_MS);
+      expect(r.stashes[0].snippets?.description).toMatch(/^\*\*a\*\* .*…$/);
+    });
+
+    it('finds the same stashes however often a word is repeated', () => {
+      db.createStash({ name: 'both', files: [{ filename: 'f.txt', content: 'alpha beta' }] });
+      db.createStash({ name: 'one', files: [{ filename: 'f.txt', content: 'alpha alpha' }] });
+      const names = (query: string) => db.searchStashes(query).stashes.map((s) => s.name);
+      expect(names(`${'alpha '.repeat(20)}beta`)).toEqual(['both']);
+      expect(names('alpha '.repeat(20)).sort()).toEqual(['both', 'one']);
     });
   });
 
