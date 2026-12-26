@@ -17,6 +17,7 @@ export const PREFIXES: Record<string, string> = {
   'content/kept.css': 'in',
   'map/map.css': 'mp',
   'table/table.css': 'tb',
+  'table/grid.css': 'tb',
   'stash/stash.css': 'sp',
   'stash/source.css': 'sd',
   'stash/details.css': 'sd',

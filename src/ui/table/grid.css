@@ -1,0 +1,271 @@
+/* The rows from 700 px on: a table whose columns leave from the right as it
+   gets narrower. */
+.tb-box {
+  flex: 1;
+  overflow-x: hidden;
+  border-radius: var(--t-r);
+  background: var(--t-raise);
+  /* The window keeps its place itself. */
+  overflow-anchor: none;
+  scroll-padding-top: 32px;
+}
+.tb-box table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+.tb-box th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 32px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--t-line);
+  background: var(--t-raise);
+  color: var(--t-faint);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+.tb-box th button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 26px;
+}
+.tb-box th:is(:hover, .tb-n.on, .tb-name.on) > button {
+  color: var(--t-text);
+}
+.tb-box th:is(.tb-n.on, .tb-name.on) {
+  font-weight: 700;
+}
+.tb-box th.tb-n > button {
+  flex-direction: row-reverse;
+}
+.tb-box td {
+  height: var(--tb-row);
+  padding: 0 10px;
+  border-bottom: 1px solid var(--t-line2);
+  color: var(--t-muted);
+  white-space: nowrap;
+}
+.tb-row:hover > td {
+  background: var(--t-raise2);
+}
+.tb-row.on > td {
+  background: var(--t-raise3);
+}
+/* Rows that are not here yet: their lines are. */
+.tb-box > table {
+  background: linear-gradient(to top, var(--t-line2) 1px, transparent 1px) 0 32px / 100%
+    var(--tb-row) repeat-y;
+}
+.tb-gap > td {
+  padding: 0;
+  border: 0;
+}
+
+.tb-box .tb-pick {
+  width: 42px;
+  padding: 0;
+}
+.tb-pick > button {
+  display: grid;
+  place-items: center start;
+  width: 100%;
+  height: calc(var(--tb-row) - 1px);
+  padding-left: 12px;
+}
+.tb-pick > button:focus-visible {
+  outline-offset: -2px;
+}
+.tb-row:not(.on, :hover, :focus-within) .t-check {
+  border-color: var(--t-line);
+}
+
+.tb-name {
+  width: 21%;
+}
+.tb-row a {
+  height: calc(var(--tb-row) - 1px);
+  line-height: calc(var(--tb-row) - 1px);
+}
+.tb-row a:focus-visible {
+  outline-offset: -2px;
+}
+.tb-box td.tb-name,
+.tb-box td.tb-says {
+  padding: 0;
+}
+.tb-name > a {
+  display: flex;
+  align-items: baseline;
+  padding: 0 10px;
+}
+.tb-name b {
+  color: var(--t-text);
+  font-weight: 600;
+}
+.tb-mark {
+  flex: none;
+  margin-left: 0.5em;
+  color: var(--t-faint);
+  font-size: 13px;
+  font-style: normal;
+}
+.tb-mark.tb-unsaved {
+  color: var(--t-text);
+  font-weight: 600;
+}
+.tb-row.new .tb-name b {
+  font-weight: 800;
+}
+.tb-says > a {
+  display: block;
+  padding: 0 10px;
+}
+.tb-row.new .tb-says {
+  color: var(--t-text);
+}
+.tb-quiet {
+  color: var(--t-faint);
+}
+.tb-fresh {
+  margin-right: 0.5em;
+  color: var(--t-add);
+  font-weight: 700;
+}
+/* Cut at the edge, not wrapped. */
+.tb-says .t-values {
+  display: inline;
+}
+.tb-says .t-value {
+  display: inline;
+}
+.tb-says .t-value + .t-value {
+  margin-left: 16px;
+}
+.tb-screen .t-value > s {
+  margin: 0 6px;
+}
+
+.tb-n {
+  width: 84px;
+  font-variant-numeric: tabular-nums;
+}
+.tb-box .tb-n {
+  text-align: right;
+}
+.tb-box td.tb-size {
+  font-variant-numeric: normal;
+}
+.tb-reads {
+  width: 68px;
+}
+.tb-box .tb-belongs {
+  width: 17%;
+  padding-left: 28px;
+}
+.tb-belongs > a {
+  display: block;
+}
+.tb-belongs > a:hover {
+  color: var(--t-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* The reason: read out and in the tooltip, on a wide screen beside the name. */
+.tb-why {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.tb-tags {
+  display: none;
+}
+
+.tb-box .tb-acts {
+  width: 74px;
+  padding: 0 17px 0 0;
+}
+.tb-acts > div {
+  display: flex;
+  justify-content: flex-end;
+}
+.tb-acts .t-ib {
+  width: 28px;
+  height: 26px;
+}
+.tb-star:not(.on) {
+  color: var(--t-line);
+}
+.tb-row:is(:hover, :focus-within, .on) .tb-star:not(.on) {
+  color: var(--t-faint);
+}
+.tb-more {
+  opacity: 0;
+}
+.tb-row:is(:hover, :focus-within) .tb-more,
+.tb-more[aria-expanded='true'] {
+  opacity: 1;
+}
+@media (hover: none) {
+  .tb-more {
+    opacity: 1;
+  }
+  .tb-star:not(.on) {
+    color: var(--t-faint);
+  }
+}
+@media (pointer: coarse) {
+  .tb-box .tb-acts {
+    width: 96px;
+    padding-right: 8px;
+  }
+  .tb-acts .t-ib {
+    width: 44px;
+    height: 43px;
+  }
+}
+
+@container app (width >= 1500px) {
+  .tb-box .tb-belongs {
+    width: 21%;
+  }
+  .tb-why {
+    position: static;
+    margin-left: 0.7em;
+    clip-path: none;
+    color: var(--t-faint);
+    font-size: 13px;
+  }
+  .tb-tags {
+    display: table-cell;
+    width: 11%;
+  }
+}
+@container app (width <= 1240px) {
+  .tb-created {
+    display: none;
+  }
+}
+@container app (width <= 1000px) {
+  .tb-reads {
+    display: none;
+  }
+  .tb-name {
+    width: 25%;
+  }
+}
+@container app (width <= 840px) {
+  .tb-belongs {
+    display: none;
+  }
+  .tb-name {
+    width: 34%;
+  }
+}

@@ -1,0 +1,227 @@
+/* The table of all stashes: its head line, what stands in for missing rows, and
+   the rows of the phone, two or three lines each. The wide table: grid.css. */
+.tb-screen {
+  padding: 0 16px 10px;
+}
+.tb-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+}
+.tb-main {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* === Filter: what is shown === */
+.tb-filter {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.tb-lead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 32px;
+  margin-left: -6px;
+  padding: 0 10px 0 6px;
+  border-radius: var(--t-r);
+  color: var(--t-muted);
+  white-space: nowrap;
+  transition: background 0.12s;
+}
+.tb-lead:is(:hover, [aria-expanded='true']) {
+  background: var(--t-raise2);
+  color: var(--t-text);
+}
+.tb-lead > b {
+  color: var(--t-text);
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.tb-total {
+  font-variant-numeric: tabular-nums;
+}
+.tb-menu {
+  width: 264px;
+}
+/* The tags scroll under their field. */
+.tb-find {
+  position: sticky;
+  top: -6px;
+  z-index: 1;
+  padding: 0 0 6px;
+  background: var(--t-raise);
+}
+.tb-find > .t-in {
+  width: 100%;
+}
+.tb-rest {
+  padding: 6px 10px;
+  color: var(--t-faint);
+  font-size: 13px;
+}
+
+/* === Selection === */
+.tb-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tb-count {
+  padding-right: 6px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* === Something failed, but there are rows === */
+.tb-error {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 44px;
+  padding-top: 8px;
+}
+.tb-drop {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--t-ink);
+  border-radius: var(--t-r2);
+  background: color-mix(in srgb, var(--t-ground) 80%, transparent);
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  pointer-events: none;
+}
+
+/* === Phone === */
+.tb-list {
+  flex: 1;
+}
+.tb-item {
+  position: relative;
+  border-top: 1px solid var(--t-line2);
+}
+.tb-item:first-child {
+  border-top: 0;
+}
+.tb-item > a {
+  display: block;
+  min-height: 60px;
+  padding: 9px 4px 10px;
+  color: var(--t-muted);
+  font-size: 14px;
+  line-height: 19px;
+}
+.tb-item > a:focus-visible {
+  outline-offset: -2px;
+}
+.tb-item-top {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding-right: 44px;
+}
+.tb-item-top > b {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--t-text);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 21px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.tb-item-top > .tb-mark {
+  margin: 0;
+}
+.tb-item.new .tb-item-top > b {
+  font-weight: 800;
+}
+.tb-item-says {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  padding-right: 40px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.tb-item-says:has(.t-values) {
+  display: block;
+}
+.tb-item-says > .t-values {
+  display: inline;
+}
+.tb-item-says .t-value {
+  display: inline-block;
+  margin-right: 16px;
+}
+.tb-item.new .tb-item-says {
+  color: var(--t-text);
+}
+.tb-item-ago {
+  position: absolute;
+  top: 11px;
+  right: 4px;
+  color: var(--t-faint);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 19px;
+  pointer-events: none;
+}
+/* The finger has the whole edge, the dots stand below the age. */
+.tb-item > .tb-more {
+  position: absolute;
+  top: 0;
+  right: 0;
+  align-content: end;
+  height: 60px;
+  padding-bottom: 12px;
+  color: var(--t-faint);
+  opacity: 1;
+}
+@container app (width < 700px) {
+  .tb-screen {
+    padding: 0 10px;
+  }
+  .tb-head {
+    gap: 4px;
+    height: 52px;
+  }
+  .tb-lead {
+    gap: 6px;
+    height: 44px;
+    padding-right: 4px;
+  }
+  .tb-filter > .t-ib {
+    width: 36px;
+  }
+  .tb-head > .t-seg > .t-seg-b {
+    padding: 0 13px;
+    font-size: 14px;
+  }
+  .tb-item > .tb-more {
+    justify-items: end;
+    padding-right: 4px;
+  }
+}
+
+/* The reason in the menu of a row is words, no number. */
+.tb-list .t-mi > small {
+  font-variant-numeric: normal;
+}
