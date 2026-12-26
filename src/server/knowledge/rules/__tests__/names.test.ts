@@ -40,6 +40,34 @@ describe('seriesOf', () => {
     ['Report December 23, 2026', 'report #', 20261223],
     ['Report 23 Dec 2026', 'report #', 20261223],
     ['Report Dec 2026', 'report #', 20261200],
+    ['Report 23.12.26', 'report #', 20261223],
+    ['Report 23. Dezember 2026', 'report #', 20261223],
+    ['Report 23. Dez. 2026', 'report #', 20261223],
+    ['Report Dezember 2026', 'report #', 20261200],
+    ...(
+      [
+        ['Januar Jan Jänner Jän January', 1],
+        ['Februar Feb February', 2],
+        ['März Mär Mrz March Mar', 3],
+        ['April Apr', 4],
+        ['Mai May', 5],
+        ['Juni Jun June', 6],
+        ['Juli Jul July', 7],
+        ['August Aug', 8],
+        ['September Sept Sep', 9],
+        ['Oktober Okt October Oct', 10],
+        ['November Nov', 11],
+        ['Dezember Dez December Dec', 12],
+      ] as const
+    ).flatMap(([names, month]) =>
+      names
+        .split(' ')
+        .map((name): [string, string, number] => [
+          `Report 5. ${name} 2026`,
+          'report #',
+          20260005 + month * 100,
+        ]),
+    ),
     ['Report 2026-12', 'report #', 20261200],
     ['Report (2026-12-23) — host', 'report (#) — host', 20261223],
     ['report_2026-12-23.md', 'report_#.md', 20261223],
@@ -62,12 +90,25 @@ describe('seriesOf', () => {
     ['Report 2026-12-99'],
     ['Release 2026-11b'],
     ['Marketing 2026'],
+    ['Plan for Mai'],
+    ['Mai 5'],
+    ['Maier 2026'],
+    ['Junior 2026'],
+    ['Release 1.12.26'],
+    ['Release 45.12.26'],
+    ['Host 10.11.12.13'],
+    ['Host 10.11.26.5'],
+    ['Host 1.10.11.26'],
     ['Ticket 0815-12'],
     ['Report 45.17.'],
     ['mv2 setup'],
     [''],
   ])('%j has none', (name) => {
     expect(seriesOf(name)).toBeNull();
+  });
+
+  it('does not take v1.12.26 for a date', () => {
+    expect(seriesOf('Caddy v1.12.26')).toEqual({ key: 'caddy v#', date: 1_012_026 });
   });
 
   it('sorts version numbers as numbers', () => {

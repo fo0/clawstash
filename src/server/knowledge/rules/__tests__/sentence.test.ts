@@ -76,6 +76,48 @@ describe('which line is prose', () => {
     expect(ofPage(content)).toBe('Prose.');
   });
 
+  it.each([
+    [
+      'joins wrapped lines',
+      'The proxy serves\nall public\r\nhosts. More.',
+      'The proxy serves all public hosts.',
+    ],
+    [
+      'joins a link over two lines',
+      'The proxy serves [all\nhosts](https://example.com).',
+      'The proxy serves all hosts.',
+    ],
+    [
+      'joins a number that is no list',
+      'The proxy moves on\n23. December 2026. More.',
+      'The proxy moves on 23. December 2026.',
+    ],
+    ['ends at two spaces', 'State: ready  \nHost: node-02', 'State: ready'],
+    [
+      'ends at two spaces with a Windows line end',
+      'State: ready  \r\nHost: node-02',
+      'State: ready',
+    ],
+    ['ends at a backslash', 'State: ready\\\nHost: node-02', 'State: ready'],
+    ['joins over one space at the end', 'The proxy \nserves', 'The proxy serves'],
+    ['ends at an empty line', 'The proxy\n \nserves', 'The proxy'],
+    ['ends at a heading', 'The proxy\n# Title', 'The proxy'],
+    ['ends at an underlined heading', 'The proxy\nTitle\n---', 'The proxy'],
+    ['ends at a list', 'The proxy\n- one', 'The proxy'],
+    ['ends at a numbered list', 'The proxy\n1. one', 'The proxy'],
+    ['ends at a quote', 'The proxy\n> one', 'The proxy'],
+    ['ends at a table', 'The proxy\n| a | b |\n|---|---|', 'The proxy'],
+    ['ends at a fence', 'The proxy\n```\nrun\n```', 'The proxy'],
+    ['ends at HTML', 'The proxy\n<br>\nserves', 'The proxy'],
+    ['ends at a rule', 'The proxy\n***\nserves', 'The proxy'],
+  ])('%s', (_what, content, paragraph) => {
+    expect(ofPage(content)).toBe(paragraph);
+  });
+
+  it('keeps a wrapped paragraph to 300 characters', () => {
+    expect(ofPage('word word\n'.repeat(5000))).toHaveLength(300);
+  });
+
   it('takes markup out of it', () => {
     expect(ofPage('**Caddy** serves [all hosts](https://example.com) with `caddy run`.')).toBe(
       'Caddy serves all hosts with caddy run.',

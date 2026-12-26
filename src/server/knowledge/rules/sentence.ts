@@ -2,13 +2,17 @@ import { CAPS, cut, isReadable, type RuleFile } from './caps';
 import { inlineText, isMarkdown, markdownLines, type MarkdownLine } from './markdown';
 
 const LIST_OR_QUOTE = /^(?:>|[-*+][ \t]|\d{1,9}[.)][ \t])/;
+/** In a paragraph only a 1 starts a numbered list: a line may well begin with "23. December". */
+const NUMBER_NOT_ONE = /^(?!1[.)])\d{1,9}[.)][ \t]/;
+/** Two spaces or a backslash: the author wants the line to end here. */
+const HARD_BREAK = /(?: {2}|\\)\r?$/;
 /** The line below makes this one a heading or the head of a table. */
 const UNDERLINE = /^(?:[ \t|:-]*-[ \t|:]*|=+)$/;
 const WORD_CHAR = /[\p{L}\p{N}]/u;
 
 /**
- * What a stash says first: the first line of prose in its Markdown files, else
- * the first line of its description; up to the end of its first sentence.
+ * What a stash says first: the first paragraph in its Markdown files, else the
+ * first one of its description; up to the end of its first sentence.
  */
 export function firstSentence(files: readonly RuleFile[], description: string): string {
   for (const file of files) {
@@ -22,9 +26,13 @@ export function firstSentence(files: readonly RuleFile[], description: string): 
   return untilSentenceEnd(line);
 }
 
-/** No heading, table, list, quote, code, HTML or rule. `''` when there is none. */
+/**
+ * The first paragraph as one line; `''` when there is none. Headings, tables,
+ * lists, quotes, code, HTML and rules are no prose.
+ */
 function firstProse(markdown: string): string {
   const lines = [...markdownLines(markdown)];
+  const stored = markdown.split('\n');
   /** A list item or quote goes on until the next empty line. */
   let inBlock = false;
   let inComment = false;
@@ -38,17 +46,32 @@ function firstProse(markdown: string): string {
       inComment = !text.includes('-->');
     } else if (LIST_OR_QUOTE.test(text)) {
       inBlock = true;
-    } else if (
-      !inBlock &&
-      !isIndented(line) &&
-      !/^[|<]/.test(text) &&
-      !isUnderlined(lines[i + 1])
-    ) {
-      const prose = inlineText(text, { images: false });
-      if (WORD_CHAR.test(prose)) return prose;
+    } else if (!inBlock && isProse(line, lines[i + 1])) {
+      if (!WORD_CHAR.test(inlineText(text, { images: false }))) continue;
+      let end = i + 1;
+      while (!HARD_BREAK.test(stored[end - 1]) && goesOn(lines[end], lines[end + 1])) end++;
+      const paragraph = lines.slice(i, end).map((part) => part.text.trim().replace(/\\$/, ''));
+      return inlineText(paragraph.join(' '), { images: false });
     }
   }
   return '';
+}
+
+/** Apart from lists and quotes, which reach further than their first line. */
+function isProse(line: MarkdownLine, next: MarkdownLine | undefined): boolean {
+  return (
+    line.kind === 'text' &&
+    !isIndented(line) &&
+    !/^[|<]/.test(line.text.trim()) &&
+    !isUnderlined(next)
+  );
+}
+
+/** Whether the paragraph above goes on in this line. */
+function goesOn(line: MarkdownLine | undefined, next: MarkdownLine | undefined): boolean {
+  const text = line?.text.trim();
+  if (!line || !text || !isProse(line, next)) return false;
+  return WORD_CHAR.test(text) && (!LIST_OR_QUOTE.test(text) || NUMBER_NOT_ONE.test(text));
 }
 
 /** Belongs to a list item above, or is code. */

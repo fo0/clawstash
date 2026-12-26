@@ -39,9 +39,23 @@ export interface Series {
   date: number;
 }
 
-const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-const MONTH =
-  '(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\.?';
+/** English and German, long and short. Whole words only: "Marketing 2026" is no date. */
+const MONTHS = [
+  'jan(?:uary?)?|jän(?:ner)?',
+  'feb(?:ruary?)?',
+  'mar(?:ch)?|märz?|mrz',
+  'apr(?:il)?',
+  'may|mai',
+  'jun[ei]?',
+  'jul[yi]?',
+  'aug(?:ust)?',
+  'sept?(?:ember)?',
+  'o[ck]t(?:ober)?',
+  'nov(?:ember)?',
+  'de[cz](?:ember)?',
+];
+const MONTH = `(${MONTHS.join('|')})\\.?`;
+const MONTH_NAMES = MONTHS.map((names) => new RegExp(`^(?:${names})$`));
 const YEAR = '((?:19|20)\\d\\d)';
 const FROM = '(?<![\\p{L}\\p{N}]|\\d\\.)';
 const TO = '(?![\\p{L}\\p{N}])';
@@ -55,8 +69,13 @@ const DATES: [pattern: RegExp, read: (groups: string[]) => (string | undefined)[
   ],
   // 23.12.2026, 23.12.
   [new RegExp(`${FROM}(\\d{1,2})\\.(\\d{1,2})\\.${YEAR}?${TO}`, 'gu'), ([d, m, y]) => [y, m, d]],
-  // 23 Dec 2026, before the next one would take its month
-  [new RegExp(`${FROM}(\\d{1,2}) ${MONTH} ${YEAR}${TO}`, 'gu'), ([d, m, y]) => [y, m, d]],
+  // 23.12.26, with two digits each, as "2.11.26" is rather a version
+  [
+    new RegExp(`${FROM}(\\d\\d)\\.(\\d\\d)\\.(\\d\\d)(?!\\.\\d)${TO}`, 'gu'),
+    ([d, m, y]) => [`20${y}`, m, d],
+  ],
+  // 23 Dec 2026, 23. Dezember 2026, before the next one would take its month
+  [new RegExp(`${FROM}(\\d{1,2})\\.? ${MONTH} ${YEAR}${TO}`, 'gu'), ([d, m, y]) => [y, m, d]],
   // Dec 23, 2026, December 2026
   [new RegExp(`${FROM}${MONTH} (?:(\\d{1,2}),? )?${YEAR}${TO}`, 'gu'), ([m, d, y]) => [y, m, d]],
 ];
@@ -90,7 +109,7 @@ export function seriesOf(name: string): Series | null {
 
 /** `yyyymmdd`, or `null` when there is no such month or day. */
 function dateNumber([y, m, d]: (string | undefined)[]): number | null {
-  const month = MONTHS.indexOf(m!.slice(0, 3)) + 1 || Number(m);
+  const month = MONTH_NAMES.findIndex((names) => names.test(m!)) + 1 || Number(m);
   const day = Number(d ?? 1);
   if (!(month >= 1 && month <= 12 && day >= 1 && day <= 31)) return null;
   return Number(y ?? 0) * 10_000 + month * 100 + Number(d ?? 0);
