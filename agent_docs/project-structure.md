@@ -166,6 +166,9 @@ clawstash/
 │   │   ├── validation.ts       # Zod schemas for API input validation + size limits
 │   │   ├── version.ts          # Version check utility (build info + GitHub latest commit)
 │   │   ├── stores/             # Persistence stores split out from db.ts
+│   │   │   ├── _fts-query.ts   # Query phrases + limit on overlapping ones
+│   │   │   ├── _fts-snippet.ts # Match snippets: bounded port of FTS5 snippet()
+│   │   │   ├── _fts-tokenizer.ts # SQLite's FTS5 tokenizer callable from JS
 │   │   │   ├── _parsers.ts     # Shared defensive parsers + pagination clamp for stash data model
 │   │   │   ├── _token-hash.ts  # Shared token hashing helper
 │   │   │   ├── backup-store.ts # BackupStore: backup settings, sync state, log persistence
