@@ -129,11 +129,15 @@ export function isNotFoundError(err: unknown): boolean {
   return err instanceof ApiHttpError && err.status === 404;
 }
 
+/** What is said wherever the server cannot be reached. */
+export const NO_ANSWER = 'The server does not answer';
+
 /**
  * `fetch` with a deadline. `AbortSignal.timeout` rejects the request with a
- * `TimeoutError` DOMException, which is translated into `ApiTimeoutError`;
- * every other rejection (offline, DNS, a caller-supplied abort) passes
- * through untouched. `timeoutMs === 0` disables the deadline.
+ * `TimeoutError` DOMException, which is translated into `ApiTimeoutError`. No
+ * connection is a `TypeError` whose words every browser chooses itself
+ * ("Failed to fetch", "Load failed"), so it gets ours. A caller-supplied abort
+ * passes through untouched. `timeoutMs === 0` disables the deadline.
  *
  * Exported so tests can drive the timeout path directly.
  */
@@ -142,13 +146,14 @@ export async function fetchWithTimeout(
   init: RequestInit = {},
   timeoutMs: number = FETCH_TIMEOUT_MS,
 ): Promise<Response> {
-  if (timeoutMs <= 0) return fetch(url, init);
-
-  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  const timeoutSignal = timeoutMs > 0 ? AbortSignal.timeout(timeoutMs) : undefined;
   // Preserve a caller-supplied signal instead of dropping it: whichever fires
   // first wins. `AbortSignal.any` is baseline in every runtime this app
   // supports (Node >= 20.9, and the browsers Next.js 16 targets).
-  const signal = init.signal ? AbortSignal.any([init.signal, timeoutSignal]) : timeoutSignal;
+  const signal =
+    init.signal && timeoutSignal
+      ? AbortSignal.any([init.signal, timeoutSignal])
+      : (init.signal ?? timeoutSignal);
 
   try {
     return await fetch(url, { ...init, signal });
@@ -158,6 +163,7 @@ export async function fetchWithTimeout(
     if (err instanceof Error && err.name === 'TimeoutError') {
       throw new ApiTimeoutError(url, timeoutMs);
     }
+    if (err instanceof TypeError) throw new Error(NO_ANSWER, { cause: err });
     throw err;
   }
 }

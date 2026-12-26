@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, ApiHttpError, setAuthToken } from '../../api';
+import { api, ApiHttpError, NO_ANSWER, setAuthToken } from '../../api';
 import type { AdminSessionInfo } from '../../types';
 import { forgetAll, onLoadError } from './useLoad';
 
@@ -96,9 +96,18 @@ export function useSession() {
     void ask();
     recheck = ask;
     onLoadError((error) => void (isRefusal(error) && ask()));
+    // Another tab signed out or in: this one goes along and shows nothing more.
+    const onStorage = ({ key }: StorageEvent) => {
+      if (key !== null && key !== TOKEN_KEY) return;
+      void ask().then((now) => {
+        if (now?.authRequired && !now.authenticated) forgetAll();
+      });
+    };
+    window.addEventListener('storage', onStorage);
     return () => {
       recheck = null;
       onLoadError(null);
+      window.removeEventListener('storage', onStorage);
     };
   }, [ask]);
 
@@ -118,7 +127,7 @@ export function useSession() {
     async (password: string) => {
       const { token } = await api.adminLogin(password);
       keepToken(token);
-      if (!(await check())) throw new Error('The server does not answer');
+      if (!(await check())) throw new Error(NO_ANSWER);
     },
     [check],
   );

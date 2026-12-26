@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { NO_ANSWER } from '../../api';
 
 /** The server did not answer the very first question. The window's focus asks again too. */
 export function Lost({ onAgain }: { onAgain: () => Promise<unknown> }) {
@@ -11,7 +12,7 @@ export function Lost({ onAgain }: { onAgain: () => Promise<unknown> }) {
   };
   return (
     <main className="t-none" aria-busy={busy}>
-      <h1 className="t-h3">The server does not answer</h1>
+      <h1 className="t-h3">{NO_ANSWER}</h1>
       <button type="button" className="t-btn main" onClick={() => void again()}>
         {busy ? 'Trying…' : 'Try again'}
       </button>

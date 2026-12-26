@@ -336,6 +336,27 @@ describe('the session', () => {
     expect(localStorage.getItem('clawstash_admin_token')).toBeNull();
   });
 
+  it('goes along when another tab signs out, and in again', async () => {
+    mocked.adminCheckSession.mockResolvedValue(SIGNED_IN);
+    localStorage.setItem('clawstash_admin_token', 'csa_x');
+    await open('/');
+    const elsewhere = (key: string) => fireEvent(window, new StorageEvent('storage', { key }));
+    const asked = mocked.adminCheckSession.mock.calls.length;
+    elsewhere('clawstash_sort');
+    expect(mocked.adminCheckSession).toHaveBeenCalledTimes(asked);
+
+    mocked.adminCheckSession.mockResolvedValue(SIGNED_OUT);
+    localStorage.removeItem('clawstash_admin_token');
+    elsewhere('clawstash_admin_token');
+    await heading('Sign in to ClawStash');
+    expect(screen.queryByText('Settings')).toBeNull();
+
+    mocked.adminCheckSession.mockResolvedValue(SIGNED_IN);
+    localStorage.setItem('clawstash_admin_token', 'csa_y');
+    elsewhere('clawstash_admin_token');
+    await heading('Map');
+  });
+
   it('asks again when the server no longer takes the session', async () => {
     mocked.adminCheckSession.mockResolvedValue(SIGNED_IN);
     await open('/');

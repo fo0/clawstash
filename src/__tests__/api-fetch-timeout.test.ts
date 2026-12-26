@@ -3,6 +3,7 @@ import {
   ApiTimeoutError,
   DEFAULT_FETCH_TIMEOUT_MS,
   fetchWithTimeout,
+  NO_ANSWER,
   resolveFetchTimeoutMs,
 } from '../api';
 
@@ -133,5 +134,14 @@ describe('fetchWithTimeout', () => {
     const err = await pending.catch((e: unknown) => e);
     expect(err).not.toBeInstanceOf(ApiTimeoutError);
     expect((err as Error).name).toBe('AbortError');
+  });
+
+  it('says that the server does not answer, whatever the browser calls it', async () => {
+    const gone = new TypeError('Failed to fetch');
+    vi.stubGlobal('fetch', () => Promise.reject(gone));
+    for (const deadline of [0, 5_000]) {
+      const err = await fetchWithTimeout('/api/stashes', {}, deadline).catch((e: unknown) => e);
+      expect(err).toMatchObject({ message: NO_ANSWER, cause: gone });
+    }
   });
 });
