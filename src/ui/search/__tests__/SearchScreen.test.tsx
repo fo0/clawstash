@@ -91,13 +91,29 @@ beforeEach(() => {
   mocked.getBackupSettings.mockResolvedValue({ unhealthy: false } as never);
   mocked.getBuildVersion.mockResolvedValue({ update_available: false, latest: null } as never);
   mocked.getStash.mockImplementation(async (id) => stash(id));
-  mocked.getRelated.mockResolvedValue({ related: [], total: 0, belongs: null, changed: null });
+  mocked.getRelated.mockResolvedValue({
+    related: [],
+    total: 0,
+    belongs: null,
+    changed: null,
+    ready: true,
+  });
   server(() => answer(hits(1, 3), { rows: [answerRow('a9')] }));
 });
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+});
+
+it('has a space between the parts of a name, for who hears it', async () => {
+  server(() => answer([hit('a1', { name: 'Zproxy — Caddy', sign: 'Zproxy' })]));
+  mocked.getStash.mockImplementation(async (id) => ({ ...stash(id), name: 'Zproxy — Caddy' }));
+  await openHits();
+  expect(rows()[0]!.textContent).toMatch(/^Zproxy\sCaddy/);
+  await waitFor(() =>
+    expect(document.querySelector('.sr-title')?.textContent).toMatch(/^Zproxy\sCaddy/),
+  );
 });
 
 describe('while one types', () => {
@@ -161,9 +177,19 @@ describe('what it says', () => {
   it('when there is nothing, and when there was no word', async () => {
     server((search) => answer([], { match: search === '"' ? undefined : 'any' }));
     await open('/search?q=caddy');
-    await screen.findByText('Nothing for “caddy”');
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Nothing for “caddy”' })).toBeTruthy(),
+    );
     type('"');
     await screen.findByText('No word to search for');
+  });
+
+  it('when the search is longer than the server takes', async () => {
+    server(() => answer([], { match: undefined }));
+    await open(`/search?q=${'word+'.repeat(60)}`);
+    await screen.findByText('Too long: at most 50 words');
+    type('x'.repeat(2001));
+    await screen.findByText('Too long: at most 2,000 characters');
   });
 
   it('puts ended and archived ones behind the others', async () => {

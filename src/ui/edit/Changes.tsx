@@ -18,11 +18,16 @@ function FileChange({ diff }: { diff: FileDiff }) {
       now &&
       old.attachment !== now.attachment &&
       (now.attachment ? 'attachment' : 'shown as text'),
+    kind === 'changed' &&
+      !binary &&
+      old?.content !== now?.content &&
+      diff.blocks.length === 0 &&
+      'line ends',
   ].filter(Boolean);
   return (
     <section className="ed-change">
       <h2>
-        {diff.name || 'No name'} <PlusMinus count={diff.count} />
+        <bdi>{diff.name || 'No name'}</bdi> <PlusMinus count={diff.count} />
         {facts.length > 0 && <small>{facts.join(' · ')}</small>}
       </h2>
       {binary
@@ -73,8 +78,8 @@ export function Changes({ form, start }: Props) {
           <div key={field} className="ed-was">
             <span>{LABELS[field]}</span>
             <div>
-              {old && <s>{old}</s>}
-              {now && <b>{now}</b>}
+              {old && <s dir="auto">{old}</s>}
+              {now && <b dir="auto">{now}</b>}
               {!old && !now && 'Another order'}
             </div>
           </div>
@@ -84,7 +89,7 @@ export function Changes({ form, start }: Props) {
         <div className="ed-was">
           <span>Order</span>
           <div>
-            <b>{form.files.map((row) => row.filename).join(', ')}</b>
+            <b dir="auto">{form.files.map((row) => row.filename).join(', ')}</b>
           </div>
         </div>
       )}

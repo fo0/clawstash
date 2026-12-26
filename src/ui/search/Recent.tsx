@@ -59,7 +59,9 @@ export function Recent() {
                 replace(to.search(q));
               }}
             >
-              <span className="t-cut">{q}</span>
+              <span className="t-cut" dir="auto">
+                {q}
+              </span>
             </Link>
           ))}
         </section>
@@ -69,7 +71,9 @@ export function Recent() {
           <h2 className="sr-group">Read lately</h2>
           {views.map(({ id, title }) => (
             <Link key={id} {...shared(`view ${id}`)} to={to.stash(id)} hit title={title}>
-              <span className="t-cut">{title}</span>
+              <span className="t-cut" dir="auto">
+                {title}
+              </span>
             </Link>
           ))}
         </section>

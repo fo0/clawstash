@@ -57,6 +57,81 @@ const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('b
 const put = (area: HTMLTextAreaElement, value: string) =>
   fireEvent.change(area, { target: { value } });
 
+const saveKey = () => fireEvent.keyDown(document.activeElement!, { key: 's', ctrlKey: true });
+const naming = () => screen.getByRole<HTMLInputElement>('textbox', { name: 'File name' });
+const sent = () => mocked.updateStash.mock.lastCall?.[1];
+const selected = (field: HTMLInputElement) =>
+  field.value.slice(field.selectionStart!, field.selectionEnd!);
+/** From the menu of the file, or the one that adds one. */
+async function name(menu: RegExp, item: string) {
+  fireEvent.click(button(menu));
+  fireEvent.click(screen.getByRole('menuitem', { name: item }));
+  await waitFor(() => expect(document.activeElement).toBe(naming()));
+  return naming();
+}
+const rename = () => name(/^More for/, 'Rename');
+
+describe('a field that is still open', () => {
+  beforeEach(() => mocked.updateStash.mockImplementation(async () => stashOf({ version: 8 })));
+
+  it('goes into the save: a file name', async () => {
+    await open();
+    put((await rename()) as never, 'new.md');
+    saveKey();
+    await waitFor(() => expect(sent()).toBeTruthy());
+    expect(sent()!.files!.map((it) => it.filename)).toEqual(['new.md', 'Caddyfile']);
+  });
+
+  it('goes into the save: a metadata key', async () => {
+    await open();
+    fireEvent.click(button('Details'));
+    fireEvent.click(await screen.findByRole('button', { name: /^Add/ }));
+    const field = screen.getByRole<HTMLInputElement>('combobox', { name: 'Add metadata key' });
+    field.focus();
+    put(field as never, 'purpose');
+    saveKey();
+    await waitFor(() => expect(sent()).toBeTruthy());
+    expect(Object.keys(sent()!.metadata!)).toContain('purpose');
+  });
+
+  it('stops the save with a name that does not go, and says so there', async () => {
+    await open();
+    put((await rename()) as never, 'x/y.md');
+    saveKey();
+    await waitFor(() => expect(document.activeElement).toBe(naming()));
+    expect(naming().getAttribute('aria-invalid')).toBe('true');
+    const why = document.getElementById(naming().getAttribute('aria-describedby')!)!;
+    expect(why.getAttribute('role')).toBe('alert');
+    expect(why.textContent).toMatch(/a file name has no slash/);
+    expect(sent()).toBeUndefined();
+  });
+});
+
+describe('the name of a file', () => {
+  it('goes as a whole for a new one, and the focus into its text', async () => {
+    await open();
+    const field = await name(/^Add a file/, 'New file');
+    expect(selected(field)).toBe('notes-2.md');
+    put(field as never, 'zz.md');
+    fireEvent.keyDown(field, { key: 'Enter' });
+    await waitFor(() =>
+      expect(document.activeElement?.getAttribute('aria-label')).toBe('Text of zz.md'),
+    );
+  });
+
+  it('goes without its ending for an old one, and the focus back to the file', async () => {
+    await open();
+    for (const key of ['Enter', 'Escape']) {
+      const field = await rename();
+      expect(selected(field)).toBe(key === 'Enter' ? 'notes' : 'new');
+      if (key === 'Enter') put(field as never, 'new.md');
+      fireEvent.keyDown(field, { key });
+      await waitFor(() => expect(screen.queryByRole('textbox', { name: 'File name' })).toBeNull());
+      await waitFor(() => expect(document.activeElement?.textContent).toMatch(/^new\.md/));
+    }
+  });
+});
+
 describe('EditScreen', () => {
   it('opens the file and the line of the address, once', async () => {
     mocked.getStash.mockResolvedValue(

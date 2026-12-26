@@ -16,6 +16,7 @@ export function StateField({ value, hint, onChange }: Props) {
     >
       <span>How it stands</span>
       <input
+        dir="auto"
         value={value}
         maxLength={MAX_STATE}
         placeholder={hint || 'One sentence'}

@@ -56,6 +56,7 @@ export function DetailsForm({ editor, tags }: Props) {
             <input
               id={`${id}-name`}
               className="t-in"
+              dir="auto"
               maxLength={MAX_NAME}
               placeholder={name}
               value={form.name}
@@ -76,6 +77,7 @@ export function DetailsForm({ editor, tags }: Props) {
             <textarea
               id={`${id}-text`}
               className="t-in"
+              dir="auto"
               rows={5}
               maxLength={MAX_DESCRIPTION}
               value={form.description}
@@ -86,6 +88,7 @@ export function DetailsForm({ editor, tags }: Props) {
             <input
               id={`${id}-state`}
               className="t-in"
+              dir="auto"
               maxLength={MAX_STATE}
               placeholder="One sentence"
               value={form.state}

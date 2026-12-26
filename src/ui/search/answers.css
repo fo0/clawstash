@@ -87,7 +87,7 @@
   font-size: 17px;
 }
 .sr-cell > small {
-  margin-right: 6px;
+  margin-right: 2px;
   color: var(--t-faint);
   font-size: 13px;
 }

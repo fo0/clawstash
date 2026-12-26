@@ -30,7 +30,7 @@ export function SaveBar({ editor, words, files, onSave }: Props) {
             : 'Nothing changed';
   return (
     <footer className="ed-bar">
-      <span className="t-cut" title={[told, ...files].join('\n')} role="status">
+      <span className="t-cut" dir="auto" title={[told, ...files].join('\n')} role="status">
         {base ? told : ''}
       </span>
       {dirty ? (

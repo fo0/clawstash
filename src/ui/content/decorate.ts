@@ -132,11 +132,10 @@ function markLines(body: HTMLElement, source: string, ranges: readonly LineRange
     if (!name || done.has(el)) continue;
     done.add(el);
     const code = el.querySelector(':scope > pre > code');
-    if (!code) {
+    if (!code || !isPlainCode(code)) {
       ownPart(el).classList.add(name);
       continue;
     }
-    // Spans with a class only: the copy button accepts nothing else in there.
     const from = Number(el.getAttribute('data-line'));
     code.innerHTML = splitHighlightedLines(code.innerHTML)
       .map((line, i) => {
@@ -145,6 +144,21 @@ function markLines(body: HTMLElement, source: string, ranges: readonly LineRange
       })
       .join('');
   }
+}
+
+/**
+ * Text and spans with a class, as Prism writes them. The splitter below reads
+ * tags as strings, so nothing else may come before it: HTML of a stash hides
+ * markup in comments and attributes. The copy button accepts nothing else, too.
+ */
+function isPlainCode(code: Element): boolean {
+  return [...code.childNodes].every(
+    (node) =>
+      node instanceof Text ||
+      (node instanceof HTMLSpanElement &&
+        [...node.attributes].every((it) => it.name === 'class' && /^[\w\s-]*$/.test(it.value)) &&
+        isPlainCode(node)),
+  );
 }
 
 /** The part of a list item that is its own text, without the lists inside it. */

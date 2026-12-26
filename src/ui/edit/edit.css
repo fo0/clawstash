@@ -176,9 +176,32 @@
 .ed-files > .ed-pick {
   color: var(--t-text);
 }
+.ed-rename {
+  position: relative;
+  min-width: 0;
+}
 .ed-naming {
   width: 200px;
   max-width: 100%;
+}
+.ed-naming[aria-invalid='true'] {
+  border-color: var(--t-del);
+}
+/* Under the field, above the sheet: the names beside it stay where they are. */
+.ed-misnamed {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 2;
+  width: max-content;
+  max-width: min(340px, calc(100vw - 32px));
+  padding: 6px 10px;
+  border: 1px solid var(--t-del);
+  border-radius: var(--t-r);
+  background: var(--t-raise);
+  color: var(--t-del);
+  font-size: 13px;
+  white-space: normal;
 }
 .ed-file-menu {
   max-width: min(420px, calc(100vw - 16px));

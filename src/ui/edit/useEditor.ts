@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { api } from '../../api';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Stash } from '../../types';
 import { moveItem } from '../../utils/array-move';
 import { useBegun } from '../app/begin';
 import { say } from '../app/toast';
-import { useUnsaved } from '../app/useUnsaved';
-import { drop, find, fromDraft, keep, stashAt, store } from './draft';
+import { keepEnds } from '../shared/lines';
+import { useDraft } from './useDraft';
 import { useFiles } from './useFiles';
 import { useSaving } from './useSaving';
 import {
@@ -23,8 +22,6 @@ import { newHistory, record, redo, undo, type Caret, type Edit, type History } f
 import { isNewer, rebase } from './merge';
 import { fileNameFor, pastedName, proposedName } from './names';
 
-const DRAFT_MS = 1000;
-
 export interface Session {
   form: Form;
   /** What the form was filled with: the stored version, a copy, or nothing. */
@@ -38,7 +35,9 @@ export interface EditorOptions {
   stash?: Stash;
   /** The stash a new one is copied from. */
   template?: Stash;
-  /** A new stash that starts from nothing: an unsaved one from before goes on. */
+  /** Where the drafts of a new stash go: each way into one has its own place. */
+  slot?: string;
+  /** What was left there a moment ago goes on; not when files or a pasted text come in. */
   fresh?: boolean;
   /** The stash is not there any more. */
   deleted?: boolean;
@@ -50,7 +49,7 @@ export interface EditorOptions {
 
 /** The unsaved form of one stash: typing, files, drafts, saving, and what others store meanwhile. */
 export function useEditor(options: EditorOptions) {
-  const { stash, template, fresh, deleted } = options;
+  const { stash, template, slot: way = 'new', fresh, deleted } = options;
   const latest = useRef(options);
   useEffect(() => {
     latest.current = options;
@@ -71,9 +70,6 @@ export function useEditor(options: EditorOptions) {
     [put],
   );
   const { form, start, base } = session;
-  /** The key of the draft; null for a new stash. */
-  const id = base?.id ?? null;
-
   const fields = useMemo(() => fieldsChanged(form, start), [form, start]);
   const dirty = fields.length > 0;
   // A `state` that is no text cannot be set beside the text.
@@ -121,9 +117,11 @@ export function useEditor(options: EditorOptions) {
   const write = useCallback(
     (row: number, edit: Edit, before: Caret) => {
       const old = live.current.form.files.find((it) => it.id === row);
-      if (!old || old.content === edit.text) return;
-      record(historyOf(row), old.content, edit.text, before, { start: edit.start, end: edit.end });
-      change(row, { content: edit.text });
+      if (!old) return;
+      const content = keepEnds(old.content, edit.text);
+      if (old.content === content) return;
+      record(historyOf(row), old.content, content, before, { start: edit.start, end: edit.end });
+      change(row, { content });
     },
     [change],
   );
@@ -157,73 +155,17 @@ export function useEditor(options: EditorOptions) {
   });
 
   // === Draft ===
-  const [offer, setOffer] = useState<ReturnType<typeof find>>(null);
-  /** When the text that was put back was written. */
-  const [draftAt, setDraftAt] = useState(0);
-  const wrote = useRef(false);
-
-  const restore = useCallback(
-    async (found: NonNullable<ReturnType<typeof find>>) => {
-      const { draft } = found;
-      const { base: now } = live.current;
-      const before = live.current;
-      let on = now;
-      if (now && draft.baseVersion !== undefined && draft.baseVersion !== now.version) {
-        // Compared with the version it was written on, it does not take back what came since.
-        try {
-          on = stashAt(await api.getVersion(now.id, draft.baseVersion), now);
-        } catch {
-          setNotes([`v${draft.baseVersion} is gone: the draft is compared with v${now.version}`]);
-        }
-      }
-      const typedMeanwhile = fieldsChanged(before.form, before.start).length > 0;
-      named.current = true;
-      load({ base: on, start: on ? formOf(on) : before.start, form: fromDraft(draft, on) });
-      if (now && on !== now) setTheirs(now);
-      setOffer(null);
-      setDraftAt(draft.savedAt);
-      wrote.current = true;
-      if (typedMeanwhile) say('Draft restored', { undo: () => load(before) });
-    },
-    [load],
-  );
-  const discard = useCallback(() => {
-    drop(live.current.base?.id ?? null);
-    setOffer(null);
+  /** What was stored meanwhile and does not go together with mine by itself. */
+  const [theirs, setTheirs] = useState<Stash | null>(null);
+  const onRestored = useCallback((since: Stash | null) => {
+    named.current = true;
+    if (since) setTheirs(since);
   }, []);
-
-  const looked = useRef(false);
-  useLayoutEffect(() => {
-    if (looked.current) return;
-    looked.current = true;
-    const { base: now } = live.current;
-    const found = find(now?.id ?? null);
-    if (!found) return;
-    const differs = fieldsChanged(fromDraft(found.draft, now), live.current.start).length > 0;
-    if (!differs) drop(now?.id ?? null);
-    // Left a moment ago and nothing came since: it goes on where it was.
-    else if (found.here && (now ? found.draft.baseVersion === now.version : fresh)) {
-      void restore(found);
-    } else setOffer(found);
-  }, [fresh, restore]);
-
-  useEffect(() => {
-    if (!dirty) {
-      if (wrote.current) drop(id);
-      wrote.current = false;
-      return;
-    }
-    const timer = setTimeout(() => {
-      wrote.current = true;
-      store(id, live.current.form, live.current.base);
-    }, DRAFT_MS);
-    return () => clearTimeout(timer);
-  }, [dirty, form, id]);
-  const saved = useUnsaved(dirty, () => keep(id, live.current.form, live.current.base));
+  const onLost = useCallback((text: string) => setNotes([text]), []);
+  const draft = useDraft({ session, live, load, dirty, way, fresh, onRestored, onLost });
+  const { drafts, settled } = draft;
 
   // === Others ===
-  /** What was stored meanwhile and does not go together with mine by itself; `gone` when deleted. */
-  const [theirs, setTheirs] = useState<Stash | null>(null);
   const [missing, setGone] = useState(false);
   const gone = !!base && (missing || !!deleted);
 
@@ -277,27 +219,24 @@ export function useEditor(options: EditorOptions) {
   }, [open, load]);
   /** The stash was deleted: what is typed becomes a new one. */
   const asNew = useCallback(() => {
-    const { form: mine, base: on } = live.current;
-    drop(on?.id ?? null);
+    const { form: mine } = live.current;
+    drafts.drop();
     const rows = mine.files.map((row) => ({ ...row, was: '' }));
     load({ base: null, start: blankForm(), form: { ...mine, files: rows, links: mine.links } });
     setGone(false);
-  }, [load]);
+  }, [drafts, load]);
 
   // === Saving ===
   const version = writes ? (open ?? base).version + 1 : 0;
   const name = form.name.trim() || (base ? '' : proposedName(form.files));
   const some = form.files.some((row) => row.content.trim()) || !!form.name.trim();
 
-  const settled = useCallback(() => {
-    wrote.current = false;
-    saved();
-  }, [saved]);
   const { save, cancel, busy, asked } = useSaving({
     live,
     latest,
     meet,
     put,
+    drafts,
     settled,
     onGone: () => setGone(true),
   });
@@ -331,10 +270,10 @@ export function useEditor(options: EditorOptions) {
     problem: problem?.text ?? '',
     notes,
     setNotes,
-    offer,
-    restore,
-    discard,
-    draftAt: dirty ? draftAt : 0,
+    offer: draft.offer,
+    restore: draft.restore,
+    discard: draft.discard,
+    draftAt: draft.draftAt,
     theirs: open,
     gone,
     takeTheirs,

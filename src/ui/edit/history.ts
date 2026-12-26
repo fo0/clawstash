@@ -53,7 +53,7 @@ export function record(
 ): void {
   if (old === now) return;
   const change = stepOf(old, now);
-  const typed = change.put.length === 1 && change.put !== '\n';
+  const typed = change.put.length === 1 && !/[\r\n]/.test(change.put);
   const step = { ...change, before, after, time, typed };
   history.steps.length = history.done;
   const last = history.steps.at(-1);

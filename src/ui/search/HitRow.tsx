@@ -58,15 +58,19 @@ export const HitRow = memo(function HitRow({ hit, words, spot, count, on, stop, 
       onClick={(event) => onClick(event, key)}
     >
       <span className="sr-name t-cut">
-        <b>{lead}</b>
+        <b dir="auto">{lead}</b>
         {rest && rest !== lead && (
-          <span>
-            <Marked text={rest} words={words} />
-          </span>
+          <>
+            {' '}
+            <span dir="auto">
+              <Marked text={rest} words={words} />
+            </span>
+          </>
         )}
       </span>
-      <span className="sr-line t-cut">
+      <span className="sr-line t-cut" dir="auto">
         {archived && <em>Archived</em>}
+        {archived && ' '}
         <Marked text={saysOf(hit, words)} words={words} />
       </span>
       {n !== 0 && (

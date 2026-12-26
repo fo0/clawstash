@@ -67,7 +67,9 @@ export function unsavedIds(): ReadonlySet<string> {
   const start = draftKey('');
   try {
     const keys = Object.keys(localStorage).filter((key) => key.startsWith(start));
-    return new Set(keys.map((key) => key.slice(start.length)).filter((id) => id && loadDraft(id)));
+    const kept = keys.map((key) => key.slice(start.length)).filter((key) => key && loadDraft(key));
+    // A stash may have several drafts: `<id>`, `<id>#2` and on.
+    return new Set(kept.map((key) => key.replace(/#\d+$/, '')));
   } catch {
     return new Set();
   }

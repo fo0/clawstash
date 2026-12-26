@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 import { patternsOf, segmentsOf, tidy, wordsOf } from '../words';
 
@@ -15,7 +17,59 @@ describe('the words of a search', () => {
   });
 
   it('finds the start of a word, not its middle', () => {
-    expect(found('Caddyfile, xcaddy, /srv/caddy', 'caddy')).toEqual(['Caddy', 'caddy']);
+    expect(found('proxying, xproxy, /srv/proxy', 'prox')).toEqual(['prox', 'prox']);
+    expect(found('zürich, zu\u0308rich', 'rich')).toEqual([]);
+  });
+
+  it('finds the other forms of a word', () => {
+    expect(found('We update it; it updates, is updated. An upload.', 'updated')).toEqual([
+      'update',
+      'updates',
+      'updated',
+    ]);
+    expect(found('running a runner, it runs', 'run')).toEqual(['run', 'run', 'run']);
+    expect(found('happy, happily, happiness', 'happy')).toEqual(['happy', 'happily', 'happiness']);
+    expect(found('docker composes; composed docker', 'docker compose')).toEqual(['docker compose']);
+    // Of the parts of a word only the last is a beginning.
+    expect(found('a.exampled.com, a.example.community', 'example.com')).toEqual([
+      'exampled.com',
+      'example.com',
+    ]);
+  });
+
+  it('finds a letter that is written as two signs', () => {
+    expect(found('Zu\u0308rich, Zürich, Zurich', 'zürich')).toEqual([
+      'Zu\u0308rich',
+      'Zürich',
+      'Zurich',
+    ]);
+    expect(found('Zürich', 'zu\u0308')).toEqual(['Zü']);
+    expect(found('мой Йод, 한국어, がく', 'がく йод 한국')).toEqual(['Йод', '한국', 'がく']);
+    expect(patternsOf('\u0308')).toEqual([]);
+  });
+
+  it('finds what the index of the server finds', () => {
+    const lines = readFileSync('docs/mcp.md', 'utf8')
+      .split('\n')
+      .map((line) => line.replace(/[^\x20-\x7e]/g, ' '))
+      .filter((line) => line.trim());
+    const db = new Database(':memory:');
+    db.exec("CREATE VIRTUAL TABLE t USING fts5(text, tokenize='porter unicode61')");
+    const insert = db.prepare('INSERT INTO t (text) VALUES (?)');
+    lines.forEach((line) => insert.run(line));
+    const matching = db.prepare('SELECT text FROM t WHERE t MATCH ? ORDER BY rowid').pluck();
+    const all = [...new Set(lines.join(' ').match(/[A-Za-z\d]{2,}(?:[-.][A-Za-z\d]{2,})?/g))];
+    const words = [
+      ...all,
+      ...all.map((word) => word.slice(0, -1)).filter((it) => /\w\w$/.test(it)),
+    ];
+    expect(words.length).toBeGreaterThan(1000);
+    // Every fourth: each one is looked for in every line.
+    for (const word of words.filter((_, i) => i % 4 === 0)) {
+      const ours = lines.filter((line) => found(line, word).length > 0);
+      expect([word, ours]).toEqual([word, matching.all(`"${word}"*`)]);
+    }
+    db.close();
   });
 
   it('finds the words side by side before single ones', () => {

@@ -82,10 +82,20 @@ describe('what stands in the way', () => {
 });
 
 describe('both sides changed', () => {
-  it('puts two changes together, unless they touch the same place', () => {
-    expect(mergeText('a\nb\nc\nd', 'A\nb\nc\nd', 'a\nb\nc\nD\ne')).toBe('A\nb\nc\nD\ne');
-    expect(mergeText('a\nb\nc', 'a\nmine\nc', 'a\ntheirs\nc')).toBeNull();
-    expect(mergeText('a\nb\nc', 'mine\nb\nc', 'a\ntheirs\nc')).toBeNull();
+  it.each([
+    ['two places', 'a b c d', 'A b c d', 'a b c D e', 'A b c D e', false],
+    ['the same line', 'a b c', 'a mine c', 'a theirs c', 'a mine c', true],
+    ['lines side by side', 'a b c', 'mine b c', 'a theirs c', 'mine theirs c', false],
+    ['a clash and a change elsewhere', 'a b c d e', 'A b c d e', 'X b c d E', 'A b c d E', true],
+    ['both the same', 'a b c', 'a X c', 'a X c', 'a X c', false],
+    ['a line in at one spot', 'a b', 'a mine b', 'a theirs b', 'a mine b', true],
+    ['mine deleted, theirs changed', 'a b c d', 'a c d', 'a B c D', 'a c D', true],
+  ])('puts texts together: %s', (_what, was, mine, theirs, text, clash) => {
+    const lines = (it: string) => it.replaceAll(' ', '\n');
+    expect(mergeText(lines(was), lines(mine), lines(theirs))).toEqual({ text: lines(text), clash });
+  });
+  it('keeps the line ends of both', () => {
+    expect(mergeText('a\r\nb\r\nc\n', 'A\r\nb\r\nc\n', 'a\r\nb\r\nC\n').text).toBe('A\r\nb\r\nC\n');
   });
   const base = stashOf();
   const start = formOf(base);

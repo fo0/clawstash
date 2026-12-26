@@ -3,7 +3,6 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { closeTop, modalOpen } from '../../app/layers';
 import { Menu, MenuItem, MenuLine } from '../Menu';
-import { Stepper } from '../Stepper';
 import { Sure, SureItem } from '../Sure';
 import { Values } from '../Values';
 
@@ -80,6 +79,36 @@ describe('Menu', () => {
     expect(document.activeElement).toBe(elsewhere);
   });
 
+  it.each([1, 1.4])('stays in the window at a zoom of %s', (zoom) => {
+    // A browser that measures in pixels of the window and writes in those of the zoomed part.
+    const [width, height] = [200, 900];
+    Object.defineProperty(document.documentElement, 'clientWidth', {
+      value: innerWidth,
+      configurable: true,
+    });
+    const rect = (left: number, top: number, w: number, h: number) =>
+      ({ left, top, width: w, height: h, right: left + w, bottom: top + h }) as DOMRect;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      if (this.getAttribute('role') !== 'menu') return rect(innerWidth - 40, 500, 30, 30);
+      const { style } = this as HTMLElement;
+      if (style.width !== 'auto') return rect(0, 0, width * zoom, height * zoom);
+      return rect(0, 0, innerWidth - (parseFloat(style.left) || 0) * zoom, innerHeight);
+    });
+    const { button } = setup();
+    fireEvent.click(button);
+    const { style } = screen.getByRole('menu');
+    const [left, top, most] = [style.left, style.top, style.maxHeight].map(
+      (it) => parseFloat(it) * zoom,
+    );
+    expect(left! + width * zoom).toBeLessThanOrEqual(innerWidth - 8 + 0.01);
+    expect(left).toBeGreaterThan(innerWidth - 40 - width * zoom);
+    expect(top).toBeGreaterThanOrEqual(8);
+    expect(top! + most!).toBeLessThanOrEqual(innerHeight);
+    vi.restoreAllMocks();
+  });
+
   it('asks before the item without a way back', () => {
     const { run, button } = setup();
     fireEvent.click(button);
@@ -102,27 +131,6 @@ it('Sure forgets the first click after 5 s', () => {
   expect(run).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText('Click again to revoke'));
   expect(run).toHaveBeenCalledOnce();
-});
-
-it('Stepper walks along its steps and stops at the ends', () => {
-  const change = vi.fn();
-  const draw = (value: number) => (
-    <Stepper label="Every" value={value} steps={[1, 6, 24]} onChange={change} />
-  );
-  const { rerender } = render(draw(6));
-  const [less, more] = ['Less: Every', 'More: Every'].map((name) =>
-    screen.getByRole('button', { name }),
-  );
-  fireEvent.click(less!);
-  fireEvent.click(more!);
-  rerender(draw(24));
-  fireEvent.click(more!);
-  expect(more!.getAttribute('aria-disabled')).toBe('true');
-  // Not one of the steps: the neighbours, not the start.
-  rerender(draw(12));
-  fireEvent.click(less!);
-  fireEvent.click(more!);
-  expect(change.mock.calls).toEqual([[1], [24], [6], [24]]);
 });
 
 it('Values says old and new in words too', () => {

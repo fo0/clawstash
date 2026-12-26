@@ -3,6 +3,7 @@ import { api, isNotFoundError } from '../../api';
 import { Screen } from '../app/Screen';
 import type { EditRoute, NewRoute } from '../app/route';
 import { useLoad } from '../app/useLoad';
+import { newSlot } from './draft';
 import { EditForm } from './EditForm';
 import { openedAt, OpenedContext } from './opened';
 
@@ -35,6 +36,11 @@ export function EditScreen({ route }: { route: EditRoute | NewRoute }) {
       <EditForm key={route.id} stash={data} deleted={gone} />
     </OpenedContext>
   ) : (
-    <EditForm key={route.from} template={data} fresh={!route.from && !route.as} />
+    <EditForm
+      key={route.from}
+      template={data}
+      slot={newSlot(route.from, route.as)}
+      fresh={!route.as}
+    />
   );
 }

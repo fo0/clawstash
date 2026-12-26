@@ -115,14 +115,6 @@
   }
 
   /* === Marks === */
-  /* A found word. */
-  .t-hit {
-    margin: 0 -1px;
-    padding: 1px;
-    border-radius: 1px;
-    background: var(--t-ink);
-    color: var(--t-on-ink);
-  }
   .t-dot {
     display: inline-block;
     flex: none;

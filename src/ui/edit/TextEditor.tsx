@@ -8,9 +8,11 @@ import {
   type CSSProperties,
   type KeyboardEvent,
 } from 'react';
+import { lineAt, startOf } from '../shared/lines';
 import type { Caret, Edit } from './history';
 import { Gutter, Paint, type LineMarks } from './Paint';
 import { typed } from './typing';
+import { useTextView } from './useTextView';
 import './text.css';
 
 /** Where a reader left a text; written while they scroll and type. */
@@ -49,23 +51,6 @@ export interface TextEditorProps {
  */
 const DRAWN_CHARS = 100_000;
 const DRAWN_LINES = 3000;
-const SPARE = 20;
-
-const lineAt = (text: string, at: number): number => {
-  let line = 1;
-  for (let i = text.indexOf('\n'); i >= 0 && i < at; i = text.indexOf('\n', i + 1)) line++;
-  return line;
-};
-const startOf = (text: string, line: number): number => {
-  let at = 0;
-  for (let n = 1; n < line; n++) {
-    const next = text.indexOf('\n', at);
-    if (next < 0) return at;
-    at = next + 1;
-  }
-  return at;
-};
-
 /** The text of one file over the whole width. */
 export default function TextEditor(props: TextEditorProps) {
   const { text, language, label, wrap, numbers, marks, place, goal } = props;
@@ -80,84 +65,12 @@ export default function TextEditor(props: TextEditorProps) {
   const [plain, setPlain] = useState(false);
   if (!plain && (text.length > DRAWN_CHARS || lines.length > DRAWN_LINES)) setPlain(true);
 
-  /** What scrolls: the box around the drawn text, a long text by itself. */
-  const scroller = useCallback(
-    () => (plain ? area.current : box.current) as HTMLElement | null,
-    [plain],
-  );
-  const gutter = useRef<HTMLDivElement>(null);
-  const height = useRef(22);
-  const [view, setView] = useState({ first: 0, count: 60 });
-
-  const tell = useCallback(() => {
-    const element = scroller();
-    if (!element || !area.current) return;
-    const { place: at, onMove, wrap: broken } = latest.current;
-    at.top = element.scrollTop;
-    at.left = element.scrollLeft;
-    let top: number;
-    if (plain) {
-      const first = Math.floor(at.top / height.current);
-      const share = at.top / Math.max(1, element.scrollHeight);
-      top = 1 + (broken ? Math.floor(share * area.current.value.split('\n').length) : first);
-      const count = Math.ceil(element.clientHeight / height.current);
-      const from = Math.max(0, first - SPARE);
-      setView((old) => {
-        const above = old.first <= Math.max(0, first - SPARE / 2);
-        const below = old.first + old.count >= first + count + SPARE / 2;
-        return above && below ? old : { first: from, count: count + 2 * SPARE };
-      });
-    } else {
-      // The rows lie one under the other: half of them is left out with each look.
-      const rows = element.querySelector('.ed-paint')?.children ?? [];
-      let [low, high] = [0, rows.length - 1];
-      while (low < high) {
-        const middle = (low + high) >> 1;
-        const row = rows[middle] as HTMLElement;
-        if (row.offsetTop + row.offsetHeight > at.top + 4) high = middle;
-        else low = middle + 1;
-      }
-      top = low + 1;
-    }
-    at.line = top;
-    onMove({ top, caret: lineAt(area.current.value, at.start) });
-  }, [plain, scroller]);
-
-  const frame = useRef(0);
-  const soon = useCallback(() => {
-    cancelAnimationFrame(frame.current);
-    frame.current = requestAnimationFrame(tell);
-  }, [tell]);
-  useEffect(() => () => cancelAnimationFrame(frame.current), []);
-
-  /** Brings a line into view: near the top, or only as far as needed. */
-  const reveal = useCallback(
-    (line: number, near: boolean) => {
-      const element = scroller();
-      if (!element) return;
-      if (!plain) {
-        const row = element.querySelector('.ed-paint')?.children[line - 1] as
-          HTMLElement | undefined;
-        if (!row) return;
-        const { offsetTop: from, offsetHeight: high } = row;
-        const { scrollTop, clientHeight } = element;
-        if (near) {
-          if (from < scrollTop) element.scrollTop = from;
-          else if (from + high > scrollTop + clientHeight) {
-            element.scrollTop = from + high - clientHeight;
-          }
-        } else element.scrollTop = Math.max(0, from - 12);
-        return;
-      }
-      const all = area.current!.value.split('\n').length;
-      const at = latest.current.wrap
-        ? ((line - 1) / all) * element.scrollHeight
-        : (line - 1) * height.current;
-      const seen = at >= element.scrollTop && at < element.scrollTop + element.clientHeight - 40;
-      if (!near || !seen) element.scrollTop = near ? at - element.clientHeight / 2 : at;
-    },
-    [plain, scroller],
-  );
+  const { scroller, tell, soon, reveal, gutter, height, view } = useTextView({
+    area,
+    box,
+    plain,
+    latest,
+  });
 
   // Back in a text: where one was. Also after the kind of drawing changed.
   useLayoutEffect(() => {
@@ -168,7 +81,7 @@ export default function TextEditor(props: TextEditorProps) {
     element.scrollTop = place.top;
     element.scrollLeft = place.left;
     tell();
-  }, [place, scroller, tell]);
+  }, [height, place, scroller, tell]);
 
   useLayoutEffect(() => {
     const { place: kept } = latest.current;

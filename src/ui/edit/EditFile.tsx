@@ -5,7 +5,8 @@ import { languageOf } from '../content/kind';
 import { Icon } from '../shared/icons';
 import type { FileDiff } from './diffs';
 import type { Row } from './form';
-import { linesOf, marksOf } from '../diff/blocks';
+import { marksOf } from '../diff/blocks';
+import { withPlainEnds } from '../shared/lines';
 import type { Heading } from './names';
 import { OpenedContext } from './opened';
 import { PageView, type Goal } from './PageView';
@@ -44,13 +45,11 @@ export function EditFile(props: Props) {
   const language = useMemo(() => languageOf({ ...row, attachment: false }), [row]);
   // Of a new file every line is new, which nobody needs to be told.
   const marks = useMemo(
-    () =>
-      diff?.old
-        ? marksOf(linesOf(diff.old.content), linesOf(diff.now?.content ?? ''), diff.blocks)
-        : NO_MARKS,
+    () => (diff?.old ? marksOf(diff.before, diff.after, diff.blocks) : NO_MARKS),
     [diff],
   );
   const { write, step } = editor;
+  const text = useMemo(() => withPlainEnds(row.content), [row.content]);
   const opened = useContext(OpenedContext);
   const { files } = editor.form;
   useEffect(() => {
@@ -61,7 +60,7 @@ export function EditFile(props: Props) {
     <div className={side ? 'ed-both' : 'ed-one'}>
       <TextEditor
         key={row.id}
-        text={row.content}
+        text={text}
         language={language}
         label={`Text of ${row.filename || 'the file'}`}
         wrap={wrap}

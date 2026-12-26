@@ -1,12 +1,31 @@
 import { Link } from '../app/Link';
 import { back, to } from '../app/useRoute';
+import { partsOf } from '../shared/words';
 import type { Hits } from './useSearch';
+
+/** The limits of the server (`_search-query.ts`), which finds nothing beyond them. */
+const MAX_LENGTH = 2000;
+const MAX_WORDS = 50;
+
+function limitOf(query: string): string {
+  if (query.length > MAX_LENGTH)
+    return `Too long: at most ${MAX_LENGTH.toLocaleString('en-US')} characters`;
+  const words = Math.max(query.split(/\s+/).length, partsOf(query).length);
+  return words > MAX_WORDS ? `Too long: at most ${MAX_WORDS} words` : '';
+}
 
 export function Nothing({ hits, onAllTags }: { hits: Hits; onAllTags: () => void }) {
   const { query, tag, match } = hits;
+  const nothing = !match && !tag ? limitOf(query) || 'No word to search for' : '';
   return (
     <div className="sr-nothing">
-      <h2>{match || tag ? `Nothing for “${query}”` : 'No word to search for'}</h2>
+      <h2>
+        {nothing || (
+          <>
+            Nothing for “<bdi>{query}</bdi>”
+          </>
+        )}
+      </h2>
       <div className="t-acts">
         {tag && (
           <button type="button" className="t-btn main" onClick={onAllTags}>

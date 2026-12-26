@@ -24,7 +24,7 @@ import { diffFiles, wordsFor } from './diffs';
 import { BinaryFile, EditFile } from './EditFile';
 import { PlusMinus } from '../diff/Lines';
 import { FileTabs } from './FileTabs';
-import { formOf } from './form';
+import { formOf, wrongAmong } from './form';
 import { Head } from './Head';
 import { countOf } from '../diff/blocks';
 import { firstSentence, headingsOf } from './names';
@@ -37,6 +37,7 @@ import { StateField } from './StateField';
 import type { TextPlace } from './TextEditor';
 import { useEditor } from './useEditor';
 import { useKeyboardRoom } from './useKeyboardRoom';
+import { useSaveKey } from './useSaveKey';
 import './edit.css';
 
 type EditTab = 'page' | 'text' | 'changes' | 'details';
@@ -44,6 +45,7 @@ type EditTab = 'page' | 'text' | 'changes' | 'details';
 interface Props {
   stash?: Stash;
   template?: Stash;
+  slot?: string;
   fresh?: boolean;
   /** The stash was deleted while it is open here. */
   deleted?: boolean;
@@ -53,7 +55,7 @@ interface Props {
 const WIDE = 1000;
 const HIGH = 340;
 
-export function EditForm({ stash, template, fresh, deleted }: Props) {
+export function EditForm({ stash, template, slot, fresh, deleted }: Props) {
   const { width } = useApp();
   const phone = width === 'phone';
   const [tab, setTab] = useState<EditTab>('text');
@@ -78,6 +80,7 @@ export function EditForm({ stash, template, fresh, deleted }: Props) {
   const editor = useEditor({
     stash,
     template,
+    slot,
     fresh,
     deleted,
     pendingTags: () => tags.current?.commitPending() ?? [],
@@ -122,24 +125,15 @@ export function EditForm({ stash, template, fresh, deleted }: Props) {
   const save = async () => {
     const wrong = await editor.save();
     if (!wrong) return;
-    editor.setFront(wrong);
+    // Of two with one name the one that is written on.
+    const file = [row, ...form.files].find(
+      (it) => wrongAmong(form.files, it) && (it === row || it.id === wrong),
+    );
+    editor.setFront(file?.id ?? wrong);
+    setNaming(file?.id ?? 0);
     setTab('text');
   };
-  const latest = useRef({ save, ready: editor.ready });
-  useEffect(() => {
-    latest.current = { save, ready: editor.ready };
-  });
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 's')
-        return;
-      // Never the page of the browser, also when there is nothing to save.
-      event.preventDefault();
-      if (latest.current.ready) void latest.current.save();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  useSaveKey(editor.ready, save);
 
   const over = useDropped((files) => void editor.importFiles(files));
   const room = useKeyboardRoom();
@@ -242,6 +236,7 @@ export function EditForm({ stash, template, fresh, deleted }: Props) {
       <div className="ed-sheet" ref={sheet}>
         <Notes
           editor={editor}
+          naming={ofFile && !!naming}
           onSee={() => {
             setWhose('theirs');
             setTab('changes');

@@ -54,19 +54,42 @@ const EDGE = 8;
 const ITEMS =
   '[role^="menuitem"]:not([aria-disabled="true"], :disabled), input:not([type="file"], :disabled)';
 
+/**
+ * Within a part that is zoomed the pixels of a style are not those of the
+ * window, and browsers do not agree in which of the two they measure. So it is
+ * measured: the menu itself over the whole window, then 100 pixels less.
+ */
+function scaleOf(menu: HTMLElement): { pixel: number; window: number } {
+  const { style } = menu;
+  const width = () => menu.getBoundingClientRect().width;
+  style.cssText = 'inset:0;width:auto;height:auto;max-width:none;max-height:none';
+  const whole = width();
+  style.left = '100px';
+  const pixel = (whole - width()) / 100 || 1;
+  style.cssText = '';
+  return { pixel, window: whole / document.documentElement.clientWidth || 1 };
+}
+
 /** Below the button, above it when there is more room, always inside the window. */
 function place(menu: HTMLElement, button: HTMLElement, side: 'left' | 'right'): void {
+  const { scrollTop } = menu;
+  const { pixel, window: unit } = scaleOf(menu);
+  const [windowWidth, windowHeight] = [innerWidth * unit, innerHeight * unit];
   const at = button.getBoundingClientRect();
-  menu.style.maxHeight = '';
+  if (menu.getBoundingClientRect().width > windowWidth - 2 * EDGE) {
+    menu.style.maxWidth = `${(windowWidth - 2 * EDGE) / pixel}px`;
+  }
   const { width, height } = menu.getBoundingClientRect();
-  const below = innerHeight - at.bottom - GAP - EDGE;
+  const below = windowHeight - at.bottom - GAP - EDGE;
   const above = at.top - GAP - EDGE;
   const up = height > below && above > below;
-  menu.style.maxHeight = `${Math.max(120, up ? above : below)}px`;
+  menu.style.maxHeight = `${Math.max(120, up ? above : below) / pixel}px`;
   const top = up ? at.top - GAP - Math.min(height, above) : at.bottom + GAP;
   const left = side === 'right' ? at.right - width : at.left;
-  menu.style.top = `${Math.max(EDGE, top)}px`;
-  menu.style.left = `${Math.max(EDGE, Math.min(left, innerWidth - width - EDGE))}px`;
+  menu.style.top = `${Math.max(EDGE, top) / pixel}px`;
+  menu.style.left = `${Math.max(EDGE, Math.min(left, windowWidth - width - EDGE)) / pixel}px`;
+  // Measured without its height it has nothing to scroll.
+  menu.scrollTop = scrollTop;
 }
 
 export function Menu({ label, button, children, side, worded, className }: MenuProps) {
@@ -103,7 +126,9 @@ export function Menu({ label, button, children, side, worded, className }: MenuP
       setOpen(false);
     };
     // The page moved under it, or the keyboard of a phone came up.
-    const again = () => {
+    const again = (event: Event) => {
+      // Its own list may scroll.
+      if (menuEl.current?.contains(event.target as Node)) return;
       if (menuEl.current && buttonEl.current) {
         place(menuEl.current, buttonEl.current, side ?? 'left');
       }
@@ -203,7 +228,9 @@ export function MenuItem(props: ItemProps) {
   } as const;
   const inside = (
     <>
-      <span className="t-cut">{children}</span>
+      <span className="t-cut" dir="auto">
+        {children}
+      </span>
       {hint !== undefined && <small>{hint}</small>}
     </>
   );

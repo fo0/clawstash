@@ -84,14 +84,14 @@
   font-weight: 600;
 }
 .sr-name > span {
-  margin-left: 8px;
+  margin-left: 4px;
   font-size: 13px;
 }
 .sr-line {
   font-size: 13px;
 }
 .sr-line > em {
-  margin-right: 8px;
+  margin-right: 4px;
   color: var(--t-faint);
   font-style: normal;
 }

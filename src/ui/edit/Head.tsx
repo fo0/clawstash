@@ -44,6 +44,7 @@ export function Head({ editor }: { editor: Editor }) {
         {arrow}
         <input
           className="ed-name"
+          dir="auto"
           aria-label="Name"
           placeholder={name || 'Name'}
           maxLength={MAX_NAME}
@@ -63,8 +64,8 @@ export function Head({ editor }: { editor: Editor }) {
     <div className="ed-head">
       {arrow}
       <span className="ed-title" title={title}>
-        <b>{lead}</b>
-        {rest && <span>{` ${rest}`}</span>}
+        <b dir="auto">{lead}</b>
+        {rest && <span dir="auto">{` ${rest}`}</span>}
       </span>
       <button
         type="button"
@@ -76,7 +77,7 @@ export function Head({ editor }: { editor: Editor }) {
       >
         <Icon name={starred ? 'star-on' : 'star'} size={17} />
       </button>
-      <span className="ed-says t-cut" title={form.description}>
+      <span className="ed-says t-cut" dir="auto" title={form.description}>
         {form.description}
       </span>
       {draft}

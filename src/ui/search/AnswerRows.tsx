@@ -36,21 +36,25 @@ export function AnswerRows({ rows, words, at, now, onClick }: Props) {
             onClick={(event) => onClick(event, key)}
           >
             <span className="sr-says">
-              {(i === 0 || row.cells[0] !== name) && <b className="sr-thing">{says.name}</b>}
+              {(i === 0 || row.cells[0] !== name) && (
+                <b className="sr-thing" dir="auto">
+                  {says.name}
+                </b>
+              )}
               {says.pair && (
                 <span className="sr-pair">
-                  <s>{says.pair.old}</s> <b>{says.pair.now}</b>
+                  <s dir="auto">{says.pair.old}</s> <b dir="auto">{says.pair.now}</b>
                 </span>
               )}
               {says.cells.map(({ text, label, look }, n) => (
-                <span key={n} className={`sr-cell ${look === 'where' ? 'sr-code' : ''}`}>
-                  {label && <small>{label}</small>}
+                <span key={n} className={`sr-cell ${look === 'where' ? 'sr-code' : ''}`} dir="auto">
+                  {label && <small>{label} </small>}
                   {look === 'strong' ? <b>{text}</b> : text}
                 </span>
               ))}
             </span>
             <span className="sr-from">
-              <span className="t-cut">
+              <span className="t-cut" dir="auto">
                 {row.sign || row.name}
                 {row.ended && ' · ended'}
               </span>

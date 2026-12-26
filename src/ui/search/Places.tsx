@@ -60,9 +60,11 @@ export function Places({ id, stash, places, words, spot, all, onAll, onClick }: 
           title={`${place.file}:${place.line}`}
           onClick={(event) => onClick(event, place)}
         >
-          <span className="sr-file">{file}</span>
+          <span className="sr-file" dir="auto">
+            {file}
+          </span>
           <span className="sr-no">{place.line}</span>
-          <span className="sr-text t-cut">
+          <span className="sr-text t-cut" dir="auto">
             <Marked text={text} words={words} />
           </span>
         </Link>

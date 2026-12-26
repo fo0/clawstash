@@ -1,4 +1,5 @@
 import { pluralize } from '../../utils/format';
+import { withPlainEnds } from '../shared/lines';
 import { fieldsChanged, sameFile, type Field, type Form, type Row } from './form';
 import { blocksOf, countOf, linesChanged, linesOf, type Block, type Count } from '../diff/blocks';
 
@@ -22,14 +23,16 @@ export interface FileDiff {
 const isText = (row: Row | undefined) => row?.encoding !== 'base64';
 const NONE: Count = { plus: 0, less: 0 };
 
+/** Lines as the field shows them; other line ends alone are no other lines. */
+const shown = (row: Row | undefined) => withPlainEnds(row?.content ?? '');
 /** The empty line behind the last break is a place for the caret, no line of a new file. */
-const whole = (row: Row | undefined) => linesOf((row?.content ?? '').replace(/\r?\n$/, ''));
+const whole = (row: Row | undefined) => linesOf(shown(row).replace(/\n$/, ''));
 
 function diffOf(old: Row | undefined, now: Row | undefined): FileDiff {
   const row = (now ?? old)!;
   const lines = isText(old) && isText(now) && old?.content !== now?.content;
   const [before, after] =
-    old && now ? [linesOf(old.content), linesOf(now.content)] : [whole(old), whole(now)];
+    old && now ? [linesOf(shown(old)), linesOf(shown(now))] : [whole(old), whole(now)];
   const blocks = lines ? blocksOf(before, after) : [];
   return {
     id: row.id,

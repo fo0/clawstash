@@ -51,7 +51,9 @@ export function ReaderFiles({ stash: { files }, spot, places, onSpot }: Props) {
             worded
             button={(props) => (
               <button {...props} className="sr-chip on" title={front}>
-                <span className="t-cut">{front}</span>
+                <span className="t-cut" dir="auto">
+                  {front}
+                </span>
                 <Icon name="down" size={14} />
               </button>
             )}
@@ -79,7 +81,9 @@ export function ReaderFiles({ stash: { files }, spot, places, onSpot }: Props) {
               title={filename}
               onClick={() => open(filename)}
             >
-              <span className="t-cut">{filename}</span>
+              <span className="t-cut" dir="auto">
+                {filename}
+              </span>
             </button>
           ))
         )}

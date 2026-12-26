@@ -1,5 +1,6 @@
 import { isAttachmentFile } from '../../utils/attachment';
 import { languageOf } from '../content/kind';
+import { withPlainEnds } from '../shared/lines';
 import type { Row } from './form';
 
 export interface Heading {
@@ -24,18 +25,20 @@ const plain = (text: string): string =>
 export function headingsOf(text: string): Heading[] {
   const out: Heading[] = [];
   let fence = '';
-  text.split('\n').forEach((line, i) => {
-    const mark = FENCE.exec(line)?.[1];
-    if (fence) {
-      if (mark?.startsWith(fence) && line.trim() === mark) fence = '';
-    } else if (mark) {
-      fence = mark;
-    } else {
-      const found = ATX.exec(line);
-      const words = found && plain(found[2]!);
-      if (words) out.push({ text: words, level: found[1]!.length, line: i + 1 });
-    }
-  });
+  withPlainEnds(text)
+    .split('\n')
+    .forEach((line, i) => {
+      const mark = FENCE.exec(line)?.[1];
+      if (fence) {
+        if (mark?.startsWith(fence) && line.trim() === mark) fence = '';
+      } else if (mark) {
+        fence = mark;
+      } else {
+        const found = ATX.exec(line);
+        const words = found && plain(found[2]!);
+        if (words) out.push({ text: words, level: found[1]!.length, line: i + 1 });
+      }
+    });
   return out;
 }
 

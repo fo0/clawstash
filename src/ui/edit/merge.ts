@@ -1,27 +1,76 @@
 import type { Stash } from '../../types';
 import { fieldsChanged, formOf, orBlank, sameFile, type Form, type Row } from './form';
-import { blocksOf } from '../diff/blocks';
+import { blocksOf, type Block } from '../diff/blocks';
+
+/** A changed stretch of the old text; lines replaced one for one are a stretch each. */
+const stretches = (was: readonly string[], now: readonly string[]): Block[] =>
+  blocksOf(was, now).flatMap((block) =>
+    block.less === block.plus
+      ? Array.from({ length: block.less }, (_, i) => ({
+          from: block.from + i,
+          less: 1,
+          to: block.to + i,
+          plus: 1,
+        }))
+      : block,
+  );
+
+/** The old lines from `from` to `to` as one side has them. */
+function linesIn(
+  was: readonly string[],
+  now: readonly string[],
+  blocks: readonly Block[],
+  [from, to]: [number, number],
+): string[] {
+  const out: string[] = [];
+  let at = from;
+  for (const block of blocks) {
+    out.push(...was.slice(at, block.from), ...now.slice(block.to, block.to + block.plus));
+    at = block.from + block.less;
+  }
+  return [...out, ...was.slice(at, to)];
+}
 
 /**
- * Both changes of a text put together, or null when they touch the same place.
- * Lines side by side count as the same place: nobody can say which goes first.
+ * Both changes of a text put together, stretch by stretch. Mine stays where both
+ * changed the same lines or put something in at the same spot; `clash` says so.
  */
-export function mergeText(base: string, mine: string, theirs: string): string | null {
+export function mergeText(
+  base: string,
+  mine: string,
+  theirs: string,
+): { text: string; clash: boolean } {
+  // A "\r" stays with its line.
   const was = base.split('\n');
   const sides = [mine.split('\n'), theirs.split('\n')] as const;
   const blocks = sides
-    .flatMap((now, side) => blocksOf(was, now).map((block) => ({ ...block, now, side })))
+    .flatMap((now, side) => stretches(was, now).map((block) => ({ ...block, side })))
     .sort((a, b) => a.from - b.from || a.less - b.less);
-  const out: string[] = [];
+  const out: string[][] = [];
+  let clash = false;
   let at = 0;
-  let last = { end: -1, side: -1 };
-  for (const { from, less, to, plus, now, side } of blocks) {
-    if (side !== last.side && from <= last.end) return null;
-    out.push(...was.slice(at, from), ...now.slice(to, to + plus));
-    at = from + less;
-    last = { end: at, side };
+  for (let i = 0; i < blocks.length;) {
+    const { from } = blocks[i]!;
+    let end = from;
+    const group: typeof blocks = [];
+    // Lines side by side are two places. Two insertions at one spot are the same.
+    do {
+      const block = blocks[i++]!;
+      group.push(block);
+      end = Math.max(end, block.from + block.less);
+    } while (
+      i < blocks.length &&
+      (blocks[i]!.from < end || (end === from && blocks[i]!.less === 0 && blocks[i]!.from === end))
+    );
+    const [my, their] = sides.map((now, side) => {
+      const own = group.filter((block) => block.side === side);
+      return own.length > 0 ? linesIn(was, now, own, [from, end]) : null;
+    });
+    if (my && their && my.join('\n') !== their.join('\n')) clash = true;
+    out.push(was.slice(at, from), my ?? their ?? []);
+    at = end;
   }
-  return [...out, ...was.slice(at)].join('\n');
+  return { text: [...out, was.slice(at)].flat().join('\n'), clash };
 }
 
 /** Something new was stored since `base`: another version, or other notes beside it. */
@@ -60,11 +109,13 @@ function mergeRow(base: Row, mine: Row, theirs: Row): { row: Row; clash: boolean
     encoding: one('encoding'),
   };
   const texts = [base, mine, theirs].every((it) => it.encoding === 'utf8');
-  const content =
-    texts && mine.content !== base.content && theirs.content !== base.content
-      ? mergeText(base.content, mine.content, theirs.content)
-      : null;
-  return { row: { ...row, content: content ?? one('content') }, clash };
+  if (texts && mine.content !== base.content && theirs.content !== base.content) {
+    const merged = mergeText(base.content, mine.content, theirs.content);
+    return { row: { ...row, content: merged.text }, clash: clash || merged.clash };
+  }
+  // First: it says whether there is a clash.
+  const content = one('content');
+  return { row: { ...row, content }, clash };
 }
 
 function mergeFiles(base: Row[], mine: Row[], theirs: Row[], both: string[]): Row[] {

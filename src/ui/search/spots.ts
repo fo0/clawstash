@@ -1,6 +1,7 @@
 import type { StashFile } from '../../types';
 import { isAttachmentFile } from '../../utils/attachment';
 import { plain, reach } from './passage';
+import { startOf } from '../shared/lines';
 import { patternIn } from '../shared/words';
 
 /** A line of a file, counted from 1; 0 is the file as a whole. */
@@ -52,17 +53,6 @@ export function findPlaces(
     const once = new Map(more.map(({ line }) => [line, { file: filename, line }]));
     return [...places, ...once.values()].sort((a, b) => a.line - b.line);
   });
-}
-
-/** Where line `line` starts, or the end of the text. */
-function startOf(content: string, line: number): number {
-  let at = 0;
-  for (let n = 1; n < line; n++) {
-    const next = content.indexOf('\n', at);
-    if (next < 0) return content.length;
-    at = next + 1;
-  }
-  return at;
 }
 
 /** A line may be megabytes long: only this much around the word is read. */

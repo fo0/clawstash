@@ -99,8 +99,7 @@ function ReaderHead({ stash, spot, now, onOpen }: HeadProps) {
     <div className="sr-top">
       <div className="sr-head">
         <Link to={open} data-key="open" hit className="sr-title" title={title} onClick={onOpen}>
-          <b>{lead}</b>
-          {rest && <span>{rest}</span>}
+          <b dir="auto">{lead}</b> {rest && <span dir="auto">{rest}</span>}
         </Link>
         <span className="sr-age" title={full(updated)}>
           v{version} · {ago(updated, now)}
@@ -161,7 +160,7 @@ function Ties({ id }: { id: string }) {
           title={tie.name}
           className={tie.ended ? 'sr-tie off' : 'sr-tie'}
         >
-          <b>{tie.sign || tie.name}</b>
+          <b dir="auto">{tie.sign || tie.name}</b>
           <small>{tie.id === context?.belongs?.id ? context.belongs.why : tie.why}</small>
         </Link>
       ))}

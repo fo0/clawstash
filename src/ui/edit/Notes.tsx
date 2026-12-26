@@ -22,8 +22,15 @@ function Note({
 
 const when = (time: string) => (ago(time) === 'now' ? 'just now' : `${ago(time)} ago`);
 
+interface Props {
+  editor: Editor;
+  /** The name of a file is being written: what is wrong with it stands there. */
+  naming: boolean;
+  onSee: () => void;
+}
+
 /** What needs a decision before one goes on, above every tab; it stays until it is made. */
-export function Notes({ editor, onSee }: { editor: Editor; onSee: () => void }) {
+export function Notes({ editor, naming, onSee }: Props) {
   const { base, offer, theirs, gone, notes, problem } = editor;
   useMinute();
   const draftTime = offer ? new Date(offer.draft.savedAt).toISOString() : '';
@@ -86,7 +93,7 @@ export function Notes({ editor, onSee }: { editor: Editor; onSee: () => void }) 
             </>
           }
         >
-          <button type="button" className="t-btn ghost" onClick={editor.discard}>
+          <button type="button" className="t-btn ghost" onClick={() => editor.discard(offer)}>
             Discard
           </button>
           <button type="button" className="t-btn" onClick={() => void editor.restore(offer)}>
@@ -94,11 +101,13 @@ export function Notes({ editor, onSee }: { editor: Editor; onSee: () => void }) 
           </button>
         </Note>
       )}
-      {problem && <Note lines={<b>{problem}</b>} />}
+      {problem && !naming && <Note lines={<b dir="auto">{problem}</b>} />}
       {notes.length > 0 && (
         <Note
           lines={notes.map((note) => (
-            <p key={note}>{note}</p>
+            <p key={note} dir="auto">
+              {note}
+            </p>
           ))}
         >
           <button

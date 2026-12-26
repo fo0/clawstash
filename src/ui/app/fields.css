@@ -69,12 +69,6 @@
     color: var(--t-muted);
     pointer-events: none;
   }
-  .t-pick.t-bare {
-    border-color: transparent;
-  }
-  .t-pick.t-bare:hover {
-    background: var(--t-raise2);
-  }
   /* A switch with its word: <button role="switch" aria-checked class="t-toggle"><i class="t-sw on" /> Wrap */
   .t-toggle {
     display: inline-flex;
@@ -119,36 +113,6 @@
   .t-sw.on::after {
     background: var(--t-on-ink);
     transform: translateX(11px);
-  }
-  .t-stepper {
-    display: inline-flex;
-    align-items: center;
-    height: 32px;
-    font-size: 13.5px;
-  }
-  .t-stepper > b {
-    min-width: 32px;
-    padding: 0 8px;
-    font-weight: 600;
-    font-variant-numeric: tabular-nums;
-    text-align: center;
-  }
-  .t-step {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border: 1px solid var(--t-line);
-    border-radius: var(--t-r);
-  }
-  .t-step:hover {
-    background: var(--t-raise2);
-    border-color: var(--t-faint);
-  }
-  .t-step[aria-disabled='true'] {
-    background: none;
-    border-color: var(--t-line2);
-    color: var(--t-line);
   }
   /* A filter with its count: <button class="t-filter on">Changed <b>12</b> */
   .t-filter {
@@ -238,38 +202,6 @@
   .t-chip:hover svg {
     color: var(--t-text);
   }
-  /* Key and value of metadata in one frame: <b> is the value. */
-  .t-pair {
-    display: inline-flex;
-    align-items: center;
-    height: 28px;
-    border: 1px solid var(--t-line);
-    border-radius: var(--t-r);
-    color: var(--t-muted);
-    font-size: 13px;
-  }
-  .t-pair > b {
-    color: var(--t-text);
-    font-weight: 600;
-  }
-  .t-pair > input {
-    box-sizing: content-box;
-    min-width: 0;
-    height: 100%;
-    padding: 0 0 0 8px;
-    border: 0;
-    background: none;
-  }
-  .t-pair > button {
-    display: grid;
-    place-items: center;
-    width: 22px;
-    height: 100%;
-    color: var(--t-faint);
-  }
-  .t-pair > button:hover {
-    color: var(--t-text);
-  }
   .t-kbd {
     padding: 0 5px;
     border: 1px solid var(--t-line);
@@ -288,9 +220,7 @@
     .t-seg,
     .t-seg.t-small,
     .t-filter,
-    .t-chip,
-    .t-pair,
-    .t-stepper {
+    .t-chip {
       height: 44px;
     }
     /* The frame is drawn over the buttons, so they have the full height. */
@@ -303,13 +233,6 @@
       min-height: 44px;
       /* Below 16 px an iPhone zooms into the field. */
       font-size: 16px;
-    }
-    .t-step {
-      width: 44px;
-      height: 44px;
-    }
-    .t-pair > button {
-      width: 40px;
     }
   }
 }

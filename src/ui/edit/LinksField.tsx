@@ -65,7 +65,7 @@ export function LinksField({ links, self, onChange }: Props) {
       {links.map((link) => (
         <div key={`${link.as} ${link.to}`} className="ed-link">
           <small>{KINDS[link.as]}</small>
-          <Link className="t-cut" to={to.stash(link.to)} title={link.name}>
+          <Link className="t-cut" dir="auto" to={to.stash(link.to)} title={link.name}>
             {link.name}
           </Link>
           <button
@@ -132,7 +132,9 @@ export function LinksField({ links, self, onChange }: Props) {
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => add(hit)}
               >
-                <span className="t-cut">{hit.name || 'Untitled'}</span>
+                <span className="t-cut" dir="auto">
+                  {hit.name || 'Untitled'}
+                </span>
               </button>
             ))}
           </div>

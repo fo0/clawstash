@@ -22,7 +22,9 @@ function Toast({ notice, stays = false }: { notice: Notice; stays?: boolean }) {
       onFocus={() => setHeld(true)}
       onBlur={() => setHeld(false)}
     >
-      <span title={text}>{text}</span>
+      <span title={text} dir="auto">
+        {text}
+      </span>
       {undo && (
         <button
           type="button"

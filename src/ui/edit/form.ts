@@ -226,6 +226,10 @@ export function wrongName(filename: string): string {
   return '';
 }
 
+/** What is wrong with the name of a file among the others, or ''. */
+export const wrongAmong = (files: readonly Row[], row: Row): string =>
+  twiceNamed(files).has(row.filename.trim()) ? 'Two files have this name' : wrongName(row.filename);
+
 export interface Problem {
   text: string;
   /** The file it is about. */

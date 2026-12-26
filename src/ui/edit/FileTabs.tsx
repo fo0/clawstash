@@ -12,7 +12,8 @@ import { Menu, MenuItem, MenuLine } from '../shared/Menu';
 import { useSize } from '../shared/useSize';
 import type { FileDiff } from './diffs';
 import { FileItems } from './FileMenu';
-import { MAX_FILENAME, MAX_FILES, twiceNamed, wrongName, type Row } from './form';
+import { MAX_FILES, wrongAmong, type Row } from './form';
+import { NameField } from './NameField';
 import type { Editor } from './useEditor';
 
 interface Props {
@@ -31,7 +32,6 @@ interface Props {
 export function FileTabs({ editor, diffs, menu, readOnly, naming, onNaming }: Props) {
   const { form, front, setFront, importFiles, replaceFile, addNew, reading } = editor;
   const { files } = form;
-  const twice = twiceNamed(files);
   const row = files.find((it) => it.id === front)!;
   const importer = useRef<HTMLInputElement>(null);
   const attacher = useRef<HTMLInputElement>(null);
@@ -58,15 +58,36 @@ export function FileTabs({ editor, diffs, menu, readOnly, naming, onNaming }: Pr
   const tools = readOnly ? 0 : TOOLS;
   const tight = menu || (!!size && need.key === key && need.width > size.width - tools);
 
-  const wrongOf = (it: Row) =>
-    twice.has(it.filename.trim()) ? 'Two files have this name' : wrongName(it.filename);
+  // The field is gone with the name: the focus goes on into a new file, else to the tab.
+  const added = useRef(0);
+  const goOn = useRef<'' | 'text' | 'tab'>('');
+  useLayoutEffect(() => {
+    if (naming || !goOn.current) return;
+    const text = goOn.current === 'text' && box.current?.closest('.ed')?.querySelector('.ed-area');
+    const tab = box.current?.querySelector('.ed-chip.on, .ed-pick');
+    ((text || tab) as HTMLElement | null)?.focus({ preventScroll: true });
+    goOn.current = '';
+  }, [naming]);
+
+  const wrongOf = (it: Row) => wrongAmong(files, it);
+  const named = files.find((it) => it.id === naming);
   const countOf = (it: Row) => diffs.find((diff) => diff.id === it.id && diff.old)?.count;
-  const input = (
+  const input = named && (
     <NameField
       key={naming}
-      row={files.find((it) => it.id === naming)}
-      onDone={(name) => {
-        if (name) editor.rename(naming, name);
+      name={named.filename}
+      whole={added.current === naming}
+      wrongOf={(filename) =>
+        wrongAmong(
+          files.map((it) => (it === named ? { ...it, filename } : it)),
+          { ...named, filename },
+        )
+      }
+      onDone={(name, how) => {
+        if (name !== null && name !== named.filename) editor.rename(naming, name);
+        const isNew = added.current === naming;
+        goOn.current = how === 'left' ? '' : how === 'enter' && isNew ? 'text' : 'tab';
+        added.current = 0;
         onNaming(0);
       }}
     />
@@ -89,13 +110,16 @@ export function FileTabs({ editor, diffs, menu, readOnly, naming, onNaming }: Pr
       <button
         key={it.id}
         type="button"
+        data-focus={`file-${it.id}`}
         className={`ed-chip ${it.id === front ? 'on' : ''} ${!readOnly && wrongOf(it) ? 'ed-wrong' : ''}`}
         aria-current={it.id === front || undefined}
         title={(!readOnly && wrongOf(it)) || it.filename}
         onClick={() => setFront(it.id)}
         onDoubleClick={() => !readOnly && onNaming(it.id)}
       >
-        <span className="t-cut">{it.filename || 'No name'}</span>
+        <span className="t-cut" dir="auto">
+          {it.filename || 'No name'}
+        </span>
         <PlusMinus count={countOf(it)} />
       </button>
     ),
@@ -114,10 +138,13 @@ export function FileTabs({ editor, diffs, menu, readOnly, naming, onNaming }: Pr
             button={(props) => (
               <button
                 {...props}
+                data-focus={`file-${front}`}
                 className={`t-btn ghost ed-pick ${wrongOf(row) ? 'ed-wrong' : ''}`}
                 title={wrongOf(row) || row.filename}
               >
-                <span className="t-cut">{row.filename || 'No name'}</span>
+                <span className="t-cut" dir="auto">
+                  {row.filename || 'No name'}
+                </span>
                 <PlusMinus count={countOf(row)} />
                 <Icon name="down" size={14} />
               </button>
@@ -152,7 +179,10 @@ export function FileTabs({ editor, diffs, menu, readOnly, naming, onNaming }: Pr
             </button>
           )}
         >
-          <MenuItem disabled={files.length >= MAX_FILES} onSelect={() => onNaming(addNew())}>
+          <MenuItem
+            disabled={files.length >= MAX_FILES}
+            onSelect={() => onNaming((added.current = addNew()))}
+          >
             New file
           </MenuItem>
           <MenuItem onSelect={() => importer.current?.click()}>Import files</MenuItem>
@@ -216,43 +246,3 @@ const Picker = ({ name, ref, single, onPick }: PickerProps) => (
     }}
   />
 );
-
-/** Enter or a click elsewhere takes the name, Esc leaves the old one. */
-function NameField({ row, onDone }: { row?: Row; onDone: (name: string) => void }) {
-  const field = useRef<HTMLInputElement>(null);
-  const [name, setName] = useState(row?.filename ?? '');
-  const done = useRef(false);
-  const end = (value: string) => {
-    if (done.current) return;
-    done.current = true;
-    onDone(value);
-  };
-  useLayoutEffect(() => {
-    const dot = field.current!.value.lastIndexOf('.');
-    // After the menu gave the focus back to its button.
-    const timer = setTimeout(() => {
-      field.current?.focus();
-      field.current?.setSelectionRange(0, dot > 0 ? dot : -1);
-    });
-    return () => clearTimeout(timer);
-  }, []);
-  return (
-    <input
-      ref={field}
-      className="t-in ed-naming"
-      aria-label="File name"
-      maxLength={MAX_FILENAME}
-      value={name}
-      autoCapitalize="off"
-      autoComplete="off"
-      spellCheck={false}
-      onChange={(event) => setName(event.target.value)}
-      onBlur={() => end(name.trim())}
-      onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing) return;
-        if (event.key === 'Enter') end(name.trim());
-        if (event.key === 'Escape') end('');
-      }}
-    />
-  );
-}
