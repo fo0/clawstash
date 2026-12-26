@@ -1,0 +1,390 @@
+/* The tabs Changes and Versions of a stash. The lines themselves: app/changes.css. */
+.sv {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.sv-main {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.sv-main.sv-two {
+  flex-direction: row;
+}
+.sv-scroll {
+  flex: 1;
+  padding: 0 32px;
+}
+/* There is more below. */
+.sv-scroll::after {
+  content: '';
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  display: block;
+  height: 32px;
+  margin: -32px -8px 0;
+  background: linear-gradient(transparent, var(--t-raise));
+  pointer-events: none;
+}
+.sv-scroll:focus-visible {
+  outline-offset: -2px;
+}
+
+.sv-compare,
+.sv-whole {
+  padding-bottom: 32px;
+}
+
+/* === Changes: one line above the text === */
+.sv-bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 14px;
+  min-height: 44px;
+  padding: 7px 18px 0 32px;
+  color: var(--t-muted);
+  font-size: 14px;
+}
+.sv-values {
+  display: inline-flex;
+  flex: 0 1 auto;
+  gap: 10px;
+  min-width: 0;
+  color: var(--t-text);
+}
+.sv-steps {
+  display: inline-flex;
+  align-items: center;
+}
+.sv-steps > b {
+  min-width: 82px;
+  color: var(--t-text);
+  font-size: 13.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* === What differs === */
+.sv-field {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  gap: 12px;
+  max-width: 900px;
+  margin: 0 -8px;
+  padding: 6px 8px;
+  border-radius: var(--t-r);
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+.sv-field > span {
+  color: var(--t-faint);
+  font-size: 13px;
+  line-height: 22px;
+}
+.sv-field > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.sv-field > div > :is(s, b) {
+  display: block;
+}
+.sv-field.slim > div > :is(s, b) {
+  display: inline;
+  margin-right: 8px;
+}
+.sv-field s {
+  color: var(--t-del);
+  text-decoration-thickness: 1px;
+}
+.sv-field b {
+  color: var(--t-add);
+  font-weight: 500;
+}
+/* Where the reader stopped with "Next change". */
+.sv-scroll [data-at] {
+  box-shadow: inset 3px 0 var(--t-text);
+}
+
+.sv-file {
+  padding-bottom: 14px;
+}
+.sv-file-head {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  background: var(--t-raise);
+  color: var(--t-muted);
+  font-size: 13px;
+}
+.sv-file-head > b {
+  font-weight: 600;
+}
+.sv-file-head > small {
+  color: var(--t-faint);
+  font-size: 12.5px;
+}
+.sv-file-head .t-ib {
+  width: 28px;
+  height: 28px;
+}
+.sv-file-head .t-ib[aria-pressed='true'] {
+  background: var(--t-raise3);
+  color: var(--t-text);
+}
+.sv-file .t-lines {
+  margin: 0 -8px;
+  font-size: 13.5px;
+  line-height: 22px;
+}
+.sv-binary {
+  color: var(--t-muted);
+  font-size: 14px;
+}
+.sv-over {
+  margin: 6px 0 0 34px;
+}
+.sv-calm {
+  padding: 14px 0;
+  color: var(--t-muted);
+}
+.sv-whole {
+  max-width: 900px;
+}
+
+/* === The list === */
+.sv-list {
+  flex: none;
+  width: 340px;
+  padding: 14px 12px 12px 16px;
+}
+.sv-row {
+  display: grid;
+  grid-template-columns: 34px 112px minmax(0, 1fr) 42px;
+  align-items: center;
+  gap: 12px;
+  height: 30px;
+  padding: 0 0 0 16px;
+  border-radius: 2px;
+  color: var(--t-muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.sv-row:hover {
+  background: var(--t-raise2);
+}
+.sv-row.on {
+  background: var(--t-raise3);
+  color: var(--t-text);
+}
+.sv-row:focus-visible {
+  outline-offset: -2px;
+}
+.sv-row > b {
+  color: var(--t-text);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.sv-when {
+  white-space: nowrap;
+}
+.sv-words {
+  font-size: 13px;
+  text-align: right;
+}
+.sv-by {
+  color: var(--t-faint);
+  font-size: 13px;
+}
+.sv-row.on > .sv-by {
+  color: var(--t-muted);
+}
+.sv-end {
+  padding: 10px 16px;
+  color: var(--t-faint);
+  font-size: 13px;
+}
+
+/* === The chosen version === */
+.sv-pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.sv-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 18px 8px 24px;
+}
+.sv-head > h2 {
+  font-size: 23px;
+  font-weight: 800;
+  line-height: 32px;
+  letter-spacing: -0.035em;
+  outline: 0;
+}
+.sv-meta {
+  color: var(--t-muted);
+  font-size: 13.5px;
+}
+.sv-against {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+.sv-from {
+  height: 28px;
+  padding: 0 8px;
+}
+.sv-tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+.sv-current {
+  min-width: 68px;
+  color: var(--t-faint);
+  font-size: 13.5px;
+  text-align: center;
+}
+.sv-restore {
+  height: 28px;
+}
+.sv-pane > .sv-scroll {
+  padding: 0 32px 0 24px;
+}
+
+@container app (width < 1100px) {
+  .sv-list {
+    width: 236px;
+    padding-left: 8px;
+  }
+  .sv-row {
+    grid-template-columns: 34px minmax(0, 1fr) 42px;
+    gap: 8px;
+    padding-left: 10px;
+  }
+  .sv-words {
+    display: none;
+  }
+  .sv-head {
+    flex-wrap: wrap;
+    padding: 12px 10px 6px 12px;
+  }
+  .sv-pane > .sv-scroll {
+    padding: 0 16px 0 12px;
+  }
+}
+@container app (width < 700px) {
+  .sv-scroll,
+  .sv-pane > .sv-scroll {
+    padding: 0 16px;
+  }
+  .sv-bar {
+    gap: 0 10px;
+    padding: 4px 4px 4px 16px;
+  }
+  /* Each file has both of its own. */
+  .sv-bar > .t-pm,
+  .sv-all {
+    display: none;
+  }
+  .sv-values {
+    order: 9;
+    flex-basis: 100%;
+    padding: 2px 12px 6px 0;
+  }
+  .sv-field {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    font-size: 16px;
+  }
+  .sv-file-head {
+    height: 46px;
+  }
+  .sv-file-head .t-ib {
+    width: 44px;
+    height: 44px;
+  }
+  .sv-file .t-no {
+    width: 34px;
+    padding-right: 8px;
+  }
+  .sv-file .t-tx {
+    padding-right: 8px;
+  }
+  .sv-over {
+    margin-left: 0;
+  }
+
+  /* The list alone, every row for the thumb. */
+  .sv-list {
+    width: 100%;
+    padding: 0;
+  }
+  .sv-row {
+    grid-template-columns: 34px 112px minmax(0, 1fr) 42px;
+    gap: 12px;
+    height: 46px;
+    padding: 0 10px 0 16px;
+    border-bottom: 1px solid var(--t-line2);
+    border-radius: 0;
+    font-size: 15px;
+  }
+  .sv-words {
+    display: block;
+  }
+  .sv-head {
+    gap: 4px 8px;
+    padding: 4px 4px 8px;
+  }
+  .sv-meta {
+    flex: 1;
+  }
+  .sv-tools {
+    order: 8;
+    flex: 1 0 100%;
+    margin: 0;
+    padding: 0 12px;
+  }
+  .sv-tools > .t-seg {
+    flex: 1;
+    height: 44px;
+  }
+  .sv-tools > .t-seg > .t-seg-b {
+    flex: 1;
+    text-align: center;
+    height: 100%;
+  }
+  .sv-restore,
+  .sv-from {
+    height: 44px;
+  }
+  .sv-head {
+    padding-bottom: 0;
+  }
+  .sv-against {
+    order: 9;
+    flex: 1 0 100%;
+    padding: 0 12px 0 4px;
+  }
+}
