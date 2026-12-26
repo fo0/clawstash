@@ -57,6 +57,7 @@ clawstash/
 │   ├── deployment.md           # Docker, production, CI/CD, GHCR setup
 │   ├── authentication.md       # Admin login, API tokens, scopes, security
 │   ├── backup.md               # GitHub backup feature: setup, sync semantics, security
+│   ├── html-preview-copy.md    # Copy buttons in stored HTML reports, their browser acceptance
 │   ├── openclaw-onboarding-prompt.md  # Copy-paste onboarding prompt for OpenClaw agents
 │   ├── ARCHITECTURE.mmd        # Mermaid source of the architecture diagram
 │   ├── ARCHITECTURE.svg        # Rendered from it (command: CLAUDE.md -> Commands)
@@ -82,7 +83,7 @@ clawstash/
 │       └── branch-cleanup.yml  # Manual dispatch: deletes merged branches (repo-housekeeping)
 ├── scripts/
 │   ├── generate-build-info.js  # Prebuild script: generates build metadata (git branch, commit, date)
-│   └── verify-html-preview-copy.mjs  # Opt-in browser acceptance of the HTML preview's copy buttons (README.md)
+│   └── verify-html-preview-copy.mjs  # Opt-in browser acceptance of the HTML preview's copy buttons (docs/html-preview-copy.md)
 ├── public/                     # Next.js static assets
 ├── src/
 │   ├── middleware.ts            # Next.js middleware (CORS, security headers) for requests without a body
