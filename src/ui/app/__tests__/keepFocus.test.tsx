@@ -45,6 +45,18 @@ describe('the focus of an element that goes away', () => {
     expect(now()).toBe(button('new'));
   });
 
+  it('is kept for what had it before this began', async () => {
+    document.body.innerHTML =
+      '<div><main><h1 tabindex="-1">Screen</h1><button>first</button></main></div>';
+    button('first').focus();
+    const stop = keepFocus(document.querySelector('div')!);
+    button('first').remove();
+    await settled();
+    expect(now()?.textContent).toBe('Screen');
+    stop();
+    document.body.replaceChildren();
+  });
+
   it('goes to the nearest container, which stays out of the Tab order', async () => {
     const form = (more: ReactNode) => (
       <Page>

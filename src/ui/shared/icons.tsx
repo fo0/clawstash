@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 /**
- * The icons of the new GUI, drawn in the colour of the text.
+ * The icons of the GUI, drawn in the colour of the text.
  *
  *     <button className="t-ib" aria-label="Copy" title="Copy"><Icon name="copy" /></button>
  *

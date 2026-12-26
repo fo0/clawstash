@@ -16,8 +16,6 @@ const GROW_LOOP_WINDOW_MS = 1000;
 interface Props {
   srcDoc: string;
   title: string;
-  /** While maximized the CSS fills the dialog box; the measured height is not applied. */
-  maximized: boolean;
 }
 
 /**
@@ -34,7 +32,7 @@ interface Props {
  * sandbox flags. NEVER add `allow-scripts` next to `allow-same-origin`: the
  * combination lets the framed page remove its own sandbox.
  */
-export default function HtmlPreview({ srcDoc, title, maximized }: Props) {
+export default function HtmlPreview({ srcDoc, title }: Props) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState<number | null>(null);
   const heightRef = useRef<number | null>(null);
@@ -111,7 +109,7 @@ export default function HtmlPreview({ srcDoc, title, maximized }: Props) {
       srcDoc={srcDoc}
       title={title}
       onLoad={handleLoad}
-      style={!maximized && height !== null ? { height: `${height}px` } : undefined}
+      style={height !== null ? { height: `${height}px` } : undefined}
     />
   );
 }

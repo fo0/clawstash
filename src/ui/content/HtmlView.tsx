@@ -82,7 +82,7 @@ export function HtmlView({ name, text, words }: { name: string; text: string; wo
   // `load` does not bubble, but it can be caught on its way down.
   return (
     <div className="in-page" ref={ref} onLoadCapture={mark}>
-      <HtmlPreview srcDoc={srcDoc} title={`Preview of ${name}`} maximized={false} />
+      <HtmlPreview srcDoc={srcDoc} title={`Preview of ${name}`} />
     </div>
   );
 }

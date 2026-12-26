@@ -157,7 +157,7 @@ describe('order and filter', () => {
     expect(url()).toBe('/?view=table&sort=size&dir=asc');
     expect(head('Size').getAttribute('aria-sort')).toBe('ascending');
     expect(head('Updated').getAttribute('aria-sort')).toBe('none');
-    expect(localStorage.getItem('clawstash_sort')).toBe('size');
+    expect(localStorage.getItem('clawstash_sort')).toBe('{"sort":"size","dir":"asc"}');
   });
 
   it('filters by a tag that was typed, and × shows all again', async () => {

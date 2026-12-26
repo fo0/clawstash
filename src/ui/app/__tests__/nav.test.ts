@@ -6,7 +6,7 @@ afterEach(() => vi.unstubAllGlobals());
 /** The router of Next.js listens before the GUI does; it must hear nothing of Back. */
 it('takes Back and Forward before the router of Next.js', async () => {
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
-  history.replaceState(null, '', '/?ui=new');
+  history.replaceState(null, '', '/');
   const { bootScript } = await import('../boot');
   window.eval(bootScript);
   const next = vi.fn();

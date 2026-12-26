@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { splitHighlightedLines, toNumberedLinesHtml } from '../code-lines';
+import { splitHighlightedLines } from '../code-lines';
 import { highlightCode } from '../../languages';
 
 describe('splitHighlightedLines', () => {
@@ -48,14 +48,5 @@ describe('splitHighlightedLines', () => {
     // The text survives unchanged once the tags are gone.
     const text = lines.map((l) => l.replace(/<[^>]*>/g, '')).join('\n');
     expect(text).toBe(code.replace(/\n$/, ''));
-  });
-});
-
-describe('toNumberedLinesHtml', () => {
-  it('wraps each line and reports the line count', () => {
-    expect(toNumberedLinesHtml('a\nb\n')).toEqual({
-      html: '<span class="code-line">a</span><span class="code-line">b</span>',
-      lineCount: 2,
-    });
   });
 });

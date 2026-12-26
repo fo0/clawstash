@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { containsAppModal, isInsideAppModal } from '../nested-modal';
+import { containsAppModal } from '../nested-modal';
 
 function fragment(html: string): HTMLElement {
   const root = document.createElement('div');
@@ -20,10 +20,9 @@ describe('containsAppModal', () => {
     expect(containsAppModal(root, '[role="dialog"]')).toBe(false);
   });
 
-  it('skips matches inside rendered Markdown, file body or description', () => {
+  it('skips matches inside rendered Markdown', () => {
     const root = fragment(
-      '<div class="markdown-body"><p><span aria-modal="true"></span></p></div>' +
-        '<div class="markdown-description"><div aria-modal="true"></div></div>',
+      '<div class="markdown-body"><p><span aria-modal="true"></span></p></div>',
     );
     expect(containsAppModal(root, '[aria-modal="true"]')).toBe(false);
   });
@@ -33,31 +32,5 @@ describe('containsAppModal', () => {
       '<div class="markdown-body"><div role="dialog"></div></div><div role="dialog"></div>',
     );
     expect(containsAppModal(root, '[role="dialog"]')).toBe(true);
-  });
-});
-
-describe('isInsideAppModal', () => {
-  it('is true inside an app-owned aria-modal element', () => {
-    const root = fragment('<div aria-modal="true"><button></button></div>');
-    expect(isInsideAppModal(root.querySelector('button')!)).toBe(true);
-  });
-
-  it('is false outside any modal', () => {
-    const root = fragment('<button></button>');
-    expect(isInsideAppModal(root.querySelector('button')!)).toBe(false);
-  });
-
-  it('is false inside an aria-modal that rendered Markdown carries', () => {
-    const root = fragment(
-      '<div class="markdown-body"><div aria-modal="true"><a href="#x">x</a></div></div>',
-    );
-    expect(isInsideAppModal(root.querySelector('a')!)).toBe(false);
-  });
-
-  it('looks past a user-authored aria-modal to the app modal around it', () => {
-    const root = fragment(
-      '<div aria-modal="true"><div class="markdown-body"><div aria-modal="true"><a href="#x">x</a></div></div></div>',
-    );
-    expect(isInsideAppModal(root.querySelector('a')!)).toBe(true);
   });
 });

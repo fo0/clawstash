@@ -1,5 +1,5 @@
 /**
- * Reads a style sheet of the new GUI and says what would reach beyond its own
+ * Reads a style sheet of the GUI and says what would reach beyond its own
  * screen. The rules are in `css-rules.test.ts`; this is the reading.
  */
 

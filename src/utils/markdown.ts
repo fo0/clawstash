@@ -1,6 +1,3 @@
-import { Marked } from 'marked';
-import { escapeHtml } from './html';
-import { wrapCodeBlockWithCopy } from './code-copy';
 import { restrictMarkdownClasses } from './markdown-classes';
 
 /**
@@ -31,55 +28,9 @@ export function isUnsafeUrl(value: string): boolean {
 }
 
 /**
- * Build the description-Markdown parser.
- *
- * Two instances exist because the same description HTML is rendered on two
- * very different surfaces: the stash viewer (full width, worth a copy button
- * on fenced code) and the dashboard cards (a two-line clamped teaser, where a
- * hover button would be noise — and where nothing wires up the delegated
- * click handler, so the button would be dead).
- */
-function createDescriptionParser(codeCopyButtons: boolean): Marked {
-  return new Marked({
-    breaks: true,
-    gfm: true,
-    renderer: {
-      link({ href, title, tokens }) {
-        // Parse the label's inline tokens (bold, code, escaped HTML, …) — the
-        // raw `text` field is the unrendered, unescaped source label.
-        const label = this.parser.parseInline(tokens);
-        // Strip dangerous schemes at render time as defence-in-depth alongside
-        // the post-render sanitiser. Defaults to '#' so the anchor stays valid.
-        const safeHref = isUnsafeUrl(href) ? '#' : href;
-        const titleAttr = title ? ` title="${escapeHtml(title)}"` : '';
-        if (safeHref.startsWith('#')) {
-          return `<a href="${escapeHtml(safeHref)}"${titleAttr}>${label}</a>`;
-        }
-        return `<a href="${escapeHtml(safeHref)}"${titleAttr} target="_blank" rel="noopener noreferrer">${label}</a>`;
-      },
-      // Mirrors marked's default fenced-code output (no syntax highlighting on
-      // this surface), optionally wrapped in the copy-button scaffold.
-      code({ text, lang }) {
-        const language = (lang || '').trim().split(/\s+/)[0] || '';
-        const source = text.replace(/\n$/, '');
-        const classAttr = language ? ` class="language-${escapeHtml(language)}"` : '';
-        const pre = `<pre><code${classAttr}>${escapeHtml(source)}\n</code></pre>`;
-        return (codeCopyButtons ? wrapCodeBlockWithCopy(pre, source) : pre) + '\n';
-      },
-    },
-  });
-}
-
-const descriptionParser = createDescriptionParser(false);
-const descriptionParserWithCopy = createDescriptionParser(true);
-
-/**
  * Strip dangerous elements + attributes from arbitrary HTML.
  *
- * Used by both this module (description-Markdown) and the file-Markdown
- * sanitiser in StashViewer. Exported so the two surfaces cannot drift
- * apart on the dangerous-attribute set — drift previously allowed `style`
- * to slip past file-Markdown while description-Markdown blocked it.
+ * The one sanitiser of rendered Markdown (`src/ui/content/markdown.ts`).
  */
 export function sanitizeHtml(html: string): string {
   const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -147,17 +98,16 @@ export function sanitizeHtml(html: string): string {
       // Drop inline style entirely. Modern browsers no longer execute
       // `javascript:` inside CSS url(), but `style` is still a vector for UI
       // redress / data exfil via background-image, and historically for IE
-      // `expression()`. Markdown descriptions never need inline styles, so
-      // stripping is the safe default.
+      // `expression()`. Markdown never needs inline styles, so stripping
+      // is the safe default.
       const isStyleAttr = lowerName === 'style';
       // Drop `name` on <img>. `Document` is a `[LegacyOverrideBuiltIns]`
       // interface: `document[name]` resolves to a named <img> BEFORE the
       // built-in member, so `<img name="createElement">` in a stored
-      // description replaces `document.createElement` for as long as the node
+      // file replaces `document.createElement` for as long as the node
       // is mounted (DOM clobbering). React calls exactly that for every element
       // it creates, so the next render throws and the page goes blank for
-      // every reader — the dashboard renders descriptions. Of the
-      // elements the document exposes by name, <embed>, <form>, <iframe> and
+      // every reader. Of the elements the document exposes by name, <embed>, <form>, <iframe> and
       // <object> are already removed above; <img> is the one that survives.
       // Its `id` is exposed only together with a non-empty `name`, so dropping
       // `name` covers both. Nothing navigates to or styles an <img> by `name`;
@@ -175,15 +125,14 @@ export function sanitizeHtml(html: string): string {
         el.removeAttribute(attr.name);
       }
     }
-    // Reduce `class` to what the Markdown renderers emit themselves. Raw HTML
+    // Reduce `class` to what the Markdown renderer emits itself. Raw HTML
     // in a stash could otherwise borrow any rule of the app's stylesheet —
     // the same UI-redress reach `style` had. Rules: `markdown-classes.ts`.
     restrictMarkdownClasses(el);
     // Force `rel="noopener noreferrer"` on every anchor carrying a `target`
-    // other than `_self`. The markdown link renderers (above, and the file-
-    // Markdown one in StashViewer) already emit it, but `marked` passes RAW
-    // HTML through untouched, so `<a href="…" target="_blank">` written
-    // directly into a stash description or `.md` file reaches this sanitiser
+    // other than `_self`. The link renderer already emits it, but
+    // `marked` passes RAW HTML through untouched, so
+    // `<a href="…" target="_blank">` written directly into a `.md` file reaches this sanitiser
     // with whatever `rel` it carries — usually none. Such a link hands the
     // opened page a live `window.opener` back into ClawStash, which it can
     // navigate to a spoofed login form (reverse tabnabbing).
@@ -217,22 +166,4 @@ export function sanitizeHtml(html: string): string {
     }
   });
   return doc.body.innerHTML;
-}
-
-interface DescriptionMarkdownOptions {
-  /**
-   * Emit a copy button on fenced code blocks. Only enable it where a
-   * `useCodeBlockCopy` handler is attached to the container — see
-   * `createDescriptionParser`.
-   */
-  codeCopyButtons?: boolean;
-}
-
-export function renderDescriptionMarkdown(
-  content: string,
-  options: DescriptionMarkdownOptions = {},
-): string {
-  const parser = options.codeCopyButtons ? descriptionParserWithCopy : descriptionParser;
-  const raw = parser.parse(content, { async: false }) as string;
-  return sanitizeHtml(raw);
 }

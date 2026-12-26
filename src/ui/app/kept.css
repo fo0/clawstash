@@ -1,4 +1,4 @@
-/* ErrorBoundary keeps its class names; here it gets the tokens of the new GUI. */
+/* ErrorBoundary keeps its class names; here it gets the tokens. */
 .t-root .app-crash {
   flex: 1;
   display: grid;

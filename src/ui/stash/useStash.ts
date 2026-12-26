@@ -124,6 +124,6 @@ export async function remove(stash: Stash): Promise<void> {
 // === Choices of this browser, shared by Page and Source ===
 
 const ON_OFF = ['true', 'false'] as const;
-/** Break long lines of code. The old GUI wrote the key only when it was switched. */
+/** Break long lines of code. */
 export const wrapLines = setting('clawstash-wrap-lines', ON_OFF);
 export const lineNumbers = setting('clawstash-line-numbers', ON_OFF);

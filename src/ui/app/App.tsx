@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import ErrorBoundary from '../../components/ErrorBoundary';
-import { keepFocus } from './keepFocus';
 import { Lost } from './Lost';
 import { go, start } from './nav';
 import { Help, Login, SCREENS } from './parts';
 import { to, type Route } from './route';
+import { useShown } from './shown';
 import { AppProvider } from './store';
 import { applyTheme, startSetting, themeSetting } from './theme';
 import { Toasts } from './Toasts';
@@ -12,6 +12,7 @@ import { TopBar } from './TopBar';
 import { useEscape, useKeys } from './useKeys';
 import { useHere } from './useRoute';
 import { useSession } from './useSession';
+import { part } from '../shared/part';
 import './theme.css';
 import './buttons.css';
 import './fields.css';
@@ -46,14 +47,14 @@ function Shell() {
   const [help, setHelp] = useState(false);
   useKeys({ n: () => go(to.fresh()), '?': () => setHelp(true) });
   useEscape(true);
-  // The other screens come while nothing else happens: then a click needs no network.
+  // The other screens come a moment after the first one: then a click needs no network.
+  const shown = useShown();
   useEffect(() => {
-    const timer = setTimeout(
-      () => [...Object.values(SCREENS), Help].forEach((it) => it.soon()),
-      1500,
-    );
+    if (!shown) return;
+    const soon = () => [...Object.values(SCREENS), Help].forEach((it) => it.soon());
+    const timer = setTimeout(soon, 1000);
     return () => clearTimeout(timer);
-  }, []);
+  }, [shown]);
   return (
     <>
       <a
@@ -76,7 +77,10 @@ function Shell() {
   );
 }
 
-/** The new GUI: theme, history, session, then the bar and one screen. */
+/** Nothing that has the focus goes away before the first screen is there. */
+const focusPart = part(() => import('./keepFocus'));
+
+/** The GUI: theme, history, session, then the bar and one screen. */
 export default function App() {
   const theme = themeSetting.use();
   const { session, lost, check, signIn, signOut } = useSession();
@@ -88,7 +92,8 @@ export default function App() {
     return stop;
   }, []);
   const root = useRef<HTMLDivElement>(null);
-  useEffect(() => keepFocus(root.current!), []);
+  const keepFocus = focusPart.use(useShown(), false)?.keepFocus;
+  useEffect(() => keepFocus?.(root.current!), [keepFocus]);
   const locked = session?.authRequired && !session.authenticated;
   useEffect(() => {
     if (locked) document.title = 'Sign in · ClawStash';

@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, ApiHttpError } from '../../../api';
+import { CreateTokenSchema } from '../../../server/validation';
 import type { TokenListItem, VersionResponse } from '../../../types';
 import App from '../../app/App';
 import { dismiss, getNotices } from '../../app/toast';
@@ -164,6 +165,28 @@ describe('tokens', () => {
     fireEvent.click(button('Done'));
     expect(screen.queryByText(SECRET)).toBeNull();
     await waitFor(() => expect(row('runner')).toBeTruthy());
+  });
+
+  it('asks only for what the server takes', async () => {
+    await open('/settings/tokens');
+    fireEvent.click(await screen.findByRole('button', { name: 'New token' }));
+    const takes = (input: object) =>
+      CreateTokenSchema.safeParse({ scopes: ['read'], label: 'a', ...input }).success;
+    const { maxLength } = screen.getByLabelText<HTMLInputElement>('Label');
+    expect(takes({ label: 'x'.repeat(maxLength) })).toBe(true);
+    expect(takes({ label: 'x'.repeat(maxLength + 1) })).toBe(false);
+
+    const terms = within(screen.getByRole('group', { name: 'Ends after' })).getAllByRole('button');
+    expect(terms.length).toBeGreaterThan(1);
+    for (const { textContent } of terms) {
+      fireEvent.change(screen.getByLabelText('Label'), { target: { value: 'runner' } });
+      fireEvent.click(button(textContent));
+      fireEvent.click(button('Create'));
+      await screen.findByText(SECRET);
+      expect(takes({ expiresInDays: mocked.createToken.mock.lastCall![2] })).toBe(true);
+      fireEvent.click(button('Done'));
+      fireEvent.click(await screen.findByRole('button', { name: 'New token' }));
+    }
   });
 
   it('renews one with label, scopes and term, then revokes the old one', async () => {

@@ -56,7 +56,7 @@ export function buildServerInfo(
       ]
     : [
         'This token holds only the mcp transport scope: it can read the server specification but no stash data.',
-        'Ask the operator for a token with the scopes read, write and mcp (Settings → API & Tokens in the web GUI).',
+        'Ask the operator for a token with the scopes read, write and mcp (Settings → Tokens in the web GUI).',
       ];
   return {
     server: { name: 'clawstash', version: canRead ? getCurrentBuild().version : null },

@@ -4,30 +4,6 @@
  * Tool definitions and endpoint docs are NOT hardcoded here.
  * They come from the server via /api/mcp-tools, /api/mcp-spec, and /api/openapi.
  */
-import type { TokenScope } from '../../types';
-
-export const SCOPE_LABELS: Record<TokenScope, string> = {
-  read: 'Read',
-  write: 'Write',
-  admin: 'Admin',
-  mcp: 'MCP',
-};
-
-export const SCOPE_OPTIONS: TokenScope[] = ['read', 'write', 'admin', 'mcp'];
-
-/**
- * Lifetimes the create-token form offers, as the `expiresInDays` the server
- * takes (`CreateTokenSchema`, 1 to 3650). `null` = the token never expires,
- * which is also what a request without the field means.
- */
-export const TOKEN_EXPIRY_OPTIONS: { days: number | null; label: string }[] = [
-  { days: null, label: 'Never' },
-  { days: 7, label: '7 days' },
-  { days: 30, label: '30 days' },
-  { days: 90, label: '90 days' },
-  { days: 365, label: '1 year' },
-];
-
 export function buildMcpStreamableConfig(baseUrl: string) {
   return {
     mcpServers: {
@@ -118,7 +94,7 @@ ${baseUrl}
 Bearer Token via Authorization header:
   Authorization: Bearer <your-token>
 
-Token scopes: ${SCOPE_OPTIONS.join(', ')}`;
+Token scopes: read, write, admin, mcp`;
 
   if (endpointsText) {
     text += `\n\n## Endpoints\n\n${endpointsText}`;

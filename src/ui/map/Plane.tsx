@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import type { Overview } from '../../knowledge-types';
+import { useShown } from '../app/shown';
 import { Bar } from './Bar';
 import { Foot } from './Foot';
 import type { Frame, Path } from './layout';
@@ -53,8 +54,8 @@ export function Plane({ overview, data, frame, measure }: Props) {
   const plan = useMemo(() => planOf(data, frame, measure), [data, frame, measure]);
   const { id, handlers } = useChoice(plane);
   const related = useRelated(id);
-  // Without it the map stays as it is; the next visit asks again.
-  const closer = closerPart.use(true, false);
+  // After the first picture. Without it the map stays as it is; the next visit asks again.
+  const closer = closerPart.use(useShown(), false);
   const chosen = useMemo(() => {
     if (!id || !closer || !plan.keys.includes(id)) return null;
     return closer.chosenOf(id, plan, related, measure);

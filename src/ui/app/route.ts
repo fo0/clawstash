@@ -188,16 +188,3 @@ export function format(route: Route): string {
 export function screenKey(route: Route): string {
   return 'id' in route ? `${route.screen}:${route.id}` : route.screen;
 }
-
-/** The same thing in the GUI of today, for the screens that are not built yet. */
-export function oldUrl(route: Route): string {
-  const path = () => {
-    if (route.screen === 'start' || route.screen === 'search') return '/';
-    if (route.screen === 'new') return '/new';
-    if (route.screen === 'stash') return `/stash/${route.id}`;
-    if (route.screen === 'edit') return `/stash/${route.id}/edit`;
-    if (['tokens', 'agents', 'mcp', 'rest'].includes(route.area)) return '/settings/api';
-    return format(route);
-  };
-  return `${path()}?ui=old`;
-}

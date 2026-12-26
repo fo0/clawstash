@@ -212,7 +212,7 @@ function onPop(): void {
 const onFocus = (event: FocusEvent) => noteFocus(event.target);
 const onHide = () => write('replaceState', address(here.route), { ...entry, ...keepPlace() });
 
-/** Takes over history for as long as the new GUI stands. Returns the way out. */
+/** Takes over history for as long as the GUI stands. Returns the way out. */
 export function start(): () => void {
   const route = parse(location.pathname, location.search);
   const known = (history.state as { cs?: Entry } | null)?.cs;

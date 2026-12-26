@@ -255,7 +255,7 @@ ${AGENT_WHEN_TO_USE_MD}
 
 - **MCP (preferred):** \`{"mcpServers":{"clawstash":{"type":"streamable-http","url":"${e.mcp}","headers":{"Authorization":"Bearer <token>"}}}}\`. The token needs the scopes \`read\`, \`write\` and \`mcp\` — \`mcp\` alone only opens the transport.
 - **REST:** every request carries \`Authorization: Bearer <token>\`; \`POST ${e.token_validate}\` tells you whether a token is valid and which scopes it has. The OpenAPI 3.0 contract is at \`${e.openapi}\`.
-- **No token?** Ask the operator to create one under **Settings → API & Tokens** in the web GUI. When the instance runs without \`ADMIN_PASSWORD\`, no token is required at all.
+- **No token?** Ask the operator to create one under **Settings → Tokens** in the web GUI. When the instance runs without \`ADMIN_PASSWORD\`, no token is required at all.
 
 ## Workflow
 

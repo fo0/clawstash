@@ -161,7 +161,7 @@ agent loads skills from files.
    endpoint at all, plus \`read\` for the read tools and \`write\` for the write tools. \`mcp\` on
    its own is only a transport gate and grants no data access; the recommended token for an
    agent carries \`read\`, \`write\` and \`mcp\`. Tokens are created in the web GUI under
-   **Settings → API & Tokens**; when the instance runs without \`ADMIN_PASSWORD\` no token is needed.
+   **Settings → Tokens**; when the instance runs without \`ADMIN_PASSWORD\` no token is needed.
 3. **Client config:**
    \`\`\`json
    {"mcpServers":{"clawstash":{"type":"streamable-http","url":"${endpoints.mcp}","headers":{"Authorization":"Bearer <token>"}}}}

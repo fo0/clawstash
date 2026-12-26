@@ -238,7 +238,6 @@ export interface Stats {
   /** Total content size across all stash files, in bytes (`LENGTH(content)`). */
   totalBytes: number;
   topLanguages: { language: string; count: number }[];
-  // Optional below only because the screens of before #860 build such an object without them.
   /** Stashes whose state an agent wrote. */
   with_state?: number;
   /** Named as ended, but not archived. */
@@ -259,7 +258,7 @@ export interface FileInput {
  * `current` and `latest` are null when the caller may not read build details:
  * with auth enabled the endpoint withholds the build fingerprint (and skips
  * the GitHub update check) unless the request carries the `read` scope.
- * Clients must handle the null case — see `Footer`.
+ * Clients must handle the null case.
  */
 export interface VersionResponse {
   current: {
@@ -285,11 +284,6 @@ export interface VersionResponse {
   checked_at: string;
 }
 
-export type ViewMode = 'home' | 'view' | 'edit' | 'new' | 'settings' | 'graph';
-export type LayoutMode = 'grid' | 'list';
-export type SortMode = 'updated' | 'created' | 'name' | 'size';
-export type SettingsSection = 'welcome' | 'general' | 'api' | 'backup' | 'storage' | 'about';
-export type ApiTab = 'tokens' | 'rest' | 'mcp';
 export type TokenScope = 'read' | 'write' | 'admin' | 'mcp';
 
 export interface TokenListItem {
@@ -321,58 +315,6 @@ export interface AdminSessionInfo {
 export interface AdminLoginResponse {
   token: string;
   expiresAt: string | null;
-}
-
-export interface TagGraphNode {
-  tag: string;
-  count: number;
-}
-
-export interface TagGraphEdge {
-  source: string;
-  target: string;
-  weight: number;
-}
-
-export interface TagGraphResult {
-  nodes: TagGraphNode[];
-  edges: TagGraphEdge[];
-  stash_count: number;
-  filter?: { tag: string; depth: number };
-}
-
-export interface StashGraphNode {
-  id: string;
-  type: 'stash' | 'tag' | 'version';
-  label: string;
-  created_at?: string;
-  updated_at?: string;
-  version?: number;
-  file_count?: number;
-  total_size?: number;
-  tags?: string[];
-  count?: number;
-  version_number?: number;
-  created_by?: string;
-  change_summary?: Record<string, unknown>;
-}
-
-export interface StashGraphEdge {
-  source: string;
-  target: string;
-  type: 'has_tag' | 'shared_tags' | 'version_of' | 'temporal_proximity';
-  weight: number;
-  metadata?: {
-    shared_tags?: string[];
-    time_delta_hours?: number;
-  };
-}
-
-export interface StashGraphResult {
-  nodes: StashGraphNode[];
-  edges: StashGraphEdge[];
-  time_range: { min: string; max: string };
-  total_stashes: number;
 }
 
 export interface StashVersionListItem {

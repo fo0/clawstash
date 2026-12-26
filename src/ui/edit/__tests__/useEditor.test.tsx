@@ -200,7 +200,7 @@ describe('somebody else saved meanwhile', () => {
 });
 
 describe('drafts', () => {
-  /** As the old editor writes it. */
+  /** As an install before #860 kept it: the state is a row of the metadata. */
   const old = {
     savedAt: Date.now() - 60_000,
     baseVersion: 7,
@@ -210,18 +210,18 @@ describe('drafts', () => {
     metadata: [
       { key: 'owner', value: 'ops' },
       { key: 'port', value: '443' },
-      { key: 'state', value: 'Written in the old one.' },
+      { key: 'state', value: 'Written before.' },
     ],
     files: [{ filename: 'notes.md', content: 'draft', language: 'markdown' }],
   };
 
-  it('offers one of the old editor and never puts it over the text by itself', async () => {
+  it('offers one from before #860 and never puts it over the text by itself', async () => {
     saveDraft(ID, old);
     const it = open();
     expect(now(it).form.files[0]!.content).toContain('# Caddy');
     expect(now(it).offer?.draft.name).toBe('Caddy');
     await act(() => now(it).restore(now(it).offer!));
-    expect(now(it).form).toMatchObject({ state: 'Written in the old one.', tags: ['proxy'] });
+    expect(now(it).form).toMatchObject({ state: 'Written before.', tags: ['proxy'] });
     expect(now(it).form.files.map((it) => it.content)).toEqual(['draft']);
     expect(now(it).fields).toEqual(['state', 'files']);
     expect(now(it).draftAt).toBe(old.savedAt);
@@ -242,7 +242,7 @@ describe('drafts', () => {
     expect(now(it).form.files[0]!.content).toBe('draft');
   });
 
-  it('writes one the old editor can read, and drops it when nothing is left to save', async () => {
+  it('writes the state as metadata, and drops it when nothing is left to save', async () => {
     vi.useFakeTimers();
     try {
       const it = open();

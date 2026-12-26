@@ -1,5 +1,5 @@
-import Gate from '../Gate';
+import Gui from '../Gui';
 
 export default function CatchAllPage() {
-  return <Gate />;
+  return <Gui />;
 }

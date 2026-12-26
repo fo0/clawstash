@@ -18,7 +18,7 @@ describe('order of the table', () => {
     ['name', { sort: 'name', dir: 'asc' }],
     ['size', { sort: 'size', dir: 'desc' }],
     ['nonsense', { sort: 'changed', dir: 'desc' }],
-  ])('takes over %s from the old GUI', (kept, order) => {
+  ])('begins with %s, as an install before #860 kept it', (kept, order) => {
     localStorage.setItem(KEY, kept);
     expect(orderOf(none)).toEqual(order);
   });
@@ -37,12 +37,17 @@ describe('order of the table', () => {
     expect(turned(size, 'name')).toEqual({ sort: 'name', dir: 'asc' });
   });
 
-  it('keeps only words the old GUI understands', () => {
-    keepOrder({ sort: 'changed', dir: 'asc' });
-    expect(localStorage.getItem(KEY)).toBe('updated');
-    keepOrder({ sort: 'reads', dir: 'desc' });
-    expect(localStorage.getItem(KEY)).toBe('updated');
-    keepOrder({ sort: 'size', dir: 'desc' });
-    expect(localStorage.getItem(KEY)).toBe('size');
+  it('keeps column and direction for the next visit', () => {
+    localStorage.setItem(KEY, 'name');
+    keepOrder({ sort: 'reads', dir: 'asc' });
+    expect(orderOf(none)).toEqual({ sort: 'reads', dir: 'asc' });
   });
+
+  it.each(['{', '{}', '{"sort":"nonsense","dir":"asc"}', '{"sort":["name"]}'])(
+    'is newest first when %s was kept',
+    (raw) => {
+      localStorage.setItem(KEY, raw);
+      expect(orderOf(none)).toEqual({ sort: 'changed', dir: 'desc' });
+    },
+  );
 });

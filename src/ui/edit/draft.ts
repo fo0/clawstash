@@ -4,9 +4,9 @@ import { onForget } from '../app/useLoad';
 import { blankForm, rowOf, stateOf, type Form } from './form';
 
 /**
- * Unsaved text of this browser, under the keys and in the shape of the old GUI,
- * so either one opens what the other wrote. The state goes in as the metadata
- * it is stored as; `links` and `was` are additions the old GUI passes over.
+ * Unsaved text of this browser, in the shape of
+ * `editor-draft.ts` with two additions. The state goes in as the metadata it is
+ * stored as: a draft from before the field for it has it there, too.
  */
 interface Draft extends EditorDraft {
   links?: StashLink[];

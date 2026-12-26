@@ -90,7 +90,7 @@ const PERMISSIONS_POLICY =
 // Behaviour-neutral here: ClawStash never reads `window.opener` and never
 // needs a handle back to an opener. Every external link it renders already
 // carries `rel="noopener noreferrer"` (markdown link renderers in
-// utils/markdown.ts and StashViewer.tsx), so no in-app flow depends on the
+// utils/markdown.ts and ui/content/markdown.ts), so no in-app flow depends on the
 // opener relationship. The header is defined on documents only — browsers
 // ignore it on the API/MCP JSON responses it is also emitted on, so it cannot
 // interact with the deliberately permissive CORS policy above.

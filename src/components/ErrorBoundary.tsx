@@ -9,16 +9,16 @@ interface State {
 }
 
 /**
- * Top-level crash guard around the whole SPA.
+ * Crash guard around the whole GUI and around each screen.
  *
  * Without a boundary anywhere in the tree, a render-time exception in any
- * component — the viewer, the graph canvas, a Mermaid diagram — unmounts React
+ * component — a page, the map, a Mermaid diagram — unmounts React
  * to a blank white page. There is no message, no way back, and no hint that a
  * reload is what is needed.
  *
  * The fallback names what happened, keeps the details available for a bug
  * report, and offers the three recoveries that actually exist: re-render the
- * tree, reload the page, or go back to the dashboard.
+ * tree, reload the page, or go back to all stashes.
  */
 export default class ErrorBoundary extends Component<Props, State> {
   state: State = { error: null };
@@ -56,7 +56,7 @@ export default class ErrorBoundary extends Component<Props, State> {
               Reload page
             </button>
             <button className="btn btn-ghost" onClick={() => window.location.assign('/')}>
-              Back to dashboard
+              Back to all stashes
             </button>
           </div>
           <details className="app-crash-details">

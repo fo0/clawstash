@@ -57,6 +57,54 @@ describe('safety', () => {
     expect([...root.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['#']);
   });
 
+  it('strips app classes written as raw HTML, and keeps what the renderer emits', () => {
+    const { root } = page(
+      [
+        '# Guide',
+        '',
+        '```ts',
+        'const answer: number = 42; // why',
+        '```',
+        '',
+        '```mermaid',
+        'graph TD; A-->B;',
+        '```',
+        '',
+        '<div class="t-dialog"><div class="ap-login">Session expired</div></div>',
+        '',
+        '<button class="code-copy-btn t-btn">Delete</button>',
+      ].join('\n'),
+    );
+    expect(root.querySelector('h1 > a.heading-anchor')).not.toBeNull();
+    expect(root.querySelector('div.mermaid-placeholder[data-mermaid-source]')).not.toBeNull();
+    const block = root.querySelector('div.code-block')!;
+    expect(block.querySelector(':scope > button.code-copy-btn > .code-copy-icon')).not.toBeNull();
+    const code = block.querySelector('pre > code.language-ts')!;
+    expect(code.textContent).toBe('const answer: number = 42; // why\n');
+    expect(code.querySelector('span.token.keyword')?.textContent).toBe('const');
+
+    expect(root.querySelector('.t-dialog, .ap-login, .t-btn')).toBeNull();
+    expect(root.textContent).toContain('Session expired');
+    // The spoofed copy button sits outside a code block: no class left at all.
+    const spoof = [...root.querySelectorAll('button')].find((it) => it.textContent === 'Delete');
+    expect(spoof?.hasAttribute('class')).toBe(false);
+  });
+
+  it('opens links to elsewhere without a way back to this window', () => {
+    const { root } = page('[x](https://example.com "a\\"onmouseover=\\"b")');
+    const link = root.querySelector('a')!;
+    expect(link.rel).toBe('noopener noreferrer');
+    expect(link.hasAttribute('onmouseover')).toBe(false);
+  });
+
+  it('shows markup in a code block as text, and takes any name of a language', () => {
+    const { root } = page('```c++\n<img src=x onerror=alert(1)>\n```\n\n```{.py}\nx\n```');
+    expect(root.querySelector('img')).toBeNull();
+    const codes = [...root.querySelectorAll('code')];
+    expect(codes[0]!.textContent).toBe('<img src=x onerror=alert(1)>\n');
+    expect(codes.map((it) => it.className)).toEqual(['language-c++', 'language-{.py}']);
+  });
+
   it('takes no line numbers and no places from the document', () => {
     const { html } = renderPage(
       '<p data-line="-2000000000" data-end="3" data-file="a">Text</p>\n\nMore',

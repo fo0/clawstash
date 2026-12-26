@@ -4,10 +4,9 @@ import localFont from 'next/font/local';
  * Schibsted Grotesk (text) and Spline Sans Mono (code), served from our own
  * host, licences beside the files (`OFL-*.txt`).
  *
- * Nothing is preloaded: the old GUI has its own fonts and would load the file
- * for nothing. Set `preload: true` for `sans` when the new GUI is the default.
- * The extended files load when a page holds one of their characters, through
- * `unicode-range`.
+ * Only `sans` is preloaded, every screen is written in it. `mono` loads with
+ * the first code, the extended files when a page holds one of their characters
+ * (`unicode-range`).
  * `next/font` reads literals only, so nothing here can be shared.
  */
 const sans = localFont({
@@ -15,7 +14,7 @@ const sans = localFont({
   weight: '400 900',
   variable: '--f-sans',
   display: 'swap',
-  preload: false,
+  preload: true,
   adjustFontFallback: false,
 });
 const sansExt = localFont({

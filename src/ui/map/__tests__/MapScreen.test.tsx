@@ -5,6 +5,7 @@ import { api } from '../../../api';
 import type { Overview } from '../../../knowledge-types';
 import App from '../../app/App';
 import { dismiss, getNotices } from '../../app/toast';
+import { isShown } from '../../app/shown';
 import { forgetAll } from '../../app/useLoad';
 import { changed, leaf, main, overview, SINCE, tie } from './sample';
 
@@ -70,6 +71,7 @@ async function open(address = '/') {
   render(<App />);
   await waitFor(() => expect(count() ?? document.querySelector('.t-none')).toBeTruthy());
   // The part for pointing and keys comes after the map.
+  await waitFor(() => expect(isShown()).toBe(true));
   await act(async () => void (await import('../closer')));
 }
 

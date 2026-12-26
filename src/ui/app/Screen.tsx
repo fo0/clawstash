@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { getHere, noteFocus, notedElement, placeHere } from './nav';
+import { markShown } from './shown';
 import { useHere } from './useRoute';
 
 interface Props {
@@ -87,6 +88,9 @@ export function Screen({ title, ready = true, className, children }: Props) {
     settled.current = visit;
     settle(heading.current);
   }, [how, ready, visit]);
+  useEffect(() => {
+    if (ready) markShown();
+  }, [ready]);
   return (
     <main id="main" className={`ap-screen ${className ?? ''}`}>
       <h1 ref={heading} className="t-hide" tabIndex={-1}>

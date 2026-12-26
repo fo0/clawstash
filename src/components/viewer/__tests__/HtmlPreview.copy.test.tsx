@@ -9,7 +9,7 @@ afterEach(() => {
 });
 
 function renderReport(html: string, url = 'about:srcdoc') {
-  const view = render(<HtmlPreview srcDoc={html} title="Example" maximized={false} />);
+  const view = render(<HtmlPreview srcDoc={html} title="Example" />);
   const iframe = view.container.querySelector('iframe')!;
   // jsdom does not load srcdoc. Populate its separate document and fire load.
   const doc = iframe.contentDocument!;

@@ -100,12 +100,13 @@ export function keepFocus(root: HTMLElement): () => void {
     }
     if (held && (!held.element.isConnected || !usable(held.element))) soon();
   };
-  const onFocus = ({ target }: FocusEvent) => {
-    if (!(target instanceof HTMLElement)) return;
+  const take = (target: EventTarget | null) => {
+    if (!(target instanceof HTMLElement) || target === document.body) return;
     held = holdOf(target);
     if (target.closest('main')) inScreen = held;
     if (lent && lent.to !== target) lent = null;
   };
+  const onFocus = ({ target }: FocusEvent) => take(target);
   const onBlur = ({ target, relatedTarget }: FocusEvent) => {
     if (relatedTarget) return;
     // Some browsers say so while they take the element out. What is still there
@@ -124,6 +125,8 @@ export function keepFocus(root: HTMLElement): () => void {
     lent = null;
   };
 
+  // This begins after the first screen: something may have the focus already.
+  take(document.activeElement);
   const watch = new MutationObserver(onChange);
   watch.observe(root, {
     childList: true,

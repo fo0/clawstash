@@ -6,9 +6,8 @@
 // CI pins Node 26 while a developer machine on Node 22 has no such global,
 // which is why this only ever went red in the pipeline.
 //
-// Where the environment's Storage is unusable, install an in-memory one — the
-// same stub the storage-backed unit tests already build by hand (see
-// src/utils/__tests__/sidebar-width.test.ts). Node-environment tests have no
+// Where the environment's Storage is unusable, install an in-memory one.
+// Node-environment tests have no
 // `window` and are left alone; where jsdom's Storage does work, it is kept.
 
 function createMemoryStorage(): Storage {

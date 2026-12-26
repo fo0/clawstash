@@ -1,9 +1,8 @@
 // Per-stash favorite (pin-to-top) state.
 //
-// Persistence model mirrors the existing `clawstash_recent_tags` pattern in
-// App.tsx: a JSON-encoded array under a stable localStorage key. We hold the
-// in-memory state as a `Set<string>` for O(1) membership checks during render
-// and during sort, but always serialize as a plain array.
+// Persistence: a JSON-encoded array under a stable localStorage key. We hold the
+// in-memory state as a `Set<string>` for O(1) membership checks during render,
+// but always serialize as a plain array.
 //
 // Pure helpers live here (no React) so they can be unit-tested directly and
 // reused by tests + components.
@@ -56,49 +55,4 @@ export function toggleFavorite(ids: ReadonlySet<string>, id: string): Set<string
     next.add(id);
   }
   return next;
-}
-
-/**
- * Drop ids that are no longer present in the current stash list. Returns a
- * new set when something was removed, otherwise the original set so callers
- * can short-circuit React re-renders by reference equality.
- */
-export function pruneFavoriteIds(
-  ids: ReadonlySet<string>,
-  knownStashIds: Iterable<string>,
-): ReadonlySet<string> {
-  const known = knownStashIds instanceof Set ? knownStashIds : new Set(knownStashIds);
-  let changed = false;
-  const next = new Set<string>();
-  for (const id of ids) {
-    if (known.has(id)) {
-      next.add(id);
-    } else {
-      changed = true;
-    }
-  }
-  return changed ? next : ids;
-}
-
-/**
- * Stable partition: favorites first, non-favorites after, each group preserves
- * the original input order. The dashboard already arrives sorted by
- * `updated_at DESC` from the server, so this lifts favorites to the top
- * without disturbing the underlying order within each group.
- */
-export function sortStashesWithFavorites<T extends { id: string }>(
-  stashes: readonly T[],
-  favoriteIds: ReadonlySet<string>,
-): T[] {
-  if (favoriteIds.size === 0) return stashes.slice();
-  const favorites: T[] = [];
-  const others: T[] = [];
-  for (const s of stashes) {
-    if (favoriteIds.has(s.id)) {
-      favorites.push(s);
-    } else {
-      others.push(s);
-    }
-  }
-  return favorites.concat(others);
 }

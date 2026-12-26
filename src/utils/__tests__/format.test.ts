@@ -1,12 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  formatBuildVersion,
-  formatBytes,
-  formatDate,
-  formatDateTime,
-  formatRelativeTime,
-  pluralize,
-} from '../format';
+import { formatBuildVersion, formatBytes, pluralize } from '../format';
 
 describe('formatBytes', () => {
   it('renders bytes with no decimals', () => {
@@ -75,26 +68,5 @@ describe('pluralize', () => {
   it('defaults the plural to the singular + "s"', () => {
     expect(pluralize(5, 'connection')).toBe('5 connections');
     expect(pluralize(1, 'tag')).toBe('1 tag');
-  });
-});
-
-describe('format helpers — characterization', () => {
-  // Locale-dependent output (formats in the browser locale) — assert
-  // structure, not exact strings, so the tests pass under any test locale.
-  it('formatDate returns a non-empty string for a valid ISO date', () => {
-    expect(formatDate('2026-05-10T00:00:00Z')).toMatch(/\d/);
-  });
-
-  it('formatDateTime returns a non-empty string for a valid ISO date', () => {
-    expect(formatDateTime('2026-05-10T07:48:59Z')).toMatch(/\d/);
-  });
-
-  it('falls back to the raw string for unparseable dates', () => {
-    expect(formatDate('not-a-date')).toBe('not-a-date');
-    expect(formatDateTime('not-a-date')).toBe('not-a-date');
-  });
-
-  it('formatRelativeTime returns "just now" for the current time', () => {
-    expect(formatRelativeTime(new Date().toISOString())).toBe('just now');
   });
 });

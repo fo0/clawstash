@@ -1,5 +1,5 @@
 /* The reused components (MarkdownBody, MermaidDiagram, HtmlPreview, Prism) keep
-   their class names; here they get the tokens of the new GUI. */
+   their class names; here they get the tokens. */
 .in .sr-only {
   position: absolute;
   width: 1px;

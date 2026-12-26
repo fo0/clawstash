@@ -3,16 +3,15 @@ import { CODE_BLOCK_CLASS, CODE_COPY_BTN_CLASS, CODE_COPY_ICON_CLASS } from './c
 /**
  * Class allowlist for rendered Markdown.
  *
- * `marked` passes raw HTML through untouched, so without this a stash
- * description or `.md` file could write `<div class="modal-overlay">` and
+ * `marked` passes raw HTML through untouched, so without this a `.md`
+ * file could write `<div class="modal-overlay">` and
  * borrow any rule of the app's own stylesheet — a fixed-position overlay, a
  * fake login card, a spoofed toolbar (UI redress, security sweep #819).
  * Inline `style` is already stripped for the same reason; `class` was the
  * remaining way to reach CSS.
  *
- * The list is exactly what the two Markdown renderers emit themselves
- * (`createDescriptionParser` in `markdown.ts`, `createMdParser` in
- * `StashViewer.tsx`) — `marked` 18 adds no class of its own beyond the
+ * The list is exactly what the Markdown renderer (`src/ui/content/markdown.ts`)
+ * emits itself — `marked` 18 adds no class of its own beyond the
  * `language-*` one on fenced code, and GFM task lists are a bare
  * `<input type="checkbox">`. Each class is also bound to the element and
  * position the renderer puts it in, because a name alone is not enough:
@@ -24,8 +23,8 @@ import { CODE_BLOCK_CLASS, CODE_COPY_BTN_CLASS, CODE_COPY_ICON_CLASS } from './c
  */
 
 /**
- * Prism token classes kept on highlighted code — the ones `app.css` styles
- * (`:is(.code-editor, .file-content) .token.<name>`), pinned against the
+ * Prism token classes kept on highlighted code — the ones
+ * `src/ui/content/kept.css` styles (`.in .token.<name>`), pinned against the
  * stylesheet by `markdown-classes.test.ts`.
  *
  * Deliberately not Prism's whole vocabulary: its ~200 token names include
@@ -40,14 +39,12 @@ export const PRISM_TOKEN_CLASSES: ReadonlySet<string> = new Set([
   'doctype',
   'cdata',
   'punctuation',
-  'namespace',
   'property',
   'tag',
   'boolean',
   'number',
   'constant',
   'symbol',
-  'deleted',
   'selector',
   'attr-name',
   'string',

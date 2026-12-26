@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AREAS, format, oldUrl, parse, screenKey, TABS, to, type Route } from '../route';
+import { AREAS, format, parse, screenKey, TABS, to, type Route } from '../route';
 
 const ID = '1b2c3d4e-0000-4000-8000-000000000001';
 const read = (url: string) => {
@@ -51,6 +51,9 @@ const MOVED: [string, string][] = [
   ['/settings/api', '/settings/tokens'],
   ['/settings/nonsense', '/settings'],
   ['/?ui=new', '/'],
+  ['/?ui=old', '/'],
+  ['/settings/api?ui=old', '/settings/tokens'],
+  ['/settings/welcome', '/settings'],
   [`/stash/${ID}?ui=new&tab=details`, `/stash/${ID}?tab=details`],
   [`/stash/${ID}?tab=page`, `/stash/${ID}`],
   [`/stash/${ID}?tab=nonsense&line=-3&v=x`, `/stash/${ID}`],
@@ -81,18 +84,5 @@ describe('route', () => {
     expect(screenKey(to.settings('tokens'))).toBe(screenKey(to.settings()));
     expect(screenKey(to.stash('1b2c3d4e'))).not.toBe(screenKey(to.stash(ID)));
     expect(screenKey(to.edit(ID))).not.toBe(screenKey(to.stash(ID)));
-  });
-
-  it.each<[Route, string]>([
-    [to.start({ only: 'fav' }), '/?ui=old'],
-    [to.search('caddy'), '/?ui=old'],
-    [to.stash(ID, { tab: 'details' }), `/stash/${ID}?ui=old`],
-    [to.edit(ID), `/stash/${ID}/edit?ui=old`],
-    [to.fresh({ as: 'file' }), '/new?ui=old'],
-    [to.settings(), '/settings?ui=old'],
-    [to.settings('backup'), '/settings/backup?ui=old'],
-    [to.settings('mcp'), '/settings/api?ui=old'],
-  ])('knows the old view of %o', (route, url) => {
-    expect(oldUrl(route)).toBe(url);
   });
 });

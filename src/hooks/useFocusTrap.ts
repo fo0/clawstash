@@ -21,9 +21,8 @@ const FOCUSABLE_SELECTOR = [
 ].join(',');
 
 /**
- * Hidden subtrees must not swallow focus. `hidden` is what this codebase uses
- * to keep tab panels mounted-but-inert (BackupSection, ApiManager), so an
- * inactive panel's controls would otherwise become part of the tab cycle.
+ * Hidden subtrees must not swallow focus. A tab panel that
+ * stays mounted under `hidden` would otherwise become part of the tab cycle.
  * `aria-hidden` is honoured for the same reason.
  *
  * Deliberately no `getClientRects()` / `offsetParent` check: both are layout

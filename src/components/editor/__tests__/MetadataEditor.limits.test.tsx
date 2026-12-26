@@ -17,7 +17,7 @@ function manyEntries(count: number): MetadataEntry[] {
   return Array.from({ length: count }, (_, i) => ({ key: `key-${i}`, value: `v${i}` }));
 }
 
-/** Owns the entries like StashEditor does, so a removal really removes. */
+/** Owns the entries like the edit screen does, so a removal really removes. */
 function Harness({ initial }: { initial: MetadataEntry[] }) {
   const [entries, setEntries] = useState(initial);
   return <MetadataEditor entries={entries} onChange={setEntries} availableKeys={[]} />;

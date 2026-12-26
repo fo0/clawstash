@@ -20,9 +20,8 @@ interface Props {
 
 /**
  * Mirrors `MAX_TAGS` / `MAX_TAG_LENGTH` in `src/server/validation.ts`. Copied
- * rather than imported for the same reason `StashEditor` mirrors
- * `MAX_NAME_LENGTH` and `MAX_FILENAME_LENGTH`: these are client components and
- * `server/validation.ts` is server code.
+ * rather than imported: this is a client component and `server/validation.ts`
+ * is server code.
  *
  * Without them the editor let a user add a 51st tag, or a tag longer than 100
  * characters, and said nothing — the limit only surfaced as a rejected save
@@ -38,7 +37,7 @@ export interface TagComboboxHandle {
    * Commit any half-typed tag text (same logic as the blur handler) and
    * return the tags that were actually added. The accompanying onChange
    * state update is batched by React, so a caller inside the same event
-   * (e.g. StashEditor's Ctrl+S save) will NOT see it in its own `tags`
+   * (e.g. saving with Ctrl+S) will NOT see it in its own `tags`
    * closure — it must append the returned tags to the payload itself.
    */
   commitPending: () => string[];

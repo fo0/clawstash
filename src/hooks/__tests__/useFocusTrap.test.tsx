@@ -128,7 +128,7 @@ describe('useFocusTrap', () => {
   it('moves focus off the container itself to the first or last control', () => {
     const { getByTestId, getByRole } = render(<Modal />);
     act(() => getByTestId('trigger').click());
-    // A `tabIndex={-1}` dialog focused on open (the maximized viewer file).
+    // A `tabIndex={-1}` dialog focused on open (a diagram in full screen).
     const dialog = getByRole('dialog');
     dialog.tabIndex = -1;
 
@@ -169,6 +169,19 @@ describe('useFocusTrap', () => {
     act(() => getByTestId('inner-last').focus());
     expect(tab()).toBe(false);
     expect(document.activeElement).toBe(getByTestId('inner-first'));
+  });
+
+  it('keeps Tab when rendered Markdown inside the dialog carries aria-modal', () => {
+    const { getByTestId, getByRole } = render(<Modal />);
+    act(() => getByTestId('trigger').click());
+    getByRole('dialog').insertAdjacentHTML(
+      'afterbegin',
+      '<div class="markdown-body"><div aria-modal="true">Text of a stash</div></div>',
+    );
+
+    act(() => getByTestId('last').focus());
+    expect(tab()).toBe(false);
+    expect(document.activeElement).toBe(getByTestId('first'));
   });
 
   it('leaves focus alone when restoreFocus is false', () => {

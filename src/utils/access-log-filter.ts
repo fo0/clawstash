@@ -1,7 +1,7 @@
-// Client-side source filtering for the stash viewer's Access Log tab.
+// Client-side source filtering for the access log of a stash.
 //
 // The log mixes three channels (REST API, MCP, the web UI) in one reverse
-// chronological list, and the tab pages up to 1000 entries. Answering "did an
+// chronological list, and the list pages up to 1000 entries. Answering "did an
 // agent read this, or was that just me opening the tab?" meant scanning every
 // row by badge. These helpers back a small filter chip row above the list.
 //

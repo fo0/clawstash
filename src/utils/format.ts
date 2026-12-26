@@ -27,60 +27,6 @@ export function formatBytes(bytes: number): string {
 }
 
 /**
- * Format a date string as a numeric date + time in the browser locale
- * (used in token lists, etc.). Falls back to the raw string for
- * unparseable input instead of rendering "Invalid Date".
- */
-export function formatDateTime(dateStr: string): string {
-  const d = new Date(dateStr);
-  if (Number.isNaN(d.getTime())) return dateStr;
-  return d.toLocaleString(undefined, {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
-
-/**
- * Format a date string as a numeric date in the browser locale (used in
- * sidebar, cards). Falls back to the raw string for unparseable input.
- */
-export function formatDate(dateStr: string): string {
-  const d = new Date(dateStr);
-  if (Number.isNaN(d.getTime())) return dateStr;
-  return d.toLocaleDateString(undefined, {
-    day: 'numeric',
-    month: 'numeric',
-    year: 'numeric',
-  });
-}
-
-/**
- * Format a date string as relative time ("just now", "5m ago", "3d ago")
- * Falls back to date-only format for dates older than 30 days.
- */
-export function formatRelativeTime(dateStr: string): string {
-  const d = new Date(dateStr);
-  if (Number.isNaN(d.getTime())) return dateStr;
-  const now = new Date();
-  const diffMs = now.getTime() - d.getTime();
-  if (diffMs < 0) return 'just now'; // future date (clock skew)
-  const diffMin = Math.floor(diffMs / (1000 * 60));
-  const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-
-  if (diffMin < 1) return 'just now';
-  if (diffMin < 60) return `${diffMin}m ago`;
-  if (diffHours < 24) return `${diffHours}h ago`;
-  if (diffDays === 1) return 'Yesterday';
-  if (diffDays < 7) return `${diffDays}d ago`;
-  if (diffDays < 30) return `${Math.floor(diffDays / 7)}w ago`;
-  return formatDate(dateStr);
-}
-
-/**
  * Format an ISO date string as a vYYYYMMDD-HHMM build-version label (UTC).
  *
  * Returns null on Invalid Date so callers can fall back to a default UI
@@ -111,7 +57,7 @@ export function formatExportTimestamp(date: Date = new Date()): string {
  * Format a count with its noun, choosing singular/plural by the count
  * ("1 stash", "2 stashes", "0 files"). English-only; irregular plurals pass
  * an explicit `plural` (the default appends "s"). Avoids the "1 stashes"
- * grammar glitch in count labels across the dashboard, settings and graph.
+ * grammar glitch in count labels across the screens.
  */
 export function pluralize(count: number, singular: string, plural = `${singular}s`): string {
   return `${count} ${count === 1 ? singular : plural}`;

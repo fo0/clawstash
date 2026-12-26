@@ -11,8 +11,6 @@ import type {
   TokenScope,
   AdminSessionInfo,
   AdminLoginResponse,
-  TagGraphResult,
-  StashGraphResult,
   StashVersionListItem,
   StashVersion,
   BackupSettings,
@@ -187,8 +185,7 @@ function getHeaders(): Record<string, string> {
  * The bare `HTTP 500` these paths used to throw is what the UI renders in its
  * error banners and toasts, and it tells the user neither what went wrong nor
  * what to do about it. Say both, and keep the status code in the text so it is
- * still greppable in a bug report (and so LoginScreen's 429 check still
- * matches).
+ * still greppable in a bug report.
  */
 export function httpErrorMessage(status: number): string {
   const reason =
@@ -350,59 +347,9 @@ export const api = {
     return request(`${BASE}/${seg(id)}/versions/${seg(version)}`, { headers: getHeaders() });
   },
 
-  getVersionDiff(
-    id: string,
-    v1: number,
-    v2: number,
-  ): Promise<{ v1: StashVersion; v2: StashVersion }> {
-    return request(`${BASE}/${seg(id)}/versions/diff?v1=${seg(v1)}&v2=${seg(v2)}`, {
-      headers: getHeaders(),
-    });
-  },
-
   restoreVersion(id: string, version: number): Promise<Stash> {
     return request(`${BASE}/${seg(id)}/versions/${seg(version)}/restore`, {
       method: 'POST',
-      headers: getHeaders(),
-    });
-  },
-
-  getTagGraph(params?: {
-    tag?: string;
-    depth?: number;
-    min_weight?: number;
-    min_count?: number;
-    limit?: number;
-  }): Promise<TagGraphResult> {
-    const qs = new URLSearchParams();
-    if (params?.tag) qs.set('tag', params.tag);
-    if (params?.depth !== undefined) qs.set('depth', String(params.depth));
-    if (params?.min_weight !== undefined) qs.set('min_weight', String(params.min_weight));
-    if (params?.min_count !== undefined) qs.set('min_count', String(params.min_count));
-    if (params?.limit !== undefined) qs.set('limit', String(params.limit));
-    return request(`${BASE}/graph${qs.toString() ? `?${qs}` : ''}`, { headers: getHeaders() });
-  },
-
-  getStashGraph(params?: {
-    mode?: string;
-    since?: string;
-    until?: string;
-    tag?: string;
-    limit?: number;
-    include_versions?: boolean;
-    min_shared_tags?: number;
-  }): Promise<StashGraphResult> {
-    const qs = new URLSearchParams();
-    if (params?.mode) qs.set('mode', params.mode);
-    if (params?.since) qs.set('since', params.since);
-    if (params?.until) qs.set('until', params.until);
-    if (params?.tag) qs.set('tag', params.tag);
-    if (params?.limit !== undefined) qs.set('limit', String(params.limit));
-    if (params?.include_versions !== undefined)
-      qs.set('include_versions', String(params.include_versions));
-    if (params?.min_shared_tags !== undefined)
-      qs.set('min_shared_tags', String(params.min_shared_tags));
-    return request(`${BASE}/graph/stashes${qs.toString() ? `?${qs}` : ''}`, {
       headers: getHeaders(),
     });
   },

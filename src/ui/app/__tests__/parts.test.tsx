@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { begin, useBegun, type Begun } from '../begin';
-import { bootScript, chosenUi } from '../boot';
+import { bootScript } from '../boot';
 import { start } from '../nav';
 import { PlusMenu } from '../PlusMenu';
 import { startSetting } from '../theme';
@@ -143,8 +143,7 @@ describe('unsaved text', () => {
 });
 
 describe('before the first paint', () => {
-  const boot = (address: string, light: boolean) => {
-    history.replaceState(null, '', address);
+  const boot = (light: boolean) => {
     document.documentElement.className = '';
     vi.stubGlobal('matchMedia', () => ({ matches: light }));
     // The script is a string for `layout.tsx`; there is no other way to run it.
@@ -153,16 +152,8 @@ describe('before the first paint', () => {
     const { className, style } = document.documentElement;
     return [className, style.colorScheme, style.background];
   };
-  const OLD = ['', 'dark', 'rgb(13, 17, 23)'];
   const DARK = 'rgb(24, 23, 21)';
   const LIGHT = 'rgb(233, 231, 226)';
-
-  it('the old GUI is as dark as ever, whatever theme the new one has', () => {
-    localStorage.setItem('clawstash_theme', 'light');
-    expect(boot('/', true)).toEqual(OLD);
-    expect(boot('/?ui=old', true)).toEqual(OLD);
-    expect(chosenUi()).toBe('old');
-  });
 
   it.each([
     [null, true, ['t-sys', 'light', LIGHT]],
@@ -171,11 +162,7 @@ describe('before the first paint', () => {
     ['dark', true, ['', 'dark', DARK]],
   ])('theme %s, system light: %s', (theme, light, want) => {
     if (theme) localStorage.setItem('clawstash_theme', theme);
-    expect(boot('/?ui=new', light)).toEqual(want);
-    // Remembered for this tab.
-    expect(chosenUi()).toBe('new');
-    expect(boot('/stash/1a', light)).toEqual(want);
-    expect(chosenUi()).toBe('new');
+    expect(boot(light)).toEqual(want);
   });
 });
 

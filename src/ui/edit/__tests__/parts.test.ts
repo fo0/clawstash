@@ -45,6 +45,16 @@ describe('what is sent', () => {
     expect(makesVersion(['state', 'links'])).toBe(false);
     expect(makesVersion(['state', 'tags'])).toBe(true);
   });
+  it('keeps the language of a binary file nobody touched', () => {
+    const image = fileOf('a.png', 'iVBORw0K', {
+      language: 'png',
+      attachment: true,
+      encoding: 'base64',
+    });
+    const before = formOf(stashOf({ files: [...stashOf().files, image] }));
+    const { files } = updateInput(write(before, 0, { content: 'x' }), before);
+    expect(files?.[2]).toMatchObject({ language: 'png', attachment: true, encoding: 'base64' });
+  });
   it('leaves out a row without name and text', () => {
     const files = [...start.files, rowOf({ filename: '', content: '' })];
     expect(fieldsChanged({ ...start, files }, start)).toEqual([]);

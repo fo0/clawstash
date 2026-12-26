@@ -1,5 +1,5 @@
-import Gate from './Gate';
+import Gui from './Gui';
 
 export default function Page() {
-  return <Gate />;
+  return <Gui />;
 }

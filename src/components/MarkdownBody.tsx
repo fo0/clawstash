@@ -10,15 +10,12 @@ interface Props {
 /**
  * The actual HTML blob, memoised on the HTML string.
  *
- * This memo is load-bearing for inline Mermaid diagrams (#286). StashViewer
- * re-renders many times during a full page load (sidebar list resolves, the
- * admin-session check resolves, etc.). React re-applies `dangerouslySetInnerHTML`
- * on each of those re-renders, which tears down the inline
- * `.mermaid-placeholder` nodes — and any SVG already hydrated into them — and
- * recreates fresh, empty ones. Because the final re-apply lands AFTER the
- * hydration effect has run, the diagrams stayed blank on F5 / direct URL (but
- * worked via SPA navigation, where the app is idle and no re-render storm
- * occurs).
+ * This memo is load-bearing for inline Mermaid diagrams (#286). The screen
+ * around it re-renders many times during a full page load. React re-applies
+ * `dangerouslySetInnerHTML` on each of those re-renders, which tears down the
+ * inline `.mermaid-placeholder` nodes, and any SVG already hydrated into them,
+ * and recreates fresh, empty ones. Because the final re-apply lands AFTER the
+ * hydration effect has run, the diagrams stayed blank on F5 / direct URL.
  *
  * Memoising on the HTML string means the blob is written to the DOM once and
  * the placeholder nodes survive long enough to be hydrated and stay hydrated.

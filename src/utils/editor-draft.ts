@@ -1,18 +1,10 @@
 // Crash recovery for the stash editor.
 //
-// The editor already guards *deliberate* exits — `onDirtyChange` feeds App's
-// `confirmDiscardUnsaved()` for in-app navigation, and a `beforeunload`
-// handler covers real page unloads. Neither survives a tab crash, an OS
-// restart, or a browser that kills a backgrounded tab, and the unload prompt
-// is dismissible. In all of those cases everything typed since the editor was
-// opened is gone with no trace.
-//
-// While the editor is dirty its form state is therefore mirrored into
-// localStorage (debounced by the caller). Reopening the same editor target
-// finds the draft and offers it back. The draft is cleared on a successful
-// save and whenever the editor unmounts after having been dirty — so a
-// deliberate discard never resurrects, and the banner only ever appears after
-// an exit that ran no cleanup at all.
+// A tab can crash, an OS restart, a browser kill a backgrounded tab: everything
+// typed since the editor was opened would be gone with no trace. While there
+// are unsaved changes the form is therefore mirrored into localStorage
+// (debounced by the caller), and opening the same stash in the editor again
+// offers it back. Saving or discarding drops it (`src/ui/edit/draft.ts`).
 //
 // Persistence mirrors the `favorites.ts` / `recent-views.ts` pattern: a
 // JSON-encoded value under a stable localStorage key, SSR-safe, shape-checked
@@ -29,7 +21,7 @@ const KEY_PREFIX = 'clawstash_editor_draft:';
  * and the whole `localStorage` origin quota is typically 5–10 MB, so mirroring
  * a large stash would either throw `QuotaExceededError` or evict every other
  * preference the app stores. Recovery is a convenience; it must never cost the
- * user their layout, sort order or favorites.
+ * user their favorites or recent searches.
  */
 export const MAX_DRAFT_CHARS = 512 * 1024;
 // Base64 attachments go through the same cap: a picked image is often larger

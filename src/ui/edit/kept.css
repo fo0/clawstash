@@ -1,5 +1,4 @@
-/* The fields for tags and metadata are those of the old GUI and keep their class
-   names; here they get the tokens of the new one. */
+/* TagCombobox and MetadataEditor keep their class names; here they get the tokens. */
 .ed-field :is(.tag-combobox, .metadata-editor) {
   --accent-orange: var(--t-del);
   position: relative;
