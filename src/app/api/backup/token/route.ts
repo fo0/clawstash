@@ -12,7 +12,7 @@ import { buildBackupSettingsResponse } from '../_helpers';
 // The token is validated against the GitHub API before being stored
 // encrypted; it never appears in responses, logs, or error messages.
 export async function POST(req: NextRequest) {
-  const admin = checkAdmin(req);
+  const admin = await checkAdmin(req);
   if (!admin.ok) return admin.response;
 
   const body = await parseJsonBody(req);
@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
 
 // DELETE /api/backup/token — disconnect from GitHub (admin)
 export async function DELETE(req: NextRequest) {
-  const admin = checkAdmin(req);
+  const admin = await checkAdmin(req);
   if (!admin.ok) return admin.response;
 
   const db = getDb();

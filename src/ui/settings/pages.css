@@ -1,0 +1,222 @@
+/* Settings: inside the areas Tokens, MCP, REST and About. */
+/* === Tokens === */
+.se-token {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 130px auto;
+  gap: 20px;
+  align-items: center;
+  min-height: 60px;
+  border-top: 1px solid var(--t-line);
+}
+.se-token:last-child {
+  border-bottom: 1px solid var(--t-line);
+}
+.se-who {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.se-who > b {
+  font-size: 15px;
+  font-weight: 600;
+}
+.se-who > .t-mono {
+  display: block;
+  color: var(--t-faint);
+  font-size: 12.5px;
+}
+.se-scopes,
+.se-until {
+  color: var(--t-muted);
+}
+.se-until {
+  white-space: nowrap;
+}
+.se-token.hot > .se-until {
+  color: var(--t-text);
+  font-weight: 700;
+}
+/* The word changes on the first click, the button stays where it is. */
+.se-revoke {
+  justify-content: center;
+  width: 74px;
+}
+.se-revoke-old {
+  justify-content: center;
+  width: 142px;
+}
+.se-fresh {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--t-r);
+  background: var(--t-ink);
+  color: var(--t-on-ink);
+}
+.se-fresh > p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 10px;
+}
+.se-fresh > p > span {
+  color: var(--t-on-ink2);
+  font-size: 13.5px;
+}
+.se-fresh > code {
+  font: 500 14px/1.5 var(--t-mono);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.se-fresh > .t-acts {
+  flex-wrap: wrap;
+}
+/* Buttons on the inverted ground. */
+.se-fresh .t-btn {
+  border-color: var(--t-ink3);
+  color: var(--t-on-ink);
+}
+.se-fresh .t-btn:hover:not(:disabled),
+.se-fresh .t-btn:active {
+  background: color-mix(in srgb, var(--t-ink) 90%, var(--t-on-ink));
+  border-color: var(--t-on-ink);
+}
+:is(.se-fresh, .se-ending) .t-btn:is(.main, .sure),
+:is(.se-fresh, .se-ending) .t-btn:is(.main, .sure):hover:not(:disabled) {
+  background: var(--t-on-ink) !important;
+  border-color: var(--t-on-ink);
+  color: var(--t-ink) !important;
+}
+:is(.se-fresh, .se-ending) .t-btn.main:hover:not(:disabled) {
+  background: var(--t-on-ink2) !important;
+}
+:is(.se-fresh, .se-ending) .t-btn:focus-visible {
+  outline-color: var(--t-on-ink);
+}
+.se-ending .t-btn.main:disabled {
+  opacity: 0.6;
+}
+
+/* === MCP, REST, About === */
+.se-code {
+  min-height: 252px;
+}
+.se-tools {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 4px;
+  margin-top: 12px;
+}
+.se-tools > li {
+  padding: 0 10px;
+  overflow: hidden;
+  border-radius: var(--t-r);
+  background: var(--t-raise2);
+  color: var(--t-muted);
+  font: 400 13px/30px var(--t-mono);
+  text-overflow: ellipsis;
+}
+.se-calls {
+  max-width: 860px;
+}
+.se-calls > h2 {
+  margin-bottom: 8px;
+}
+.se-call {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) minmax(0, 0.9fr) 16px;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  height: 38px;
+  border-top: 1px solid var(--t-line2);
+  color: var(--t-muted);
+}
+.se-call:focus-visible {
+  outline-offset: -2px;
+}
+.se-call:hover {
+  background: var(--t-raise2);
+}
+.se-call > b {
+  color: var(--t-faint);
+  font: 500 13px var(--t-mono);
+}
+.se-call.hot > b {
+  color: var(--t-text);
+}
+.se-path,
+.se-what {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.se-path {
+  color: var(--t-text);
+  font: 400 13.5px var(--t-mono);
+}
+.se-call > svg {
+  color: var(--t-line);
+}
+.se-call:is(:hover, :focus-visible) > svg {
+  color: var(--t-text);
+}
+.se-news {
+  display: grid;
+  gap: 6px;
+  padding-left: 1.2em;
+  font-size: 15px;
+  list-style: disc;
+}
+.se-stack > .se-copy {
+  width: auto;
+  max-width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+
+/* Beside the names of the areas a row in one line cuts the name, the key and the path. */
+@container app (width < 1000px) {
+  .se-token {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
+    padding: 12px 0;
+  }
+  .se-scopes,
+  .se-token > .t-acts {
+    grid-column: 1 / -1;
+  }
+  .se-until {
+    grid-area: 1 / 2;
+  }
+  .se-call {
+    grid-template-columns: 58px minmax(0, 1fr) 16px;
+    gap: 0 10px;
+    height: auto;
+    min-height: 54px;
+    padding: 8px 0;
+  }
+  .se-what {
+    grid-area: 2 / 2;
+  }
+  .se-call > svg {
+    grid-area: 1 / 3;
+  }
+}
+@container app (width < 700px) {
+  .se-tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .se-stack > .se-copy {
+    width: 100%;
+    height: auto;
+    min-height: 44px;
+    padding: 8px 14px;
+  }
+  .se-stack > .se-copy > span {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}

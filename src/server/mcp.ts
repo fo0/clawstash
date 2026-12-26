@@ -1,5 +1,6 @@
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { ClawStashDB } from './db';
+import { startBuilder } from './knowledge/builder';
 import { createLocalStdioMcpServer } from './mcp-server';
 
 const db = new ClawStashDB();
@@ -14,6 +15,9 @@ const server = createLocalStdioMcpServer(db);
 async function main() {
   const transport = new StdioServerTransport();
   await server.connect(transport);
+  // This may be the only process on the database. Beside a web server the two
+  // share the work.
+  startBuilder(db);
 }
 
 main().catch((error) => {

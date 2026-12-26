@@ -1,0 +1,152 @@
+/* The text: a field over its own coloured copy, which carries numbers and marks.
+   Both have to break at the same places, so font, width and spaces are set for
+   both together. */
+.ed-text {
+  --ed-no: 32px;
+  --ed-end: 32px;
+  position: relative;
+  flex: 1 1 0;
+  display: grid;
+  min-width: 0;
+  font: 400 13.5px/22px var(--t-mono);
+  tab-size: 2;
+  scroll-padding-left: var(--ed-no);
+}
+.ed-text.ed-numbers {
+  --ed-no: max(72px, calc(var(--ed-digits) * 1ch + 32px));
+}
+.ed-text > .ed-area,
+.ed-line {
+  margin: 0;
+  border: 0;
+  font: inherit;
+  letter-spacing: 0;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+.ed-text.ed-wrap > .ed-area,
+.ed-wrap .ed-line {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ed-text > .ed-area {
+  /* The cell is as high as the copy; the field has to fill it, not to size it. */
+  position: absolute;
+  inset: 0;
+  grid-area: 1 / 1 / 2 / 2;
+  width: 100%;
+  height: 100%;
+  padding: 14px var(--ed-end) 40px var(--ed-no);
+  overflow: hidden;
+  border-radius: 0;
+  outline: 0;
+  background: none;
+  color: transparent;
+  caret-color: var(--t-text);
+  resize: none;
+}
+.ed-area::selection {
+  background: color-mix(in srgb, var(--t-text) 24%, transparent);
+}
+.ed-text > .ed-paint {
+  grid-area: 1 / 1;
+  /* The rows count their place from here. */
+  position: relative;
+  min-width: max-content;
+  padding: 14px 0 40px;
+  counter-reset: ed-line;
+  color: var(--t-text);
+  pointer-events: none;
+}
+.ed-text.ed-wrap > .ed-paint {
+  min-width: 0;
+}
+.ed-line {
+  min-height: 1lh;
+  padding: 0 var(--ed-end) 0 var(--ed-no);
+  counter-increment: ed-line;
+}
+.ed-numbers .ed-line::before {
+  content: counter(ed-line);
+  position: sticky;
+  left: 0;
+  float: left;
+  width: var(--ed-no);
+  margin-left: calc(-1 * var(--ed-no));
+  padding-right: 18px;
+  background: var(--t-raise);
+  color: var(--t-faint);
+  font-size: 12.5px;
+  text-align: right;
+}
+.ed-line.new,
+.ed-numbers .ed-line.new::before {
+  background: var(--t-add-bg);
+}
+.ed-numbers .ed-line.new::before {
+  color: var(--t-add);
+}
+.ed-word {
+  border-radius: 2px;
+  background: var(--t-add-word);
+  color: var(--t-on-word);
+}
+
+/* === A long text: drawn by the browser, only the numbers in view are ours === */
+.ed-text.ed-long {
+  overflow: hidden;
+}
+.ed-text.ed-long > .ed-area {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  color: var(--t-text);
+}
+.ed-gutter {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ed-bands,
+.ed-nos {
+  position: absolute;
+  top: calc(14px + var(--ed-top, 0px));
+  right: 0;
+  left: 0;
+}
+.ed-band {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 1lh;
+  background: var(--t-add-bg);
+}
+.ed-no {
+  position: absolute;
+  left: 0;
+  width: var(--ed-no);
+  padding-right: 18px;
+  color: var(--t-faint);
+  font-size: 12.5px;
+  text-align: right;
+}
+.ed-no.new {
+  color: var(--t-add);
+}
+
+@container app (width < 700px) {
+  .ed-text {
+    --ed-no: 16px;
+    --ed-end: 16px;
+    font-size: 16px;
+    line-height: 24px;
+  }
+  .ed-text.ed-numbers {
+    --ed-no: max(46px, calc(var(--ed-digits) * 1ch + 14px));
+  }
+  .ed-numbers .ed-line::before,
+  .ed-no {
+    padding-right: 10px;
+  }
+}

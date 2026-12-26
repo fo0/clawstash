@@ -1,0 +1,148 @@
+/* What the store itself says, above the hits: one white row and quiet ones. */
+.sr-answers {
+  flex: none;
+  display: grid;
+  gap: 2px;
+  margin-bottom: 12px;
+}
+.sr-answer {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: var(--t-r);
+  background: var(--t-raise);
+  color: var(--t-muted);
+  font-size: 13.5px;
+}
+.sr-answer:focus-visible {
+  outline-offset: -2px;
+}
+.sr-answer:hover {
+  background: var(--t-raise2);
+}
+.sr-answer.main {
+  height: 42px;
+}
+.sr-answer:is(.main, .on) {
+  background: var(--t-ink);
+  color: var(--t-on-ink);
+}
+.sr-answer.off:not(.main, .on) b {
+  color: var(--t-muted);
+}
+/* A cell that does not fit goes as a whole. */
+.sr-says {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px 14px;
+  min-width: 0;
+  height: 21px;
+  overflow: hidden;
+  line-height: 21px;
+  white-space: nowrap;
+}
+.sr-answer.main > .sr-says {
+  height: 24px;
+  line-height: 24px;
+}
+.sr-says > * {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sr-thing {
+  font-weight: 700;
+}
+.sr-answer.main .sr-thing {
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.sr-pair {
+  color: var(--t-text);
+}
+.sr-pair > s {
+  color: var(--t-del);
+  text-decoration-thickness: 1px;
+}
+.sr-pair > b {
+  margin-left: 2px;
+  color: var(--t-add);
+  font-weight: 700;
+}
+.sr-answer:is(.main, .on) .sr-pair > s {
+  color: var(--t-del-bg2);
+}
+.sr-answer:is(.main, .on) .sr-pair > b {
+  color: var(--t-add-bg2);
+}
+.sr-answer.main .sr-pair {
+  font-size: 16px;
+}
+.sr-answer.main .sr-pair > b {
+  font-size: 17px;
+}
+.sr-cell > small {
+  margin-right: 2px;
+  color: var(--t-faint);
+  font-size: 13px;
+}
+.sr-cell > b {
+  color: var(--t-text);
+  font-weight: 600;
+}
+.sr-answer:is(.main, .on) .sr-cell > * {
+  color: inherit;
+}
+.sr-code {
+  font: 400 13px/1 var(--t-mono);
+}
+.sr-answer.main .sr-code {
+  font-size: 14px;
+}
+.sr-from {
+  flex: none;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  max-width: 45%;
+  color: var(--t-faint);
+}
+.sr-from > time {
+  min-width: 24px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.sr-answer:is(.main, .on) > .sr-from {
+  color: var(--t-on-ink2);
+}
+.sr-answer.main > .sr-from > span {
+  color: var(--t-on-ink);
+  font-weight: 600;
+}
+@container sr-side (width < 540px) {
+  .sr-answer,
+  .sr-answer.main {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 1px;
+    height: 50px;
+  }
+  .sr-says {
+    flex: none;
+  }
+  .sr-from {
+    max-width: none;
+    font-size: 13px;
+  }
+  .sr-answer.main > .sr-from > span {
+    color: inherit;
+    font-weight: 400;
+  }
+}

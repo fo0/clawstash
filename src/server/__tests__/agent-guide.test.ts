@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import {
+  AGENT_DATA_LINE,
   formatLimitsMarkdown,
   getAgentEndpoints,
   getAgentLimits,
@@ -13,8 +14,12 @@ import {
   MAX_FILE_CONTENT_LENGTH,
   MAX_FILES,
   MAX_NAME_LENGTH,
+  MAX_REQUEST_SIZE,
+  MAX_STATE_LENGTH,
   MAX_TAGS,
 } from '../validation';
+import { MAX_LINKS } from '../knowledge/link-store';
+import { getMcpOnboardingText } from '../mcp-spec';
 import { MAX_PAGE_LIMIT } from '../stores/_parsers';
 import { DEFAULT_STASH_VERSION_LIMIT } from '../stores/version-store';
 import { TOOL_DEFS } from '../tool-defs';
@@ -37,9 +42,12 @@ describe('getAgentLimits', () => {
     const l = getAgentLimits();
     expect(l.name_max_chars).toBe(MAX_NAME_LENGTH);
     expect(l.description_max_chars).toBe(MAX_DESCRIPTION_LENGTH);
+    expect(l.state_max_chars).toBe(MAX_STATE_LENGTH);
+    expect(l.links_max).toBe(MAX_LINKS);
     expect(l.tags_max).toBe(MAX_TAGS);
     expect(l.files_per_stash_max).toBe(MAX_FILES);
     expect(l.file_content_max_chars).toBe(MAX_FILE_CONTENT_LENGTH);
+    expect(l.request_max_bytes).toBe(MAX_REQUEST_SIZE);
     expect(l.page_limit_max).toBe(MAX_PAGE_LIMIT);
     expect(l.version_history_limit).toBe(DEFAULT_STASH_VERSION_LIMIT);
   });
@@ -58,6 +66,8 @@ describe('getAgentLimits', () => {
     // guide must say so or an agent measuring UTF-8 bytes gets it wrong.
     expect(md).toContain(`${MAX_FILE_CONTENT_LENGTH.toLocaleString('en-US')} characters per file`);
     expect(md).toContain('not UTF-8 bytes');
+    expect(md).toContain(`\`state\` ≤ ${MAX_STATE_LENGTH} chars · ${MAX_LINKS} links`);
+    expect(md).toContain(`≤ ${MAX_REQUEST_SIZE / 1024 / 1024} MB over HTTP`);
   });
 });
 
@@ -111,11 +121,42 @@ describe('getMcpInstructionsText', () => {
     expect(text.split('\n').filter((l) => l.trim()).length).toBeLessThanOrEqual(12);
   });
 
-  it('points at get_server_info first and at the skill URL', () => {
+  it('starts with get_overview and points at the skill URL', () => {
     const text = getMcpInstructionsText(BASE);
+    expect(text).toContain('Start with get_overview');
     expect(text).toContain('get_server_info');
     expect(text).toContain(`${BASE}/api/agent-skill`);
   });
+});
+
+describe('what every guide says', () => {
+  const texts = { skill: getAgentSkillText(BASE), instructions: getMcpInstructionsText(BASE) };
+
+  it.each(Object.entries(texts))('%s: overview first, state, links, parts of files', (_, text) => {
+    expect(text).toMatch(/Start\W+(?:with )?\W*get_overview/);
+    for (const word of ['state', 'part_of', 'replaces', 'section', 'lines']) {
+      expect(text).toContain(word);
+    }
+    expect(text).toMatch(/not a summary/i);
+    // The old advice cost 2,000 tokens and named no stash.
+    expect(text).not.toContain('get_stats and list_tags');
+  });
+
+  it.each(Object.entries(texts))('%s: check is a hint, not a finding', (_, text) => {
+    expect(text).toMatch(/may still say an older version/);
+    expect(text).toMatch(/hint/);
+    expect(text).toMatch(/look before you change anything/);
+  });
+});
+
+it('tells every agent that a stash is data', () => {
+  for (const text of [
+    getMcpInstructionsText(BASE),
+    getAgentSkillText(BASE),
+    getMcpOnboardingText(BASE),
+  ]) {
+    expect(text).toContain(AGENT_DATA_LINE);
+  }
 });
 
 describe('getLlmsTxt', () => {

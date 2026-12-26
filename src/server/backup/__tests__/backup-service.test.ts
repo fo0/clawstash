@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { ClawStashDB } from '../../db';
+import { ClawStashDB, type Stash } from '../../db';
 import {
   BACKUP_UNHEALTHY_THRESHOLD,
   DEFAULT_BACKUP_SETTINGS,
@@ -9,7 +9,9 @@ import {
   runBackupSync,
   storeBackupToken,
   writeBackupSettings,
+  type BackupRunResult,
 } from '../backup-service';
+import { BackupScheduler } from '../backup-scheduler';
 import { resetEncryptionKeyCache } from '../backup-crypto';
 
 const TEST_TOKEN = `ghp_${'x'.repeat(36)}`;
@@ -282,6 +284,175 @@ describe('runBackupSync — binary files (#802)', () => {
   });
 });
 
+describe('runBackupSync — links between stashes (#860)', () => {
+  const file = (over: Partial<Stash['files'][number]>): Stash['files'][number] => ({
+    id: 'f1',
+    stash_id: 'aaaaaaaa-1111-4111-8111-111111111111',
+    filename: 'notes.md',
+    content: '# Proxy\n\nPort 443.\n',
+    language: 'markdown',
+    sort_order: 0,
+    attachment: false,
+    encoding: 'utf8',
+    updated_at: '2026-01-03T00:00:00.000Z',
+    ...over,
+  });
+  const PLAIN: Stash = {
+    id: 'aaaaaaaa-1111-4111-8111-111111111111',
+    name: 'Reverse proxy',
+    description: 'How the proxy is set up',
+    tags: ['caddy', 'proxy'],
+    metadata: { owner: 'ops' },
+    version: 3,
+    archived: false,
+    backup_enabled: true,
+    created_at: '2026-01-02T00:00:00.000Z',
+    updated_at: '2026-01-03T00:00:00.000Z',
+    files: [
+      file({}),
+      file({
+        id: 'f2',
+        filename: 'logo.bin',
+        content: 'QUJD',
+        language: '',
+        sort_order: 1,
+        attachment: true,
+        encoding: 'base64',
+      }),
+    ],
+  };
+  const LINKS: NonNullable<Stash['links']> = [
+    { to: 'bbbbbbbb-2222-4222-8222-222222222222', as: 'see', name: 'Login' },
+    { to: 'cccccccc-3333-4333-8333-333333333333', as: 'part_of', name: 'Server' },
+  ];
+
+  it('keeps the hash of a stash without links', () => {
+    // Taken before links existed. A different value here means that every
+    // install commits every stash again after its update.
+    const pinned = '19a0b2aec26dd6ed0038882fd8546f9028f1f8f738d160f3dc1a9106419e9ac1';
+    expect(computeStashContentHash(PLAIN)).toBe(pinned);
+    expect(computeStashContentHash({ ...PLAIN, links: [] })).toBe(pinned);
+  });
+
+  it('hashes links by target and kind, whatever their order or the name of the target', () => {
+    const hash = (links: Stash['links']) => computeStashContentHash({ ...PLAIN, links });
+    const linked = hash(LINKS);
+    expect(linked).not.toBe(hash([]));
+    expect(hash([...LINKS].reverse())).toBe(linked);
+    expect(hash(LINKS.map((l) => ({ ...l, name: 'Renamed' })))).toBe(linked);
+    expect(hash([{ ...LINKS[0], as: 'replaces' }, LINKS[1]])).not.toBe(linked);
+  });
+
+  it('commits a stash when its links change and writes them to stash.json', async () => {
+    configureBackup();
+    const files = [{ filename: 'a.md', content: 'x' }];
+    const target = db.createStash({ name: 'Login', files });
+    const stash = db.createStash({ name: 'Proxy', files });
+    const envelope = (id: string) =>
+      JSON.parse(fake.headPaths('main').get(`stashes/${id}/stash.json`)!);
+    await runBackupSync(db, 'manual');
+    expect(envelope(stash.id)).not.toHaveProperty('links');
+
+    db.updateStash(stash.id, { links: [{ to: target.id, as: 'see' }] });
+    expect((await runBackupSync(db, 'mutation')).synced).toBe(1);
+    expect(envelope(stash.id).links).toEqual([{ to: target.id, as: 'see' }]);
+    expect(envelope(target.id)).not.toHaveProperty('links');
+    expect((await runBackupSync(db, 'scheduled')).status).toBe('skipped');
+
+    // Deleting the target takes the link with it, so the stash commits once more.
+    // Through the scheduler, which decides what a run looks at.
+    let run: Promise<BackupRunResult> | undefined;
+    const scheduler = new BackupScheduler({
+      debounceMs: 0,
+      runner: (trigger, opts) => (run = runBackupSync(db, trigger, opts)),
+    });
+    scheduler.attach(db);
+    db.deleteStash(target.id);
+    await vi.waitFor(() => expect(run).toBeDefined());
+    expect(await run).toMatchObject({ synced: 1, removed: 1 });
+    expect(envelope(stash.id)).not.toHaveProperty('links');
+    scheduler.stop();
+  });
+
+  it.each(['remove', 'keep'] as const)(
+    'a delete no run has followed is caught up with, delete mode "%s"',
+    async (deleteMode) => {
+      configureBackup({ deleteMode });
+      const create = (name: string) => db.createStash({ name, files: [] }).id;
+      const [target, stash, other] = ['Login', 'Proxy', 'Other'].map(create);
+      db.updateStash(stash, { links: [{ to: target, as: 'see' }] });
+      await runBackupSync(db, 'manual');
+      const paths = () => fake.headPaths('main');
+
+      // By the stdio process, or the web process ended within the delay.
+      db.deleteStash(target);
+      expect(await runBackupSync(db, 'mutation', { stashIds: [other] })).toMatchObject({
+        ...{ synced: 0, removed: 1 },
+      });
+      expect(paths().has(`stashes/${target}/stash.json`)).toBe(deleteMode === 'keep');
+      expect((await runBackupSync(db, 'scheduled')).synced).toBe(1);
+      expect(paths().get(`stashes/${stash}/stash.json`)).not.toContain(target);
+    },
+  );
+});
+
+describe('a stash that is out of the backup', () => {
+  let scheduler: BackupScheduler;
+  let stash: string;
+  const state = () => db.getBackupState(stash)?.state;
+  beforeEach(() => {
+    configureBackup();
+    stash = db.createStash({ name: 'Proxy', files: [] }).id;
+    // Its own runs come too late for a test: what waits is seen as it is.
+    scheduler = new BackupScheduler();
+    scheduler.attach(db);
+  });
+  afterEach(() => scheduler.stop());
+
+  it('never waits, neither after an edit nor when what it links to is deleted', async () => {
+    const target = db.createStash({ name: 'Login', files: [] }).id;
+    db.setStashNotes(stash, { links: [{ to: target, as: 'see' }], backup_enabled: false });
+    await runBackupSync(db, 'manual');
+    db.updateStash(stash, { name: 'Proxy 2' });
+    expect(state()).toBeUndefined();
+    db.deleteStash(target);
+    expect(state()).toBeUndefined();
+  });
+
+  it('waits no longer when it did before', async () => {
+    db.updateStash(stash, { name: 'Proxy 2' });
+    expect(state()).toBe('pending');
+    db.setStashNotes(stash, { backup_enabled: false });
+    expect(await runBackupSync(db, 'mutation', { stashIds: [stash] })).toMatchObject({
+      status: 'skipped',
+    });
+    expect(state()).toBeUndefined();
+  });
+
+  it('is backed up as it is now once it is in again', async () => {
+    const path = `stashes/${stash}/stash.json`;
+    await runBackupSync(db, 'manual');
+    db.setStashNotes(stash, { backup_enabled: false });
+    expect(await runBackupSync(db, 'mutation', { stashIds: [stash] })).toMatchObject({
+      removed: 1,
+    });
+    db.updateStash(stash, { name: 'Proxy 2' });
+    db.setStashNotes(stash, { backup_enabled: true });
+    expect(state()).toBe('pending');
+    await runBackupSync(db, 'mutation', { stashIds: [stash] });
+    expect(state()).toBe('idle');
+    expect(fake.headPaths('main').get(path)).toContain('Proxy 2');
+
+    // Out, changed and in again before any run.
+    db.setStashNotes(stash, { backup_enabled: false });
+    db.updateStash(stash, { name: 'Proxy 3' });
+    db.setStashNotes(stash, { backup_enabled: true });
+    expect(state()).toBe('pending');
+    await runBackupSync(db, 'mutation', { stashIds: [stash] });
+    expect(fake.headPaths('main').get(path)).toContain('Proxy 3');
+  });
+});
+
 describe('runBackupSync', () => {
   it('first sync creates the branch with envelope, raw files and INDEX.md', async () => {
     configureBackup();
@@ -397,11 +568,11 @@ describe('runBackupSync', () => {
     const stash = db.createStash({ name: 'Toggle', files: [{ filename: 't.txt', content: 't' }] });
     await runBackupSync(db, 'manual');
 
-    db.setStashBackupEnabled(stash.id, false);
+    db.setStashNotes(stash.id, { backup_enabled: false });
     await runBackupSync(db, 'manual');
     expect([...fake.headPaths('main').keys()].some((p) => p.includes(stash.id))).toBe(false);
 
-    db.setStashBackupEnabled(stash.id, true);
+    db.setStashNotes(stash.id, { backup_enabled: true });
     const result = await runBackupSync(db, 'manual');
     expect(result.synced).toBe(1);
     expect(fake.headPaths('main').get(`stashes/${stash.id}/files/t.txt`)).toBe('t');

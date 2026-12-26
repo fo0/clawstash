@@ -19,7 +19,7 @@ import { checkScope } from '@/app/api/_helpers';
 // GitHub rate limit.
 export async function GET(req: NextRequest) {
   if (isAuthEnabled()) {
-    const scope = checkScope(req, 'read');
+    const scope = await checkScope(req, 'read');
     if (!scope.ok) {
       return NextResponse.json(getPublicVersionInfo());
     }

@@ -39,7 +39,7 @@ describe('ErrorBoundary', () => {
     // The three recoveries that actually exist must all be offered.
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Reload page' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Back to dashboard' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Back to all stashes' })).toBeTruthy();
   });
 
   it('keeps the error message available for a bug report', () => {

@@ -46,3 +46,10 @@ describe('parseNonNegativeInt', () => {
     }
   });
 });
+
+it('rejects numbers that SQLite would get as a float', () => {
+  for (const parse of [parsePositiveInt, parseNonNegativeInt]) {
+    expect(parse(String(Number.MAX_SAFE_INTEGER))).toBe(Number.MAX_SAFE_INTEGER);
+    expect(parse('99999999999999999999')).toBeUndefined();
+  }
+});

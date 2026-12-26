@@ -8,7 +8,7 @@ import { GitHubClient } from '@/server/backup/github-client';
 // GET /api/backup/github/repos — repositories visible to the connected
 // account, for the target-repo picker (admin).
 export async function GET(req: NextRequest) {
-  const admin = checkAdmin(req);
+  const admin = await checkAdmin(req);
   if (!admin.ok) return admin.response;
 
   const token = readBackupToken(getDb());

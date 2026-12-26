@@ -1,11 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import {
-  loadFavoriteIds,
-  saveFavoriteIds,
-  toggleFavorite,
-  pruneFavoriteIds,
-  sortStashesWithFavorites,
-} from '../favorites';
+import { loadFavoriteIds, saveFavoriteIds, toggleFavorite } from '../favorites';
 
 const STORAGE_KEY = 'clawstash_favorite_stashes';
 
@@ -65,65 +59,6 @@ describe('toggleFavorite', () => {
   });
 });
 
-describe('sortStashesWithFavorites', () => {
-  type S = { id: string; updated_at: string };
-
-  // The dashboard receives stashes from the server pre-sorted by
-  // `updated_at DESC`. The fixture mirrors that.
-  const stashes: S[] = [
-    { id: 'a', updated_at: '2026-04-26T10:00:00Z' },
-    { id: 'b', updated_at: '2026-04-25T10:00:00Z' },
-    { id: 'c', updated_at: '2026-04-24T10:00:00Z' },
-    { id: 'd', updated_at: '2026-04-23T10:00:00Z' },
-  ];
-
-  it('returns input order untouched when there are no favorites', () => {
-    const result = sortStashesWithFavorites(stashes, new Set());
-    expect(result.map((s) => s.id)).toEqual(['a', 'b', 'c', 'd']);
-  });
-
-  it('lifts a favorite to the top while preserving non-favorite order', () => {
-    const result = sortStashesWithFavorites(stashes, new Set(['c']));
-    expect(result.map((s) => s.id)).toEqual(['c', 'a', 'b', 'd']);
-  });
-
-  it('keeps favorites in the original input order among themselves', () => {
-    const result = sortStashesWithFavorites(stashes, new Set(['d', 'b']));
-    // `b` appears before `d` in the input, so favorites group is [b, d];
-    // non-favorites group is [a, c] in original order.
-    expect(result.map((s) => s.id)).toEqual(['b', 'd', 'a', 'c']);
-  });
-
-  it('handles all stashes being favorites', () => {
-    const result = sortStashesWithFavorites(stashes, new Set(['a', 'b', 'c', 'd']));
-    expect(result.map((s) => s.id)).toEqual(['a', 'b', 'c', 'd']);
-  });
-
-  it('ignores favorite ids that are not in the current list', () => {
-    const result = sortStashesWithFavorites(stashes, new Set(['zzz']));
-    expect(result.map((s) => s.id)).toEqual(['a', 'b', 'c', 'd']);
-  });
-
-  it('returns a new array even when no reordering happens', () => {
-    const result = sortStashesWithFavorites(stashes, new Set());
-    expect(result).not.toBe(stashes);
-  });
-});
-
-describe('pruneFavoriteIds', () => {
-  it('drops ids that are not in the known set', () => {
-    const ids = new Set(['a', 'b', 'c']);
-    const result = pruneFavoriteIds(ids, ['a', 'c']);
-    expect([...result].sort()).toEqual(['a', 'c']);
-  });
-
-  it('returns the same instance when nothing changes', () => {
-    const ids = new Set(['a', 'b']);
-    const result = pruneFavoriteIds(ids, ['a', 'b', 'c']);
-    expect(result).toBe(ids);
-  });
-});
-
 describe('localStorage persistence', () => {
   beforeEach(() => {
     installLocalStorageStub();
@@ -175,47 +110,5 @@ describe('localStorage persistence', () => {
   it('drops non-string entries from a corrupted payload', () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(['ok', 42, null, 'also-ok']));
     expect([...loadFavoriteIds()].sort()).toEqual(['also-ok', 'ok']);
-  });
-});
-
-describe('end-to-end toggle action', () => {
-  type S = { id: string; updated_at: string };
-
-  beforeEach(() => {
-    installLocalStorageStub();
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  it('toggling a stash favorite lifts it to the top and persists across reloads', () => {
-    const stashes: S[] = [
-      { id: 'a', updated_at: '2026-04-26T10:00:00Z' },
-      { id: 'b', updated_at: '2026-04-25T10:00:00Z' },
-      { id: 'c', updated_at: '2026-04-24T10:00:00Z' },
-    ];
-
-    // 1. Initial load — no favorites yet, default order.
-    let favorites = loadFavoriteIds();
-    expect(sortStashesWithFavorites(stashes, favorites).map((s) => s.id)).toEqual(['a', 'b', 'c']);
-
-    // 2. User toggles `c` as favorite — UI updates live.
-    favorites = toggleFavorite(favorites, 'c');
-    saveFavoriteIds(favorites);
-    expect(sortStashesWithFavorites(stashes, favorites).map((s) => s.id)).toEqual(['c', 'a', 'b']);
-
-    // 3. Page reload — state is restored from localStorage.
-    favorites = loadFavoriteIds();
-    expect(sortStashesWithFavorites(stashes, favorites).map((s) => s.id)).toEqual(['c', 'a', 'b']);
-
-    // 4. User unfavorites `c` — order returns to default.
-    favorites = toggleFavorite(favorites, 'c');
-    saveFavoriteIds(favorites);
-    expect(sortStashesWithFavorites(stashes, favorites).map((s) => s.id)).toEqual(['a', 'b', 'c']);
-
-    // 5. Reload again — empty favorites persist.
-    favorites = loadFavoriteIds();
-    expect(favorites.size).toBe(0);
   });
 });

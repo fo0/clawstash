@@ -208,9 +208,10 @@ docker build \
 
 - Database: single SQLite file at `DATABASE_PATH` (default `./data/clawstash.db`)
 - The `data/` directory is gitignored
-- For backup: copy the database file, or use the built-in **Export** feature in the web GUI (**Settings > General > Export**) to download a ZIP of all data
+- For backup: copy the database file, or use **Export** in the web GUI (**Settings → Storage**) to download a ZIP of all data
 - **Also copy `data/.clawstash-key`** (or set `CLAWSTASH_ENCRYPTION_KEY`): secrets at rest — e.g. the stored GitHub backup token — are encrypted with this key. A restored database without the matching key cannot decrypt them; the GitHub connection then has to be re-established (no stash data is lost).
-- For restore: use **Import** in the web GUI or replace the database file
+- For restore: use **Import** in the same place or replace the database file
+- **Upgrade**: the server brings the database up to date when it starts, in one transaction. Ties between stashes and the map are then computed in the background; until that is done `GET /api/overview` answers `ready: false`, everything else works. No step is needed, but copy the database file first
 - Continuous off-site mirroring: see the [GitHub backup](backup.md) feature
 
 ## CI/CD (GitHub Actions)

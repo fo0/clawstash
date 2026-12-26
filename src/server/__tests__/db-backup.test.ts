@@ -24,14 +24,6 @@ describe('backup_enabled column', () => {
     expect(db.listStashes().stashes[0].backup_enabled).toBe(true);
   });
 
-  it('setStashBackupEnabled flips the flag without a version snapshot', () => {
-    const stash = db.createStash({ name: 'A', files: [{ filename: 'a.txt', content: 'x' }] });
-    const updated = db.setStashBackupEnabled(stash.id, false)!;
-    expect(updated.backup_enabled).toBe(false);
-    expect(updated.version).toBe(1); // no version bump
-    expect(db.setStashBackupEnabled('missing', true)).toBeNull();
-  });
-
   it('updateStash can flip the flag inside a content update', () => {
     const stash = db.createStash({ name: 'A', files: [{ filename: 'a.txt', content: 'x' }] });
     const updated = db.updateStash(stash.id, { name: 'B', backup_enabled: false })!;
@@ -39,10 +31,10 @@ describe('backup_enabled column', () => {
     expect(updated.backup_enabled).toBe(false);
   });
 
-  describe('setStashFlags (BACKLOG #114)', () => {
+  describe('setStashNotes with flags (BACKLOG #114)', () => {
     it('flips archived and backup_enabled together without a version bump', () => {
       const stash = db.createStash({ name: 'A', files: [{ filename: 'a.txt', content: 'x' }] });
-      const updated = db.setStashFlags(stash.id, { archived: true, backup_enabled: false })!;
+      const updated = db.setStashNotes(stash.id, { archived: true, backup_enabled: false })!.stash;
       expect(updated.archived).toBe(true);
       expect(updated.backup_enabled).toBe(false);
       expect(updated.version).toBe(1); // no version snapshot for flag-only flips
@@ -53,22 +45,20 @@ describe('backup_enabled column', () => {
 
     it('flips only the supplied flag, leaving the other untouched', () => {
       const stash = db.createStash({ name: 'A', files: [{ filename: 'a.txt', content: 'x' }] });
-      const updated = db.setStashFlags(stash.id, { archived: true })!;
+      const updated = db.setStashNotes(stash.id, { archived: true })!.stash;
       expect(updated.archived).toBe(true);
       expect(updated.backup_enabled).toBe(true); // default, unchanged
     });
 
-    it('returns null for a missing stash and when no flag is supplied', () => {
-      const stash = db.createStash({ name: 'A', files: [{ filename: 'a.txt', content: 'x' }] });
-      expect(db.setStashFlags('missing', { archived: true })).toBeNull();
-      expect(db.setStashFlags(stash.id, {})).toBeNull();
+    it('returns null for a missing stash', () => {
+      expect(db.setStashNotes('missing', { archived: true })).toBeNull();
     });
 
     it('fires exactly one update mutation event for a combined flag flip', () => {
       const events: StashMutationEvent[] = [];
       const stash = db.createStash({ name: 'Alpha', files: [{ filename: 'a.txt', content: 'x' }] });
       db.setMutationListener((event) => events.push(event));
-      db.setStashFlags(stash.id, { archived: true, backup_enabled: false });
+      db.setStashNotes(stash.id, { archived: true, backup_enabled: false });
       expect(events).toEqual([{ action: 'update', stashId: stash.id, name: 'Alpha' }]);
     });
   });
@@ -106,7 +96,7 @@ describe('mutation listener', () => {
     const stash = db.createStash({ name: 'Alpha', files: [{ filename: 'a.txt', content: 'x' }] });
     db.updateStash(stash.id, { name: 'Beta' });
     db.archiveStash(stash.id, true);
-    db.setStashBackupEnabled(stash.id, false);
+    db.setStashNotes(stash.id, { backup_enabled: false });
     db.deleteStash(stash.id);
 
     expect(events).toEqual([
@@ -193,7 +183,7 @@ describe('backup state store', () => {
 
   it('listBackupCandidates reflects the backup_enabled flag', () => {
     const a = db.createStash({ name: 'A', files: [{ filename: 'a.txt', content: 'x' }] });
-    db.setStashBackupEnabled(a.id, false);
+    db.setStashNotes(a.id, { backup_enabled: false });
     const candidates = db.listBackupCandidates();
     expect(candidates).toEqual([{ id: a.id, name: 'A', backup_enabled: false }]);
   });
@@ -251,5 +241,52 @@ describe('backup state store', () => {
     expect(db.getBackupLog({ stashId: 's1' })).toHaveLength(1);
     expect(db.getBackupLog()).toHaveLength(3);
     expect(db.getBackupLog({ limit: 2 })).toHaveLength(2);
+  });
+
+  describe('a run with more stashes than rows are asked for or kept', () => {
+    const run = (run_id: string, minute: number, stashes: number) => {
+      const base = {
+        run_id,
+        trigger: 'manual' as const,
+        status: 'success' as const,
+        message: '',
+        commit_sha: 'sha',
+        started_at: `2026-01-01T00:0${minute}:00.000Z`,
+        finished_at: `2026-01-01T00:0${minute}:01.000Z`,
+      };
+      const of = Array.from({ length: stashes }, (_, n) => `${run_id}-${n}`);
+      db.insertBackupLogEntries([
+        ...of.map((id) => ({ ...base, stash_id: id, stash_name: id, action: 'update' })),
+        { ...base, stash_id: null, stash_name: null, action: null },
+      ]);
+    };
+    const heads = (limit: number) =>
+      db
+        .getBackupLog({ limit })
+        .flatMap((it, at) => (it.stash_id === null ? [[it.run_id, at]] : []));
+
+    it('comes with its own entry first, in the same order each time', () => {
+      run('a', 1, 40);
+      run('b', 2, 40);
+      // At the same moment: the rows of two runs are not mixed.
+      run('c', 2, 40);
+      expect(heads(200)).toEqual([
+        ['c', 0],
+        ['b', 41],
+        ['a', 82],
+      ]);
+      expect(db.getBackupLog({ limit: 60 })).toEqual(db.getBackupLog({ limit: 200 }).slice(0, 60));
+    });
+
+    it('keeps its own entry when the log is pruned', () => {
+      run('a', 1, 300);
+      run('b', 2, 300);
+      expect(heads(500)).toEqual([
+        ['b', 0],
+        ['a', 301],
+      ]);
+      run('c', 3, 600);
+      expect(heads(500)).toEqual([['c', 0]]);
+    });
   });
 });

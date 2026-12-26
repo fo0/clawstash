@@ -121,6 +121,34 @@ describe('BackupScheduler', () => {
     expect(runner.mock.calls[0][1]).toEqual({});
   });
 
+  it('a delete looks at the deleted stash and those that had a link to it', async () => {
+    configureBackup();
+    const runner = vi.fn().mockResolvedValue(OK_RESULT);
+    scheduler = new BackupScheduler({ runner, debounceMs: 1000 });
+    scheduler.attach(db);
+    const create = (name: string) => db.createStash({ name, files: [] }).id;
+    const [gone, linked, other] = ['Gone', 'Linked', 'Other'].map(create);
+    db.setStashNotes(linked, { links: [{ to: gone, as: 'see' }] });
+    db.setStashNotes(gone, { links: [{ to: other, as: 'see' }] });
+    await vi.advanceTimersByTimeAsync(1000);
+    runner.mockClear();
+    for (const id of [gone, linked, other]) {
+      const info = { stashName: '', contentHash: 'h', commitSha: 'c', syncedAt: '2026-01-01' };
+      db.recordBackupSuccess(id, info);
+    }
+
+    db.deleteStash(gone);
+    // Stored at once: the process may end before the run.
+    const states = [gone, linked, other].map((id) => db.getBackupState(id)!);
+    expect(states.map((it) => [it.state, it.pending_delete])).toEqual([
+      ['pending', true],
+      ['pending', false],
+      ['idle', false],
+    ]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(runner.mock.calls).toEqual([['mutation', { stashIds: [gone, linked] }]]);
+  });
+
   it('does nothing on mutations while the backup is unconfigured', async () => {
     const runner = vi.fn().mockResolvedValue(OK_RESULT);
     scheduler = new BackupScheduler({ runner, debounceMs: 1000 });

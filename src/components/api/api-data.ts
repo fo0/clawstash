@@ -4,30 +4,6 @@
  * Tool definitions and endpoint docs are NOT hardcoded here.
  * They come from the server via /api/mcp-tools, /api/mcp-spec, and /api/openapi.
  */
-import type { TokenScope } from '../../types';
-
-export const SCOPE_LABELS: Record<TokenScope, string> = {
-  read: 'Read',
-  write: 'Write',
-  admin: 'Admin',
-  mcp: 'MCP',
-};
-
-export const SCOPE_OPTIONS: TokenScope[] = ['read', 'write', 'admin', 'mcp'];
-
-/**
- * Lifetimes the create-token form offers, as the `expiresInDays` the server
- * takes (`CreateTokenSchema`, 1 to 3650). `null` = the token never expires,
- * which is also what a request without the field means.
- */
-export const TOKEN_EXPIRY_OPTIONS: { days: number | null; label: string }[] = [
-  { days: null, label: 'Never' },
-  { days: 7, label: '7 days' },
-  { days: 30, label: '30 days' },
-  { days: 90, label: '90 days' },
-  { days: 365, label: '1 year' },
-];
-
 export function buildMcpStreamableConfig(baseUrl: string) {
   return {
     mcpServers: {
@@ -118,7 +94,7 @@ ${baseUrl}
 Bearer Token via Authorization header:
   Authorization: Bearer <your-token>
 
-Token scopes: ${SCOPE_OPTIONS.join(', ')}`;
+Token scopes: read, write, admin, mcp`;
 
   if (endpointsText) {
     text += `\n\n## Endpoints\n\n${endpointsText}`;
@@ -144,7 +120,7 @@ export const AGENT_TOKEN_PLACEHOLDER = 'YOUR_API_TOKEN';
  * The one thing a user hands their agent: a short prompt that names this
  * instance, the token (or a placeholder), and the three steps to onboard —
  * read the skill, connect via MCP (REST as fallback), orient with
- * get_server_info. Everything else the agent fetches itself from the server,
+ * get_overview. Everything else the agent fetches itself from the server,
  * so this text never has to carry tool lists or schemas.
  */
 export function buildAgentOnboardingPrompt(baseUrl: string, token?: string): string {
@@ -167,7 +143,7 @@ API token: ${t} (scopes: read, write, mcp)
 2. Connect via MCP (Streamable HTTP): POST ${baseUrl}/mcp with the header "Authorization: Bearer ${t}". Client config:
    ${mcpConfig}
    If you cannot use MCP, use the REST API at ${baseUrl}/api with the same Bearer token (OpenAPI: ${baseUrl}/api/openapi).
-3. Call get_server_info first, then get_stats and list_tags, and tell me what is already stored.
+3. Call get_overview first and tell me what is already stored. Call get_server_info only when a call is refused.
 
 Store notes, decisions, configs and reference material there instead of keeping them in context, search before you create, and tell me the stash name and ID whenever you store something.`;
 }

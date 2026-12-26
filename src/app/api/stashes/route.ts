@@ -3,53 +3,50 @@ import { getDb } from '@/server/singleton';
 import {
   checkScope,
   getAccessSource,
-  parsePositiveInt,
   parseJsonBody,
   getRequestInfo,
+  writeWithLinks,
 } from '@/app/api/_helpers';
+import { answerRows } from '@/server/answer-rows';
+import type { StashListItem } from '@/server/db';
 import { CreateStashSchema, formatZodError } from '@/server/validation';
+import { parseListParams } from './_list-params';
 
 // GET /api/stashes - List stashes (FTS5 ranked search when search query is present)
 export async function GET(req: NextRequest) {
-  const scope = checkScope(req, 'read');
+  const scope = await checkScope(req, 'read');
   if (!scope.ok) return scope.response;
 
+  const params = parseListParams(req.nextUrl.searchParams);
+  if ('error' in params) return params.error;
+
   const db = getDb();
-  const { searchParams } = req.nextUrl;
-  const search = searchParams.get('search') || undefined;
-  const tag = searchParams.get('tag') || undefined;
-  const archivedParam = searchParams.get('archived');
-  let archived: boolean | undefined;
-  if (archivedParam === null) {
-    archived = undefined;
-  } else if (archivedParam === 'true') {
-    archived = true;
-  } else if (archivedParam === 'false') {
-    archived = false;
-  } else {
-    // Previously, unrecognized values (`?archived=1`, `?archived=yes`) silently
-    // collapsed to "list everything", which masked client bugs. Reject explicitly.
-    return NextResponse.json(
-      { error: "Invalid 'archived' value. Use 'true' or 'false'." },
-      { status: 400 },
-    );
-  }
-  const page = parsePositiveInt(searchParams.get('page'));
-  const limit = parsePositiveInt(searchParams.get('limit'));
+  const { search, plain, find, since } = params;
+  // The answer to a request without the new parameters stays as it always was.
+  const withExtras = <T extends StashListItem>(result: { stashes: T[] }) => {
+    const ids = result.stashes.map(({ id }) => id);
+    const extras = db.knowledge.describe(ids, since);
+    const stashes = result.stashes.map((stash) => ({ ...stash, ...extras.get(stash.id) }));
+    return { ...result, stashes, ...(since !== undefined && { since }) };
+  };
 
   // Use FTS5 ranked search when a search query is present
   if (search) {
-    const result = db.searchStashes(search, { tag, archived, page, limit });
-    return NextResponse.json(result);
+    const result = db.searchStashes(search, plain);
+    const rows = (plain.page ?? 1) === 1 ? answerRows(db, search, plain) : [];
+    return NextResponse.json({
+      ...(find ? withExtras(result) : result),
+      ...(rows.length > 0 && { rows }),
+    });
   }
 
-  const result = db.listStashes({ tag, archived, page, limit });
-  return NextResponse.json(result);
+  if (find) return NextResponse.json(withExtras(db.findStashes(find)));
+  return NextResponse.json(db.listStashes(plain));
 }
 
 // POST /api/stashes - Create stash
 export async function POST(req: NextRequest) {
-  const scope = checkScope(req, 'write');
+  const scope = await checkScope(req, 'write');
   if (!scope.ok) return scope.response;
 
   const db = getDb();
@@ -61,10 +58,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: formatZodError(parsed.error) }, { status: 400 });
   }
 
-  const { name, description, tags, metadata, files } = parsed.data;
-  const stash = db.createStash({ name, description, tags, metadata, files });
   const source = getAccessSource(req);
+  const result = writeWithLinks(() => db.createStash(parsed.data, source));
+  if ('error' in result) return result.error;
+  const stash = result.written;
   const { ip, userAgent } = getRequestInfo(req);
-  db.logAccess(stash.id, source, 'create', ip, userAgent);
-  return NextResponse.json(stash, { status: 201 });
+  db.logAccess(stash.id, source, 'create', ip, userAgent, scope.client);
+  return NextResponse.json({ ...stash, ...db.knowledge.echo(stash.id) }, { status: 201 });
 }

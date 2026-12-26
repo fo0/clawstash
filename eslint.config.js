@@ -130,25 +130,19 @@ export default tseslint.config(
     rules: {
       // --- Transitional `warn`, never `off` -------------------------------
       // These three are one cluster: a click handler on a non-interactive
-      // element. Clearing them is not mechanical — each site needs a real
-      // decision about what the element should *be* (a button, a menuitem, a
-      // row with a keyboard path), and the graph canvases in the set are
-      // already tracked as #465. Left visible as warnings so the count only
-      // moves down.
+      // element. Clearing them is not mechanical: each site needs a real
+      // decision about what the element should *be*. Left visible as warnings so
+      // the count only moves down.
       //
-      // click-events-have-key-events: 11 violations (App, MarkdownBody,
-      // MermaidDiagram, StashCard x2, StashViewer x3, TagCombobox).
+      // click-events-have-key-events: 3 violations (MarkdownBody,
+      // MermaidDiagram, TagCombobox).
       'jsx-a11y/click-events-have-key-events': 'warn',
-      // no-static-element-interactions: 10 violations, largely the same sites.
+      // no-static-element-interactions: 3 violations (MarkdownBody, TagCombobox,
+      // Filter).
       'jsx-a11y/no-static-element-interactions': 'warn',
-      // no-noninteractive-element-interactions: 6 violations, all deliberate.
-      // Four are the two modal backdrops (close on click-outside, and both
-      // dialogs already handle Escape) plus the Mermaid region and the sidebar
-      // separator, which are focusable widgets. The remaining two are the App
-      // toasts: each now carries a real focusable close button
-      // (`ToastCloseButton`), so the keyboard path exists and the click
-      // handler that stays on the body is pointer convenience on top of it —
-      // which is precisely what the rule cannot see.
+      // no-noninteractive-element-interactions: 3 violations, all deliberate: the
+      // focusable region of a Mermaid diagram, and the grid and the list of the
+      // table, whose rows hold real links and buttons.
       'jsx-a11y/no-noninteractive-element-interactions': 'warn',
     },
   },

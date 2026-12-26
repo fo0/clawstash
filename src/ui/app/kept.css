@@ -1,0 +1,45 @@
+/* ErrorBoundary keeps its class names; here it gets the tokens. */
+.t-root .app-crash {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  padding: 24px;
+  overflow: auto;
+}
+.t-root .app-crash-box {
+  display: grid;
+  gap: 14px;
+  max-width: 560px;
+}
+.t-root .app-crash-box > h1 {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+.t-root .app-crash-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.t-root .app-crash-actions > .btn {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--t-line);
+  border-radius: var(--t-r);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.t-root .app-crash-actions > .btn:hover {
+  border-color: var(--t-faint);
+  background: var(--t-raise2);
+}
+.t-root .app-crash-details {
+  color: var(--t-muted);
+  font-size: 13px;
+}
+.t-root .app-crash-details > pre {
+  max-height: 240px;
+  overflow: auto;
+  font: 400 12px/1.5 var(--t-mono);
+}

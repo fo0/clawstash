@@ -1,5 +1,5 @@
-// Recently-viewed stashes — a small most-recently-used list surfaced in the
-// quick-search overlay so the last few stashes a user opened are one click
+// Recently-viewed stashes — a small most-recently-used list surfaced on the
+// empty search screen so the last few stashes a user opened are one click
 // away before they type anything.
 //
 // Persistence mirrors the `clawstash_favorite_stashes` pattern in
@@ -24,7 +24,7 @@ export interface RecentView {
 }
 
 /**
- * The list entry for a stash. The title mirrors the viewer / card fallback:
+ * The list entry for a stash. The title is what the screens show:
  * name, else the first filename, else "Untitled".
  */
 export function recentViewOf(stash: {

@@ -6,7 +6,7 @@ import TagCombobox from '../TagCombobox';
 import type { TagComboboxHandle } from '../TagCombobox';
 
 // TagCombobox takes `ref` as a plain prop (React 19) instead of going through
-// `forwardRef`. The imperative handle is what StashEditor's Ctrl+S flush calls
+// `forwardRef`. The imperative handle is what saving with Ctrl+S calls
 // to commit a half-typed tag, and nothing else covers that path — so pin it
 // here: the ref must be populated, and `commitPending()` must both return the
 // committed tag and push it through `onChange`.

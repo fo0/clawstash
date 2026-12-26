@@ -1,7 +1,10 @@
+import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
+import { contentSize, fileSizeSql } from '../../server/file-encoding';
 import {
   bytesToBase64,
   decodeTextBytes,
+  fileDataSize,
   hasTextExtension,
   readFileForStash,
   toBinaryFile,
@@ -156,4 +159,18 @@ describe('toTextFile / toBinaryFile', () => {
       attachment: false,
     });
   });
+});
+
+it.each([
+  ['plain', 'utf8'],
+  ['Grüße — 你好', 'utf8'],
+  ['🎉 done', 'utf8'],
+  [bytesToBase64(latin1(HTML)), 'base64'],
+] as const)('has the size the server lists: %s', (content, encoding) => {
+  const db = new Database(':memory:');
+  const sql = `SELECT ${fileSizeSql()} FROM (SELECT ? AS content, ? AS encoding)`;
+  const listed = db.prepare(sql).pluck().get(content, encoding);
+  expect(fileDataSize({ content, encoding })).toBe(listed);
+  expect(contentSize(content, encoding)).toBe(listed);
+  db.close();
 });

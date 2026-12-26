@@ -1,0 +1,145 @@
+/* Settings: the sizes of its bars (shared/bars.css), ranks and the stack of languages. */
+/* === Bars === */
+/* On the board they take what the tile has left. */
+.se-grow {
+  --bc-flex: 1;
+  --bc-height: auto;
+  flex: 1;
+  justify-content: flex-end;
+  min-height: 0;
+}
+.se-at-backup {
+  --bc-ink: var(--t-ink3);
+}
+.se-big {
+  --bc-gap: 4px;
+  --bc-height: 120px;
+}
+.se-big.slim {
+  --bc-height: 62px;
+}
+
+/* === Names by number === */
+.se-ranks > li:first-child {
+  border-top: 0;
+}
+.se-rank {
+  display: grid;
+  grid-template-columns: minmax(0, 2.6fr) minmax(0, 1fr) 44px;
+  gap: 14px;
+  align-items: center;
+  min-height: 32px;
+  border-top: 1px solid var(--t-line2);
+}
+.se-rank-name {
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.se-rank-name > small {
+  margin-inline-start: 8px;
+  color: var(--t-faint);
+  font-size: 13px;
+}
+.se-rank-bar > i {
+  display: block;
+  min-width: 2px;
+  height: 8px;
+  border-radius: 1px;
+  background: var(--t-faint);
+}
+.se-rank > b {
+  font-weight: 600;
+  text-align: right;
+}
+.se-callers > li > .se-r + .se-r {
+  min-width: 62px;
+  text-align: right;
+}
+
+/* === Languages === */
+.se-parts {
+  display: flex;
+  gap: 2px;
+  height: 14px;
+}
+.se-parts > i {
+  flex: 1 1 0;
+  min-width: 4px;
+  border-radius: 1px;
+}
+.se-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  margin-top: 8px;
+  color: var(--t-muted);
+  font-size: 13.5px;
+}
+.se-legend > li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.se-legend > li > i {
+  width: 9px;
+  height: 9px;
+  border-radius: 1px;
+}
+.se-legend > li > b {
+  color: var(--t-text);
+  font-weight: 600;
+}
+:is(.se-parts > i, .se-legend > li > i) {
+  background: var(--t-line);
+}
+.se-parts > i:nth-child(1),
+.se-legend > li:nth-child(1) > i {
+  background: var(--t-ink3);
+}
+.se-parts > i:nth-child(2),
+.se-legend > li:nth-child(2) > i {
+  background: var(--t-faint);
+}
+.se-parts > i:nth-child(3),
+.se-legend > li:nth-child(3) > i {
+  background: color-mix(in srgb, var(--t-faint) 60%, var(--t-line));
+}
+.se-parts > i:nth-child(4),
+.se-legend > li:nth-child(4) > i {
+  background: color-mix(in srgb, var(--t-faint) 26%, var(--t-line));
+}
+@container app (width < 1100px) {
+  .se-grow {
+    --bc-flex: none;
+    --bc-height: 96px;
+  }
+}
+
+@container app (width < 700px) {
+  .se-big {
+    --bc-gap: 2px;
+    /* Too narrow for a number over each day. */
+    --bc-numbers: none;
+  }
+  .se-rank {
+    min-height: 44px;
+  }
+  .se-rank-name > a {
+    display: block;
+    overflow: hidden;
+    line-height: 44px;
+    text-overflow: ellipsis;
+  }
+}
+@media (forced-colors: active) {
+  :is(.se-rank-bar, .se-parts) > i {
+    background: CanvasText !important;
+  }
+  /* No shades: the names stand in the order of the pieces. */
+  .se-legend > li > i {
+    display: none;
+  }
+}

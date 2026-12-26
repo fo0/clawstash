@@ -13,7 +13,7 @@ import { processDevicePoll } from '@/server/backup/device-poll';
 // interval and performs the actual token exchange. Responses are always
 // 200 with a `status` field so the UI loop stays simple.
 export async function POST(req: NextRequest) {
-  const admin = checkAdmin(req);
+  const admin = await checkAdmin(req);
   if (!admin.ok) return admin.response;
 
   const body = await parseJsonBody(req);

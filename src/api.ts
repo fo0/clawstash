@@ -11,8 +11,6 @@ import type {
   TokenScope,
   AdminSessionInfo,
   AdminLoginResponse,
-  TagGraphResult,
-  StashGraphResult,
   StashVersionListItem,
   StashVersion,
   BackupSettings,
@@ -25,6 +23,16 @@ import type {
   BackupLogEntry,
   BackupRunResult,
   VersionResponse,
+  Activity,
+  ImportResult,
+  Overview,
+  SearchQuery,
+  SearchResponse,
+  SeenState,
+  StashContext,
+  StashQuery,
+  StashQueryResponse,
+  WrittenStash,
 } from './types';
 
 const BASE = '/api/stashes';
@@ -121,11 +129,15 @@ export function isNotFoundError(err: unknown): boolean {
   return err instanceof ApiHttpError && err.status === 404;
 }
 
+/** What is said wherever the server cannot be reached. */
+export const NO_ANSWER = 'The server does not answer';
+
 /**
  * `fetch` with a deadline. `AbortSignal.timeout` rejects the request with a
- * `TimeoutError` DOMException, which is translated into `ApiTimeoutError`;
- * every other rejection (offline, DNS, a caller-supplied abort) passes
- * through untouched. `timeoutMs === 0` disables the deadline.
+ * `TimeoutError` DOMException, which is translated into `ApiTimeoutError`. No
+ * connection is a `TypeError` whose words every browser chooses itself
+ * ("Failed to fetch", "Load failed"), so it gets ours. A caller-supplied abort
+ * passes through untouched. `timeoutMs === 0` disables the deadline.
  *
  * Exported so tests can drive the timeout path directly.
  */
@@ -134,13 +146,14 @@ export async function fetchWithTimeout(
   init: RequestInit = {},
   timeoutMs: number = FETCH_TIMEOUT_MS,
 ): Promise<Response> {
-  if (timeoutMs <= 0) return fetch(url, init);
-
-  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  const timeoutSignal = timeoutMs > 0 ? AbortSignal.timeout(timeoutMs) : undefined;
   // Preserve a caller-supplied signal instead of dropping it: whichever fires
   // first wins. `AbortSignal.any` is baseline in every runtime this app
   // supports (Node >= 20.9, and the browsers Next.js 16 targets).
-  const signal = init.signal ? AbortSignal.any([init.signal, timeoutSignal]) : timeoutSignal;
+  const signal =
+    init.signal && timeoutSignal
+      ? AbortSignal.any([init.signal, timeoutSignal])
+      : (init.signal ?? timeoutSignal);
 
   try {
     return await fetch(url, { ...init, signal });
@@ -150,6 +163,7 @@ export async function fetchWithTimeout(
     if (err instanceof Error && err.name === 'TimeoutError') {
       throw new ApiTimeoutError(url, timeoutMs);
     }
+    if (err instanceof TypeError) throw new Error(NO_ANSWER, { cause: err });
     throw err;
   }
 }
@@ -177,8 +191,7 @@ function getHeaders(): Record<string, string> {
  * The bare `HTTP 500` these paths used to throw is what the UI renders in its
  * error banners and toasts, and it tells the user neither what went wrong nor
  * what to do about it. Say both, and keep the status code in the text so it is
- * still greppable in a bug report (and so LoginScreen's 429 check still
- * matches).
+ * still greppable in a bug report.
  */
 export function httpErrorMessage(status: number): string {
   const reason =
@@ -196,15 +209,68 @@ export function httpErrorMessage(status: number): string {
   return `${reason} (HTTP ${status})`;
 }
 
+type Asked = Pick<RequestInit, 'method' | 'body'> & { url: string };
+/** What was asked for when an error came, for as long as somebody holds the error. */
+const failures = new WeakMap<WeakKey, Asked>();
+let onAnswer: ((asked: Asked) => void) | null = null;
+/** For the notices: told of every request that worked. */
+export function onAnswered(listener: (asked: Asked) => void): void {
+  onAnswer = listener;
+}
+const fieldsOf = ({ body }: Asked): Record<string, unknown> =>
+  typeof body === 'string' ? JSON.parse(body) : {};
+
+/** Whether the request that worked now did what failed with this error. */
+export function redone(error: unknown, now: Asked): boolean {
+  const then = error instanceof Error && failures.get(error);
+  if (!then || then.url !== now.url || then.method !== now.method) return false;
+  if (now.method !== 'PATCH') return true;
+  // One address for all changes of a stash: a saved text does not make up for a
+  // tag that was not. The text itself may have grown since, a tag has to be there.
+  const done = fieldsOf(now);
+  return Object.entries(fieldsOf(then)).every(([field, value]) => {
+    if (field === 'archived') return done.archived === value;
+    if (field !== 'tags') return field in done;
+    const tags = done.tags as string[] | undefined;
+    return (value as string[]).every((tag) => tags?.includes(tag));
+  });
+}
+
+/** An answer that is none of an error; anything else is thrown and remembered. */
+async function answerOf(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs?: number,
+): Promise<Response> {
+  const asked = { url, method: init.method, body: init.body };
+  try {
+    const res = await fetchWithTimeout(url, init, timeoutMs);
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new ApiHttpError(body.error || httpErrorMessage(res.status), res.status);
+    }
+    onAnswer?.(asked);
+    return res;
+  } catch (error) {
+    if (error instanceof Error) failures.set(error, asked);
+    throw error;
+  }
+}
+
 async function request<T>(url: string, init?: RequestInit, timeoutMs?: number): Promise<T>;
 async function request(url: string, init?: RequestInit, timeoutMs?: number): Promise<unknown> {
-  const res = await fetchWithTimeout(url, init, timeoutMs);
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new ApiHttpError(body.error || httpErrorMessage(res.status), res.status);
-  }
+  const res = await answerOf(url, init, timeoutMs);
   if (res.status === 204) return undefined;
   return res.json();
+}
+
+/** `?a=1&b=2` of what is set, `''` without anything. */
+function queryString(params: object): string {
+  const qs = new URLSearchParams();
+  for (const [name, value] of Object.entries(params)) {
+    if (value !== undefined) qs.set(name, String(value));
+  }
+  return qs.size > 0 ? `?${qs}` : '';
 }
 
 export const api = {
@@ -224,15 +290,35 @@ export const api = {
     return request(`${BASE}${qs.toString() ? `?${qs}` : ''}`, { headers: getHeaders() });
   },
 
+  /** The list with filters, orders and what is known about each stash; pages follow `next`. */
+  findStashes(query: StashQuery = {}, signal?: AbortSignal): Promise<StashQueryResponse> {
+    // One of the new parameters has to be there for the rows to carry `StashExtras`;
+    // a cursor brings its own order.
+    const params = query.after ? query : { ...query, sort: query.sort ?? 'changed' };
+    return request(`${BASE}${queryString(params)}`, { headers: getHeaders(), signal });
+  },
+
+  /** Hits with their places and, on the first page, the table rows that answer the search. */
+  searchStashes(
+    search: string,
+    query: SearchQuery = {},
+    signal?: AbortSignal,
+  ): Promise<SearchResponse> {
+    return request(`${BASE}${queryString({ ...query, search, since: query.since ?? 'seen' })}`, {
+      headers: getHeaders(),
+      signal,
+    });
+  },
+
   getStash(id: string): Promise<Stash> {
     return request(`${BASE}/${seg(id)}`, { headers: getHeaders() });
   },
 
-  createStash(input: CreateStashInput): Promise<Stash> {
+  createStash(input: CreateStashInput): Promise<WrittenStash> {
     return request(BASE, { method: 'POST', headers: getHeaders(), body: JSON.stringify(input) });
   },
 
-  updateStash(id: string, input: UpdateStashInput): Promise<Stash> {
+  updateStash(id: string, input: UpdateStashInput): Promise<WrittenStash> {
     return request(`${BASE}/${seg(id)}`, {
       method: 'PATCH',
       headers: getHeaders(),
@@ -250,6 +336,34 @@ export const api = {
       headers: getHeaders(),
       body: JSON.stringify({ archived }),
     });
+  },
+
+  /** What belongs to a stash and why, and what changed in it since "seen until". */
+  getRelated(id: string): Promise<StashContext> {
+    return request(`${BASE}/${seg(id)}/related`, { headers: getHeaders() });
+  },
+
+  /** The map and what changed; ask again while `ready` is false. */
+  getOverview(since?: string): Promise<Overview> {
+    return request(`/api/overview${queryString({ since })}`, { headers: getHeaders() });
+  },
+
+  getSeen(): Promise<SeenState> {
+    return request('/api/seen', { headers: getHeaders() });
+  },
+
+  /** `until` is `as_of` of the overview that was looked at; `previous` undoes it. */
+  setSeen(until: string | null): Promise<SeenState & { previous: string | null }> {
+    return request('/api/seen', {
+      method: 'PUT',
+      headers: getHeaders(),
+      body: JSON.stringify({ until }),
+    });
+  },
+
+  /** Reads and writes by day, caller and stash; at most 90 days. */
+  getActivity(days?: number): Promise<Activity> {
+    return request(`${BASE}/activity${queryString({ days })}`, { headers: getHeaders() });
   },
 
   getTags(): Promise<TagInfo[]> {
@@ -283,59 +397,9 @@ export const api = {
     return request(`${BASE}/${seg(id)}/versions/${seg(version)}`, { headers: getHeaders() });
   },
 
-  getVersionDiff(
-    id: string,
-    v1: number,
-    v2: number,
-  ): Promise<{ v1: StashVersion; v2: StashVersion }> {
-    return request(`${BASE}/${seg(id)}/versions/diff?v1=${seg(v1)}&v2=${seg(v2)}`, {
-      headers: getHeaders(),
-    });
-  },
-
   restoreVersion(id: string, version: number): Promise<Stash> {
     return request(`${BASE}/${seg(id)}/versions/${seg(version)}/restore`, {
       method: 'POST',
-      headers: getHeaders(),
-    });
-  },
-
-  getTagGraph(params?: {
-    tag?: string;
-    depth?: number;
-    min_weight?: number;
-    min_count?: number;
-    limit?: number;
-  }): Promise<TagGraphResult> {
-    const qs = new URLSearchParams();
-    if (params?.tag) qs.set('tag', params.tag);
-    if (params?.depth !== undefined) qs.set('depth', String(params.depth));
-    if (params?.min_weight !== undefined) qs.set('min_weight', String(params.min_weight));
-    if (params?.min_count !== undefined) qs.set('min_count', String(params.min_count));
-    if (params?.limit !== undefined) qs.set('limit', String(params.limit));
-    return request(`${BASE}/graph${qs.toString() ? `?${qs}` : ''}`, { headers: getHeaders() });
-  },
-
-  getStashGraph(params?: {
-    mode?: string;
-    since?: string;
-    until?: string;
-    tag?: string;
-    limit?: number;
-    include_versions?: boolean;
-    min_shared_tags?: number;
-  }): Promise<StashGraphResult> {
-    const qs = new URLSearchParams();
-    if (params?.mode) qs.set('mode', params.mode);
-    if (params?.since) qs.set('since', params.since);
-    if (params?.until) qs.set('until', params.until);
-    if (params?.tag) qs.set('tag', params.tag);
-    if (params?.limit !== undefined) qs.set('limit', String(params.limit));
-    if (params?.include_versions !== undefined)
-      qs.set('include_versions', String(params.include_versions));
-    if (params?.min_shared_tags !== undefined)
-      qs.set('min_shared_tags', String(params.min_shared_tags));
-    return request(`${BASE}/graph/stashes${qs.toString() ? `?${qs}` : ''}`, {
       headers: getHeaders(),
     });
   },
@@ -403,35 +467,23 @@ export const api = {
       headers['Authorization'] = `Bearer ${_authToken}`;
     }
     // Whole-database ZIP — legitimately slow, so it gets the slow-call budget.
-    const res = await fetchWithTimeout('/api/admin/export', { headers }, SLOW_FETCH_TIMEOUT_MS);
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      throw new Error(body.error || httpErrorMessage(res.status));
-    }
+    const res = await answerOf('/api/admin/export', { headers }, SLOW_FETCH_TIMEOUT_MS);
     return res.blob();
   },
 
   // Data import (upload ZIP file)
-  async importData(file: File): Promise<{
-    message: string;
-    imported: { stashes: number; files: number; versions: number; versionFiles: number };
-  }> {
+  async importData(file: File): Promise<ImportResult> {
     const formData = new FormData();
     formData.append('file', file);
     const headers: Record<string, string> = {};
     if (_authToken) {
       headers['Authorization'] = `Bearer ${_authToken}`;
     }
-    const res = await fetchWithTimeout(
+    return request(
       '/api/admin/import',
       { method: 'POST', headers, body: formData },
       SLOW_FETCH_TIMEOUT_MS,
     );
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      throw new Error(body.error || httpErrorMessage(res.status));
-    }
-    return res.json();
   },
 
   // GitHub backup (refs #108)

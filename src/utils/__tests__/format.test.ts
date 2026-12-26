@@ -1,12 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  formatBuildVersion,
-  formatBytes,
-  formatDate,
-  formatDateTime,
-  formatRelativeTime,
-  pluralize,
-} from '../format';
+import { formatBuildVersion, formatBytes } from '../format';
 
 describe('formatBytes', () => {
   it('renders bytes with no decimals', () => {
@@ -57,44 +50,5 @@ describe('formatBuildVersion', () => {
   it('returns null for unparseable input', () => {
     expect(formatBuildVersion('not-a-date')).toBeNull();
     expect(formatBuildVersion('')).toBeNull();
-  });
-});
-
-describe('pluralize', () => {
-  it('uses the singular noun only when the count is exactly 1', () => {
-    expect(pluralize(1, 'file')).toBe('1 file');
-    expect(pluralize(0, 'file')).toBe('0 files');
-    expect(pluralize(2, 'file')).toBe('2 files');
-  });
-
-  it('honors an explicit plural for irregular nouns', () => {
-    expect(pluralize(1, 'stash', 'stashes')).toBe('1 stash');
-    expect(pluralize(3, 'stash', 'stashes')).toBe('3 stashes');
-  });
-
-  it('defaults the plural to the singular + "s"', () => {
-    expect(pluralize(5, 'connection')).toBe('5 connections');
-    expect(pluralize(1, 'tag')).toBe('1 tag');
-  });
-});
-
-describe('format helpers — characterization', () => {
-  // Locale-dependent output (formats in the browser locale) — assert
-  // structure, not exact strings, so the tests pass under any test locale.
-  it('formatDate returns a non-empty string for a valid ISO date', () => {
-    expect(formatDate('2026-05-10T00:00:00Z')).toMatch(/\d/);
-  });
-
-  it('formatDateTime returns a non-empty string for a valid ISO date', () => {
-    expect(formatDateTime('2026-05-10T07:48:59Z')).toMatch(/\d/);
-  });
-
-  it('falls back to the raw string for unparseable dates', () => {
-    expect(formatDate('not-a-date')).toBe('not-a-date');
-    expect(formatDateTime('not-a-date')).toBe('not-a-date');
-  });
-
-  it('formatRelativeTime returns "just now" for the current time', () => {
-    expect(formatRelativeTime(new Date().toISOString())).toBe('just now');
   });
 });

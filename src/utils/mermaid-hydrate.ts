@@ -32,9 +32,10 @@
  *     skipped and the fresh (unclaimed) placeholder is picked up by the next
  *     call.
  */
-import { renderMermaid } from './mermaid';
+import { renderMermaid, type MermaidTheme } from './mermaid';
 import { escapeHtml } from './html';
 
+/** Holds what the placeholder was claimed for: its theme, or `1` without one. */
 const RENDERED_ATTR = 'data-mermaid-rendered';
 
 /**
@@ -72,28 +73,43 @@ function writeError(el: HTMLElement, message: string, source?: string): void {
  *
  * Idempotent and safe to call on every render. See the module comment for the
  * #286 rationale (orphan-proof writes).
+ *
+ * `themeOf` gives the colours for a diagram source. When it answers with other
+ * colours than at the last call, the diagram is drawn again in its place; the
+ * old drawing stands until the new one is there.
  */
-export function hydrateMermaidPlaceholders(root: ParentNode): void {
+export function hydrateMermaidPlaceholders(
+  root: ParentNode,
+  themeOf?: (source: string) => MermaidTheme | undefined,
+): void {
   const placeholders = root.querySelectorAll<HTMLElement>(
-    `.mermaid-placeholder:not([${RENDERED_ATTR}])`,
+    themeOf ? '.mermaid-placeholder' : `.mermaid-placeholder:not([${RENDERED_ATTR}])`,
   );
   placeholders.forEach((el) => {
+    const claimed = el.getAttribute(RENDERED_ATTR);
     // Claim synchronously so a re-entrant call (effect re-run) skips this node
     // while its render is still in flight.
-    el.setAttribute(RENDERED_ATTR, '1');
+    if (claimed === null) el.setAttribute(RENDERED_ATTR, '1');
 
     let source: string;
     try {
       source = decodeMermaidSource(el.getAttribute('data-mermaid-source') || '');
     } catch {
-      writeError(el, 'Invalid source encoding');
+      if (claimed === null) writeError(el, 'Invalid source encoding');
       return;
     }
 
-    renderMermaid(source).then((result) => {
+    const theme = themeOf?.(source);
+    const claim = theme ? JSON.stringify(theme) : '1';
+    if (claimed === claim) return;
+    el.setAttribute(RENDERED_ATTR, claim);
+
+    renderMermaid(source, theme).then((result) => {
       // Only the live node matters; a re-render may have replaced `el`. The
       // replacement carries no claim attribute and is handled by the next call.
       if (!document.contains(el)) return;
+      // Claimed for other colours since: that render is queued behind this one.
+      if (el.getAttribute(RENDERED_ATTR) !== claim) return;
       if (result.svg) {
         el.innerHTML = result.svg;
         el.classList.add('mermaid-diagram');

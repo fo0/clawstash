@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
-import { sanitizeHtml, isUnsafeUrl, renderDescriptionMarkdown } from '../markdown';
+import { sanitizeHtml, isUnsafeUrl } from '../markdown';
 
 // `sanitizeHtml` is the sole XSS gate for stored markdown (stash descriptions
 // and `.md` files) — `marked` passes raw inline/block HTML through untouched.
@@ -266,7 +266,7 @@ describe('sanitizeHtml — legitimate markup survives', () => {
   });
 
   it('keeps the mermaid placeholder div and its data attribute', () => {
-    // StashViewer's code renderer emits these; hydration depends on both the
+    // The Markdown renderer emits these; hydration depends on both the
     // class and the encoded source surviving sanitisation (see #286).
     const out = sanitizeHtml('<div class="mermaid-placeholder" data-mermaid-source="eA=="></div>');
     expect(out).toContain('class="mermaid-placeholder"');
@@ -275,54 +275,5 @@ describe('sanitizeHtml — legitimate markup survives', () => {
 
   it('handles empty input', () => {
     expect(sanitizeHtml('')).toBe('');
-  });
-});
-
-describe('renderDescriptionMarkdown', () => {
-  it('renders ordinary markdown', () => {
-    expect(renderDescriptionMarkdown('**bold**')).toContain('<strong>bold</strong>');
-  });
-
-  it('sanitises raw HTML embedded in markdown', () => {
-    const out = renderDescriptionMarkdown('text\n\n<img src=x onerror="alert(1)">');
-    expect(out.toLowerCase()).not.toContain('onerror');
-  });
-
-  it('neutralises javascript: links written as markdown', () => {
-    const out = renderDescriptionMarkdown('[click](javascript:alert(1))');
-    expect(out).not.toContain('javascript:');
-    expect(out).toContain('href="#"');
-  });
-
-  it('adds rel=noopener to external links', () => {
-    const out = renderDescriptionMarkdown('[x](https://example.com)');
-    expect(out).toContain('rel="noopener noreferrer"');
-  });
-
-  it('escapes attribute-breaking characters in link titles', () => {
-    const out = renderDescriptionMarkdown('[x](https://example.com "a\\"onmouseover=\\"b")');
-    expect(out.toLowerCase()).not.toContain('" onmouseover');
-  });
-
-  it('renders fenced code without a copy button by default (dashboard cards)', () => {
-    const out = renderDescriptionMarkdown('```sh\nnpm test\n```');
-    expect(out).toContain('<pre><code class="language-sh">');
-    expect(out).not.toContain('code-copy-btn');
-  });
-
-  it('emits a copy button when asked (viewer surface)', () => {
-    const out = renderDescriptionMarkdown('```sh\nnpm test\n```', { codeCopyButtons: true });
-    expect(out).toContain('class="code-block"');
-    expect(out).toContain('code-copy-btn');
-    // The scaffold must survive sanitisation — it is added before sanitizeHtml.
-    expect(tagsIn(out)).toContain('button');
-  });
-
-  it('escapes code content in fenced blocks', () => {
-    const out = renderDescriptionMarkdown('```\n<img src=x onerror=alert(1)>\n```', {
-      codeCopyButtons: true,
-    });
-    expect(tagsIn(out)).not.toContain('img');
-    expect(out).toContain('&lt;img');
   });
 });

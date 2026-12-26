@@ -1,11 +1,8 @@
 /**
- * Line numbers for the stash viewer's raw code view.
+ * Highlighted code, line by line.
  *
- * The viewer highlights a whole file with Prism in one pass and injects the
- * result as a single `dangerouslySetInnerHTML` blob. To number its lines, the
- * blob is split at every newline and each line is wrapped in a
- * `<span class="code-line">`; CSS paints the number with a counter in a
- * `::before`, so copying a selection never picks the numbers up.
+ * A whole file is highlighted with Prism in one pass; to number and mark its
+ * lines, the result is split at every newline.
  *
  * Prism emits tokens that span several lines (block comments, template
  * strings, multi-line strings). A naive split would leave a line with an
@@ -16,10 +13,8 @@
  *
  * Input is Prism output or `escapeHtml` output: text is entity-escaped, so a
  * literal `<` or `>` never appears outside a tag and `\n` never appears inside
- * one. Only the fixed `code-line` wrapper is added; no content is unescaped.
+ * one. No content is unescaped.
  */
-
-export const CODE_LINE_CLASS = 'code-line';
 
 const TOKEN_RE = /<\/[^>]*>|<[^>]*>|\n/g;
 const TAG_NAME_RE = /^<([a-zA-Z][a-zA-Z0-9-]*)/;
@@ -36,9 +31,12 @@ export function splitHighlightedLines(html: string): string[] {
   const open: { tag: string; name: string }[] = [];
   let current = '';
   let last = 0;
+  // Whether the line at hand holds anything but tags.
+  let hasText = false;
 
   for (const match of html.matchAll(TOKEN_RE)) {
     const token = match[0];
+    hasText ||= match.index > last;
     current += html.slice(last, match.index);
     last = match.index + token.length;
 
@@ -50,6 +48,7 @@ export function splitHighlightedLines(html: string): string[] {
         .join('');
       lines.push(current + closers);
       current = open.map((t) => t.tag).join('');
+      hasText = false;
     } else if (token.startsWith('</')) {
       open.pop();
       current += token;
@@ -61,23 +60,8 @@ export function splitHighlightedLines(html: string): string[] {
       current += token;
     }
   }
+  hasText ||= html.length > last;
   current += html.slice(last);
-  lines.push(current);
-
-  if (lines.length > 1 && lines[lines.length - 1].replace(/<[^>]*>/g, '') === '') {
-    lines.pop();
-  }
+  if (hasText || lines.length === 0) lines.push(current);
   return lines;
-}
-
-/**
- * Wrap every line of highlighted HTML in a `code-line` span for the numbered
- * view. `lineCount` sizes the number gutter (digits of the highest number).
- */
-export function toNumberedLinesHtml(html: string): { html: string; lineCount: number } {
-  const lines = splitHighlightedLines(html);
-  return {
-    html: lines.map((line) => `<span class="${CODE_LINE_CLASS}">${line}</span>`).join(''),
-    lineCount: lines.length,
-  };
 }

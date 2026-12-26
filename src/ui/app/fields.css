@@ -1,0 +1,241 @@
+/* Choices and fields: one of several, a switch, a number, a filter, a text.
+   In the layer of theme.css: a rule of a screen always wins. */
+@layer base {
+  .t-seg {
+    display: inline-flex;
+    flex: none;
+    height: 32px;
+    border: 1px solid var(--t-line);
+    border-radius: var(--t-r);
+  }
+  .t-seg-b {
+    padding: 0 12px;
+    border-radius: 2px;
+    color: var(--t-muted);
+    font-size: 13.5px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .t-seg-b:hover:not(:disabled) {
+    color: var(--t-text);
+  }
+  .t-seg-b.on {
+    background: var(--t-raise3);
+    color: var(--t-text);
+    font-weight: 600;
+  }
+  .t-seg-b:disabled {
+    color: var(--t-line);
+  }
+  .t-seg.t-small {
+    height: 28px;
+  }
+  .t-seg.t-small > .t-seg-b {
+    padding: 0 9px;
+    font-size: 13px;
+  }
+  /* A native <select> in a frame, the arrow as an <Icon name="down" /> behind it. */
+  .t-pick {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    height: 32px;
+    border: 1px solid var(--t-line);
+    border-radius: var(--t-r);
+  }
+  .t-pick:hover {
+    border-color: var(--t-faint);
+  }
+  .t-pick select {
+    appearance: none;
+    max-width: 100%;
+    height: 100%;
+    padding: 0 26px 0 10px;
+    border: 0;
+    border-radius: var(--t-r);
+    background: none;
+    font-size: 13.5px;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+  .t-pick option {
+    background: var(--t-raise);
+    color: var(--t-text);
+  }
+  .t-pick svg {
+    position: absolute;
+    right: 8px;
+    color: var(--t-muted);
+    pointer-events: none;
+  }
+  /* A switch with its word: <button role="switch" aria-checked class="t-toggle"><i class="t-sw on" /> Wrap */
+  .t-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    padding: 0 8px;
+    border-radius: var(--t-r);
+    color: var(--t-muted);
+    font-size: 13.5px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .t-toggle:is([aria-checked='true'], :hover) {
+    color: var(--t-text);
+  }
+  .t-sw {
+    position: relative;
+    display: inline-block;
+    flex: none;
+    width: 26px;
+    height: 15px;
+    border: 1.5px solid var(--t-faint);
+    border-radius: 8px;
+    transition: background 0.12s;
+  }
+  .t-sw::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--t-muted);
+    transition: transform 0.12s;
+  }
+  .t-sw.on {
+    background: var(--t-ink);
+    border-color: var(--t-ink);
+  }
+  .t-sw.on::after {
+    background: var(--t-on-ink);
+    transform: translateX(11px);
+  }
+  /* A filter with its count: <button class="t-filter on">Changed <b>12</b> */
+  .t-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: var(--t-r);
+    color: var(--t-muted);
+    font-size: 13.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    transition:
+      background 0.12s,
+      color 0.12s;
+  }
+  .t-filter > b {
+    color: var(--t-faint);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .t-filter:hover {
+    background: var(--t-raise2);
+    color: var(--t-text);
+  }
+  .t-filter.on {
+    background: var(--t-ink);
+    color: var(--t-on-ink);
+    font-weight: 600;
+  }
+  .t-filter.on > b {
+    color: var(--t-on-ink2);
+  }
+  .t-check {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 16px;
+    height: 16px;
+    border: 1.5px solid var(--t-faint);
+    border-radius: 2px;
+  }
+  /* Not by a colour: forced colours would show the tick in every box. */
+  .t-check:not(.on) > * {
+    visibility: hidden;
+  }
+  .t-check.on {
+    background: var(--t-ink);
+    border-color: var(--t-ink);
+    color: var(--t-on-ink);
+  }
+
+  /* === Fields === */
+  .t-in {
+    min-width: 0;
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--t-line);
+    border-radius: var(--t-r);
+    background: var(--t-ground);
+    font-size: 13.5px;
+  }
+  textarea.t-in {
+    height: auto;
+    padding: 6px 10px;
+  }
+  .t-in:hover {
+    border-color: var(--t-faint);
+  }
+  .t-in:focus {
+    outline: 2px solid var(--t-ink);
+    outline-offset: -1px;
+  }
+  .t-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    padding: 0 6px 0 9px;
+    border-radius: var(--t-r);
+    background: var(--t-raise3);
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .t-chip svg {
+    color: var(--t-muted);
+  }
+  .t-chip:hover svg {
+    color: var(--t-text);
+  }
+  .t-kbd {
+    padding: 0 5px;
+    border: 1px solid var(--t-line);
+    border-radius: var(--t-r);
+    color: var(--t-faint);
+    font-family: var(--t-mono);
+    font-size: 12px;
+    line-height: 18px;
+    white-space: nowrap;
+  }
+
+  /* On the phone 44 px to touch. */
+  @container app (width < 700px) {
+    .t-pick,
+    .t-toggle,
+    .t-seg,
+    .t-seg.t-small,
+    .t-filter,
+    .t-chip {
+      height: 44px;
+    }
+    /* The frame is drawn over the buttons, so they have the full height. */
+    .t-seg {
+      border: 0;
+      outline: 1px solid var(--t-line);
+      outline-offset: -1px;
+    }
+    .t-in {
+      min-height: 44px;
+      /* Below 16 px an iPhone zooms into the field. */
+      font-size: 16px;
+    }
+  }
+}

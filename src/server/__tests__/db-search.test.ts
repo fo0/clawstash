@@ -14,6 +14,9 @@ import { ClawStashDB } from '../db';
  * - LIKE-fallback path when buildFtsQuery returns an empty string
  * - Filter combinations (tag, archived)
  * - Bounded work on texts with many matches
+ *
+ * Weights, any-word fallback and order: `db-search-ranking.test.ts`; the places
+ * of a hit: `db-search-places.test.ts`.
  */
 function makeDb(): ClawStashDB {
   return new ClawStashDB(':memory:');
@@ -208,12 +211,14 @@ describe('ClawStashDB searchStashes', () => {
       'runs on web-01 with docker-compose installed',
     ].join('\n');
 
-    /** Names of the hits, sorted: these tests are about matching, not ranking. */
-    const search = (query: string) =>
-      db
-        .searchStashes(query)
-        .stashes.map((s) => s.name)
-        .sort();
+    /**
+     * Names of the stashes that hold every word, sorted: these tests are about
+     * matching, not about ranking or the any-word fallback.
+     */
+    const search = (query: string) => {
+      const { stashes, match } = db.searchStashes(query);
+      return match === 'any' ? [] : stashes.map((s) => s.name).sort();
+    };
 
     beforeEach(() => {
       db.createStash({ name: 'target', files: [{ filename: 'notes.md', content: CONTENT }] });
@@ -349,6 +354,22 @@ describe('ClawStashDB searchStashes', () => {
         `${Array<string>(64).fill(`**${word}**`).join(' ')}…`,
       );
       expect(elapsed).toBeLessThan(LIMIT_MS);
+    });
+
+    it.each([
+      ['a repeated word', repeated],
+      ['words that extend each other', prefixes],
+    ])('stays quick when it falls back to any word: %s', (_case, query) => {
+      const content = Array<string>(20_000)
+        .fill(query === repeated ? 'a' : digits)
+        .join(' ');
+      db.createStash({ name: 'dense', files: [{ filename: 'f.txt', content }] });
+      db.createStash({ name: 'other', files: [{ filename: 'f.txt', content: 'x' }] });
+      const words = query.split(' ').slice(0, 48).join(' ');
+      const start = performance.now();
+      const r = db.searchStashes(`${words} missing`);
+      expect(performance.now() - start).toBeLessThan(LIMIT_MS);
+      expect(r).toMatchObject({ total: 1, match: 'any' });
     });
 
     it('covers every indexed field, not only the file content', () => {

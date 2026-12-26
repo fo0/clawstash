@@ -44,6 +44,8 @@ COPY --from=builder --chown=node:node /app/.next/standalone ./
 COPY --from=builder --chown=node:node /app/.next/static ./.next/static
 COPY --from=builder --chown=node:node /app/public ./public
 COPY --from=builder --chown=node:node /app/build-info.json ./build-info.json
+# The licence of the fonts in .next/static has to go with them.
+COPY --from=builder --chown=node:node /app/src/fonts/OFL-*.txt ./licenses/
 
 # Entrypoint starts as root, fixes bind-mount ownership of the data dir
 # (Docker creates ./data root-owned on Linux hosts), then drops privileges

@@ -61,8 +61,10 @@ describe('mcp-spec tool input schemas', () => {
     expect(Object.keys(schema.properties).sort()).toEqual([
       'description',
       'files',
+      'links',
       'metadata',
       'name',
+      'state',
       'tags',
     ]);
     expect(schema.properties.files).toMatchObject({
@@ -74,7 +76,52 @@ describe('mcp-spec tool input schemas', () => {
     expect(schema.properties.files.items.properties.encoding.enum).toEqual(['utf8', 'base64']);
     expect(schema.properties.tags).toMatchObject({ type: 'array', maxItems: MAX_TAGS });
     expect(schema.properties.metadata.type).toBe('object');
-    expect(schema.properties.name.description).toMatch(/name\/title/);
+    expect(schema.properties.name.description).toMatch(/as a person would title it/);
+  });
+
+  /** The arguments of every tool, `!` marks a required one. A change here reaches every client. */
+  it('keeps the arguments of every tool', () => {
+    const signature = (tool: string) => {
+      const { properties = {}, required = [] } = inputSchemaOf(tool);
+      return Object.entries(properties as Record<string, { type: string }>)
+        .map(([name, { type }]) => `${name}${required.includes(name) ? '!' : ''}: ${type}`)
+        .join(', ');
+    };
+    const actual = Object.fromEntries(TOOL_DEFS.map(({ name }) => [name, signature(name)]));
+    expect(actual).toEqual({
+      get_overview: 'since: string',
+      search_stashes: 'query!: string, tag: string, archived: boolean, limit: number, page: number',
+      list_stashes:
+        'since: string, tag: string, archived: boolean, search: string, page: number, limit: number',
+      read_stash: 'id!: string, include_content: boolean',
+      read_stash_file: 'id!: string, filename!: string, section: string, lines: string',
+      create_stash:
+        'name: string, description: string, state: string, files!: array, tags: array, links: array, metadata: object',
+      update_stash:
+        'id!: string, name: string, description: string, state: string, files: array, tags: array, links: array, metadata: object',
+      archive_stash: 'id!: string, archived!: boolean',
+      delete_stash: 'id!: string',
+      list_tags: '',
+      get_tag_graph:
+        'tag: string, depth: number, min_weight: number, min_count: number, limit: number',
+      get_stats: '',
+      get_server_info: '',
+      check_version: '',
+      refresh_tools: '',
+      get_mcp_spec: '',
+      get_rest_api_spec: '',
+    });
+  });
+
+  it('renders links with their targets and kinds', () => {
+    for (const tool of ['create_stash', 'update_stash']) {
+      const { links, state } = inputSchemaOf(tool).properties;
+      expect(links).toMatchObject({ type: 'array', maxItems: 20 });
+      expect(links.items.required).toEqual(['to', 'as']);
+      expect(links.items.properties.as.enum).toEqual(['part_of', 'see', 'replaces']);
+      expect(links.description).toContain('replaces the whole set');
+      expect(state.maxLength).toBe(500);
+    }
   });
 
   it('renders an object schema for every tool', () => {

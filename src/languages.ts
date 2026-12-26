@@ -344,18 +344,6 @@ function isLikelyMarkdown(content: string): boolean {
 }
 
 /**
- * Languages that support a rendered preview mode.
- */
-const RENDERABLE_LANGUAGES = new Set(['markdown', 'markup', 'mermaid']);
-
-/**
- * Check if a PrismJS language key supports rendered preview.
- */
-export function isRenderableLanguage(prismLanguage: string): boolean {
-  return RENDERABLE_LANGUAGES.has(prismLanguage);
-}
-
-/**
  * Human-readable display names for PrismJS language keys.
  */
 const LANGUAGE_DISPLAY_NAMES: Record<string, string> = {

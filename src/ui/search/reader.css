@@ -1,0 +1,256 @@
+/* The chosen stash beside the hits, at the found place. */
+.sr-beside {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.sr-reader {
+  container: sr-reader / inline-size;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-radius: var(--t-r2);
+  background: var(--t-raise);
+}
+.sr-reader > * {
+  transition: opacity 0.15s;
+}
+.sr-reader[aria-busy='true'] > * {
+  opacity: 0.55;
+  transition-delay: 0.3s;
+}
+.sr-top {
+  flex: none;
+  border-bottom: 1px solid var(--t-line);
+}
+.sr-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 54px;
+  padding: 0 12px 0 26px;
+}
+.sr-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 19px;
+  letter-spacing: -0.03em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sr-title:hover > b {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.sr-title > b {
+  font-weight: 800;
+}
+.sr-title > span {
+  margin-left: 4px;
+  color: var(--t-muted);
+  font-size: 15px;
+  letter-spacing: 0;
+}
+.sr-age {
+  flex: 1 0 auto;
+  margin-left: 8px;
+  color: var(--t-faint);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.sr-tabs {
+  display: flex;
+  gap: 24px;
+  height: 42px;
+  padding: 0 26px;
+  overflow: hidden;
+}
+.sr-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--t-muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.sr-tab:hover {
+  color: var(--t-text);
+}
+.sr-tab:focus-visible {
+  outline-offset: -2px;
+}
+.sr-tab.on {
+  color: var(--t-text);
+  font-weight: 600;
+}
+.sr-tab.on::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  background: var(--t-ink);
+}
+.sr-tab > small {
+  color: var(--t-faint);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.sr-files {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 42px;
+  padding: 0 12px 0 18px;
+  border-bottom: 1px solid var(--t-line2);
+}
+.sr-chips {
+  flex: 1;
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+}
+.sr-chip {
+  flex: 0 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--t-r);
+  color: var(--t-muted);
+  font: 400 13px/28px var(--t-mono);
+}
+.sr-chip:hover {
+  color: var(--t-text);
+}
+.sr-chip:focus-visible {
+  outline-offset: -2px;
+}
+.sr-chip.on {
+  background: var(--t-raise3);
+  color: var(--t-text);
+}
+.sr-file-item {
+  max-width: 460px;
+}
+.sr-step {
+  flex: none;
+  display: flex;
+  align-items: center;
+  font-size: 13.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.sr-step > .t-ib[aria-disabled='true'] {
+  background: none;
+  color: var(--t-line);
+}
+.sr-step > span {
+  margin-right: 6px;
+}
+
+.sr-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 0;
+}
+.sr-view {
+  min-width: 0;
+  padding: 18px 26px 40px;
+}
+.sr-view:focus {
+  outline: 0;
+}
+.sr-ties {
+  display: none;
+  align-content: start;
+  gap: 10px;
+  width: 218px;
+  padding: 26px 20px 20px 0;
+}
+.sr-ties > span {
+  color: var(--t-faint);
+  font-size: 13px;
+}
+.sr-tie {
+  display: grid;
+  min-width: 0;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.sr-tie > b {
+  font-weight: 600;
+}
+.sr-tie:hover > b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sr-tie.off > b {
+  color: var(--t-muted);
+  font-weight: 500;
+}
+.sr-tie > small {
+  color: var(--t-faint);
+  font-size: 12.5px;
+}
+@container sr-reader (width >= 640px) {
+  .sr-ties {
+    display: grid;
+  }
+}
+/* A low window: name and tabs share a line where both fit, the text gets the rest. */
+@media (height < 560px) {
+  .sr-head {
+    height: 46px;
+  }
+  .sr-tabs,
+  .sr-files {
+    height: 36px;
+  }
+  .sr-view {
+    padding-top: 12px;
+  }
+  @container sr-reader (width >= 600px) {
+    .sr-top {
+      display: flex;
+      align-items: center;
+    }
+    .sr-head {
+      order: 1;
+      flex: 1;
+      min-width: 0;
+      padding-left: 12px;
+    }
+    .sr-tabs {
+      order: 0;
+      flex: none;
+      gap: 16px;
+      height: 46px;
+      padding-right: 0;
+    }
+  }
+  @container sr-reader (600px <= width < 820px) {
+    .sr-head > .t-ib,
+    .sr-age,
+    .sr-title > span {
+      display: none;
+    }
+  }
+}
+@media (forced-colors: active) {
+  .sr-tab.on::after {
+    background: CanvasText;
+  }
+}

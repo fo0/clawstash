@@ -10,7 +10,7 @@
  */
 import { z } from 'zod';
 import { getOpenApiSpec } from './openapi';
-import { CLAWSTASH_PURPOSE, TOKEN_EFFICIENT_GUIDE } from './shared-text';
+import { CLAWSTASH_PURPOSE } from './shared-text';
 import { TOOL_DEFS } from './tool-defs';
 import {
   AGENT_CONVENTIONS_MD,
@@ -40,7 +40,7 @@ export const getMcpSpecText = memoizeByBaseUrl((baseUrl: string): string => {
   ];
   const dataTypesSection = schemaNames
     .filter((name) => schemas[name])
-    .map((name) => `### ${name}\n\`\`\`json\n${JSON.stringify(schemas[name], null, 2)}\n\`\`\``)
+    .map((name) => `### ${name}\n\`\`\`json\n${JSON.stringify(schemas[name])}\n\`\`\``)
     .join('\n\n');
 
   // Format tool definitions — input schemas auto-derived from Zod via z.toJSONSchema
@@ -59,7 +59,7 @@ ${scopeLine}
 
 **Input Schema:**
 \`\`\`json
-${JSON.stringify(jsonSchema, null, 2)}
+${JSON.stringify(jsonSchema)}
 \`\`\`
 
 **Returns:** \`${t.returns}\``;
@@ -106,8 +106,16 @@ missing scope. The usual ladder applies: \`admin\` implies everything, \`write\`
 ${clientConfig}
 \`\`\`
 
-## Token-Efficient Usage Patterns
-${TOKEN_EFFICIENT_GUIDE}
+## Answers
+Tool answers are compact JSON: a field that is empty or at its default is left out, an absent one
+means exactly that. Lists and search results show short IDs (the first 8 characters, more where two
+stashes share them); every \`id\` argument and every REST path takes them as well as full IDs. A
+short ID that fits several stashes is refused, never guessed. File content and metadata are always
+returned as stored.
+
+A table row as an answer (\`rows\`), \`related\` and \`check\` are read from the text of the stashes.
+\`check\` is a hint, not a finding: a stash named there may still say an older version, look before you
+change anything.
 
 ## Limits
 ${formatLimitsMarkdown()}
@@ -122,7 +130,7 @@ Besides tools the server exposes two static MCP resources (read them with \`reso
 ${toolsSection}
 
 ## Data Types (JSON Schema)
-Data type schemas shared with the REST API (OpenAPI). Referenced in tool return types above.
+What the REST API (OpenAPI) sends and takes. MCP tools answer in the shorter shapes given with each tool above.
 
 ${dataTypesSection}`;
 
@@ -153,14 +161,13 @@ agent loads skills from files.
    endpoint at all, plus \`read\` for the read tools and \`write\` for the write tools. \`mcp\` on
    its own is only a transport gate and grants no data access; the recommended token for an
    agent carries \`read\`, \`write\` and \`mcp\`. Tokens are created in the web GUI under
-   **Settings → API & Tokens**; when the instance runs without \`ADMIN_PASSWORD\` no token is needed.
+   **Settings → Tokens**; when the instance runs without \`ADMIN_PASSWORD\` no token is needed.
 3. **Client config:**
    \`\`\`json
    {"mcpServers":{"clawstash":{"type":"streamable-http","url":"${endpoints.mcp}","headers":{"Authorization":"Bearer <token>"}}}}
    \`\`\`
-4. **First call:** \`get_server_info\` — one round-trip that returns your scopes, the tools you may
-   call, the size limits and every endpoint of this instance. Then \`get_stats\` and \`list_tags\`
-   to see what is already stored.
+4. **First call:** \`get_overview\` — the main stashes, how each one stands and what changed.
+   \`get_server_info\` lists your scopes, the tools you may call, the size limits and endpoints.
 
 ## When to Store Something
 ${AGENT_WHEN_TO_USE_MD}

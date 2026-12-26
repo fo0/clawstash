@@ -8,43 +8,26 @@ Built for agents like [OpenClaw](https://github.com/openclaw/openclaw) that need
 
 AI agents lose context between sessions. ClawStash gives them a persistent memory:
 
-- **Store anything** — code snippets, configs, notes, multi-file projects, and binary attachments (images, PDFs, archives as base64) shown as plain files instead of rendered
+- **Store anything** — code snippets, configs, notes, multi-file projects, and binary attachments (images, PDFs, archives as base64)
 - **Organize with tags & metadata** — structured key-value metadata and tags for easy retrieval
-- **Full-text search** — find stashes by content, name, description, or tags
-- **Token-efficient** — MCP tools return summaries first, full content only on demand
+- **Full-text search** — ranked hits with file, line and heading, and table rows that answer the search
+- **Knows what belongs together** — read from the texts, with the reason and what changed; agents add a `state` in one sentence and links
+- **Token-efficient** — short MCP answers; content only on demand, down to a section or a range of lines
 - **Version history** — every change is tracked, diffable, and restorable; the last 200 snapshots per stash are kept (`STASH_VERSION_LIMIT`, `0` = keep everything — [what gets deleted, and when](docs/deployment.md#stash_version_limit--the-one-variable-that-deletes-data))
-- **Duplicate a stash** — open any stash as a pre-filled new one and use it as a template
-- **Import files from disk** — drop text files onto the editor (or pick them) to add them as file rows, instead of copy-pasting each one
 - **GitHub backup** — mirror all stashes into a GitHub repo (scheduled, on change, or manual) with "Sign in with GitHub" or a PAT — see [docs/backup.md](docs/backup.md)
-- **Mermaid diagrams** — `.mmd` files and inline ` ```mermaid ` blocks in Markdown render as diagrams (lazy-loaded, no bundle bloat)
-- **One-click code copy** — every fenced code block in rendered Markdown gets a copy button (keyboard reachable, always visible on touch)
-- **HTML preview copy buttons** — [opt-in controls](#html-preview-copy-buttons) copy plain text from the report without enabling scripts
-- **Maximize a file** — blow any one file of a stash (HTML preview, Mermaid diagram, Markdown, code) up to fill the screen; the Restore button or a backdrop click restores it, Esc too once focus is outside the HTML preview
-- **Web GUI included** — dark-themed dashboard to browse, search, and manage stashes manually, with a resizable sidebar that remembers its width
-- **Update notice** — the footer says when a newer commit is on `main` and links to the commits since your build
 
-## HTML preview copy buttons
+## Web GUI
 
-Save the report as an HTML **text** file and open its rendered preview. To offer direct copy with a manual fallback, use ordinary HTML:
+For people who want a quick look. Light and dark, on a phone too, and it loads nothing from other hosts itself.
 
-```html
-<button type="button" data-clawstash-copy="pré:note.1" disabled>
-  <span data-clawstash-copy-label>Copy example</span>
-</button>
-<span role="status" data-clawstash-copy-status="pré:note.1"></span>
-<p data-clawstash-copy-fallback="pré:note.1">Open “Read text” to copy it manually.</p>
-<details>
-  <summary>Read text</summary>
-  <pre id="pré:note.1">Example text to copy.</pre>
-</details>
-```
+- **Map** — up to 20 main stashes with what belongs to them, how they stand and what changed
+- **Table** — all stashes, to filter, sort and change several at once
+- **Search** — the answer first, then the hits with the place in the text beside them (`/` or `Ctrl+K`)
+- **Stash** — its text in columns, source, changes, versions with restore, details
+- **Edit** — the finished page beside the text; drafts survive a crash, and what others saved meanwhile can be merged
+- **Settings** — tokens, GitHub backup, activity of agents, export and import, MCP and REST access, theme, updates
 
-- **Button and target.** A genuine pointer or keyboard activation of an HTML `<button type="button">` opts in only if it has `data-clawstash-copy="ID"`. `ID` is a nonempty, case-sensitive HTML ID without ASCII whitespace. It is matched literally (including Unicode and punctuation) to exactly one element in this preview document, and that element must be an HTML `<pre>` with non-whitespace text. Do not add a selector or fragment prefix. Only the target's `textContent`, including its spaces and line breaks, is copied; never its markup. The `<details>` can stay closed.
-- **Availability.** Start valid opted-in buttons with native `disabled` so a reader without this support doesn't get a dead control. Enabling removes `disabled`; it does not change the button's text, `aria-label` or CSS. Author the active accessible name (for example, “Copy example”) from the start, and use `:disabled` for inactive styling. Do not use `aria-disabled="true"` or `inert` for progressive enablement. Invalid or unmarked buttons are left as authored; script-generated clicks do not copy.
-- **Feedback.** Optional `data-clawstash-copy-status="ID"` goes on a plain-text `<span>`, `<small>` or `<p>` outside the button and `<pre>`. Use `role="status"` to announce the outcome. If there is no matching status, a single plain-text `<span data-clawstash-copy-label>` inside the button briefly shows the result and then gets its original text back. With a separate status the button label stays unchanged.
-- **Manual hint.** Optional `data-clawstash-copy-fallback="ID"` goes on a plain-text `<span>`, `<small>` or `<p>` outside the button and `<pre>`. Use an empty value for a report-wide hint. The viewer hides it only while a matching enabled button is reachable (any such button for a report-wide hint), and shows it again on failure. A closed `<details>` exposes only its visible `<summary>`; opening or closing it updates the hint. The `<pre>` itself need not be visible. Leave the hint visible in the source and don't override `[hidden]` in report CSS.
-
-ClawStash writes in the parent app: it tries the Async Clipboard API (normally HTTPS) and falls back to legacy text copying on plain HTTP or a refusal during the same recent gesture. The legacy path refuses literal carriage returns (`\r`, including CRLF) rather than silently normalizing them. On failure, optional inline feedback points to manual copy. Writes from this app page and its previews do not overlap. If the browser is still processing an earlier click, the latest click can copy as it settles, while focus and user activation remain. Otherwise the new click fails: try again after the first operation finishes. The app never replays a failed click or cancels a write already handed to the browser. Copying never opens the details, displays a dialog, navigates or reads the clipboard. Report scripts remain disabled; the preview sandbox and Content Security Policy are unchanged.
+It draws Markdown, HTML, SVG, Mermaid (also ` ```mermaid ` blocks) and code. HTML files run no scripts, but can offer [copy buttons](docs/html-preview-copy.md). `?` lists the keys.
 
 ## Get Started
 
@@ -87,7 +70,7 @@ Open http://localhost:3000 — done. Database persists in `./data/`.
 > Change port mapping (e.g. `"8080:3000"`) for a different port. Uncomment `ADMIN_PASSWORD` to protect the instance.
 > If login fails and the logs show `SQLITE_READONLY` (data directory created by an older version), run `sudo chown -R 1000:1000 ./data` once and restart — details in [Deployment → Bind mounts & file permissions](docs/deployment.md#bind-mounts--file-permissions).
 
-After starting, hand your AI agent the onboarding prompt from **Settings → API & Tokens → MCP API** ("Copy onboarding prompt for your agent" — the token banner offers the same prompt with a freshly created token filled in). Or point the agent at the server's own guides:
+After starting, hand your AI agent the onboarding prompt from **Settings → MCP** (**Copy prompt for agent**; the box with a new token has the same button and puts the token in). Or point the agent at the server's own guides:
 
 ```
 GET http://<HOST_OR_IP>:<PORT>/api/agent-skill      # SKILL.md — when to store, workflow, conventions, limits, errors, maintenance
@@ -113,7 +96,7 @@ Add to your MCP client config (OpenClaw, Claude Code, Cursor, etc.):
 }
 ```
 
-Create API tokens in the web GUI under **Settings > API & Tokens** (scopes: `read`, `write`, `mcp`).
+Create API tokens in the web GUI under **Settings → Tokens** (scopes: `read`, `write`, `mcp`).
 
 > **Breaking change — MCP tokens need `read` / `write`.** The `mcp` scope is a transport
 > gate: it lets a token connect to `/mcp`, and nothing more. Each MCP tool is authorized
@@ -134,24 +117,25 @@ Create API tokens in the web GUI under **Settings > API & Tokens** (scopes: `rea
 
 ## MCP Tools
 
-| Tool                | What it does                                       |
-| ------------------- | -------------------------------------------------- |
-| `create_stash`      | Store new content with files, tags, metadata       |
-| `read_stash`        | Get stash metadata + file list (content on demand) |
-| `read_stash_file`   | Read a single file — most token-efficient          |
-| `list_stashes`      | Browse all stashes with summaries                  |
-| `search_stashes`    | Full-text search with ranked results               |
-| `update_stash`      | Update existing stash content                      |
-| `delete_stash`      | Remove a stash                                     |
-| `archive_stash`     | Archive/unarchive a stash without deleting         |
-| `list_tags`         | List all tags with usage counts                    |
-| `get_tag_graph`     | Explore tag relationships                          |
-| `get_stats`         | Storage statistics                                 |
-| `get_rest_api_spec` | Fetch the OpenAPI 3.0 schema (JSON)                |
-| `get_mcp_spec`      | Fetch the full MCP specification (markdown)        |
-| `refresh_tools`     | Get latest tool specs (for connected agents)       |
-| `check_version`     | Check for updates (with upgrade instructions)      |
-| `get_server_info`   | Orient: scopes, callable tools, limits, endpoints  |
+| Tool                | What it does                                      |
+| ------------------- | ------------------------------------------------- |
+| `get_overview`      | Main stashes, how they stand, what changed        |
+| `create_stash`      | Store new content with files, tags, metadata      |
+| `read_stash`        | One stash without its text: state, links, files   |
+| `read_stash_file`   | Read a file, or only a section or lines of it     |
+| `list_stashes`      | Browse all stashes, or what changed since a date  |
+| `search_stashes`    | Full-text search with ranked results              |
+| `update_stash`      | Update existing stash content                     |
+| `delete_stash`      | Remove a stash                                    |
+| `archive_stash`     | Archive/unarchive a stash without deleting        |
+| `list_tags`         | List all tags with usage counts                   |
+| `get_tag_graph`     | Explore tag relationships                         |
+| `get_stats`         | Storage statistics                                |
+| `get_rest_api_spec` | Fetch the OpenAPI 3.0 schema (JSON)               |
+| `get_mcp_spec`      | Fetch the full MCP specification (markdown)       |
+| `refresh_tools`     | Get latest tool specs (for connected agents)      |
+| `check_version`     | Check for updates (with upgrade instructions)     |
+| `get_server_info`   | Orient: scopes, callable tools, limits, endpoints |
 
 ## Documentation
 
@@ -162,6 +146,7 @@ Create API tokens in the web GUI under **Settings > API & Tokens** (scopes: `rea
 | [MCP Guide](docs/mcp.md)                                  | MCP tools, token-efficient patterns, transport options |
 | [Authentication](docs/authentication.md)                  | Admin login, API tokens, scopes                        |
 | [GitHub Backup](docs/backup.md)                           | Mirror stashes into a GitHub repo: setup, security     |
+| [HTML copy buttons](docs/html-preview-copy.md)            | Copy buttons in stored HTML reports                    |
 | [Deployment](docs/deployment.md)                          | Docker, CI/CD, GHCR, production setup                  |
 
 ## Development
@@ -191,19 +176,6 @@ it, `docs-format.yml` (Prettier on `**.md`) and GitHub's CodeQL analysis run on 
 chain before every push, so a red step locally is caught before it is a red check.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for code-style rules and the PR workflow.
-
-### Browser acceptance for HTML preview copy
-
-On Linux, use a fresh checkout without `.env` files, Node.js 26, OpenSSL and a full Chromium binary such as Chrome for Testing (not `chrome-headless-shell`, which can refuse the Async Clipboard API). After `npm ci` and `npm run build`, point the test at Chromium and a scratch install of `playwright-core` (not a project dependency):
-
-```bash
-tools=$(mktemp -d)
-npm install --prefix "$tools" --no-save --no-package-lock playwright-core@1.65.1
-PLAYWRIGHT_MODULE="$tools/node_modules/playwright-core/index.mjs" \
-  CHROMIUM_PATH=/path/to/chromium node scripts/verify-html-preview-copy.mjs
-```
-
-The script starts its own loopback-only app with a disposable database, a generic report and a per-run HTTPS test certificate. It checks actual keyboard paste after real activations on both insecure HTTP and secure HTTPS, without granting clipboard-read permissions. It closes the browser and servers and removes the disposable database and certificate on exit.
 
 ## License
 

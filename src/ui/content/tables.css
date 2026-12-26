@@ -1,0 +1,193 @@
+/* === Tables === */
+.in-scroll {
+  margin: 0 -6px 1.1em;
+  padding: 0 6px;
+  overflow-x: auto;
+  container: in-table / inline-size;
+}
+.in-md table {
+  min-width: min(420px, 100%);
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 14px;
+}
+.in-md th {
+  color: var(--in-muted);
+  font-weight: 650;
+  text-align: start;
+}
+.in-md :is(th, td) {
+  --in-gap: 22px;
+  padding-block: 7px;
+  padding-inline: 0 var(--in-gap);
+  border-bottom: 1px solid var(--in-line);
+  vertical-align: baseline;
+}
+.in-md :is(th, td):last-child {
+  --in-gap: 0px;
+}
+/* A cell that reads the other way than its table: the gap is still that of the column. */
+.in-md :is(th, td)[dir] {
+  padding-inline: var(--in-gap) 0;
+}
+.in-md .in-nb {
+  white-space: nowrap;
+}
+
+/* In a narrow place: less air first, then every row stands on its own, its
+   first cell as heading and below it label and value. `decorate.ts` gives each
+   table the width it needs; a container query cannot take it from a variable. */
+@container in-table (max-width: 560px) {
+  .in-md :is(th, td) {
+    --in-gap: 14px;
+  }
+  .in-md td code {
+    overflow-wrap: anywhere;
+  }
+}
+@container in-table (max-width: 299px) {
+  .in-s300 thead {
+    display: none;
+  }
+  .in-md .in-s300,
+  .in-s300 tbody {
+    display: block;
+    min-width: 0;
+  }
+  .in-s300 tr {
+    display: grid;
+    grid-template-columns: fit-content(46%) minmax(0, 1fr);
+    gap: 1px 14px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--in-line);
+  }
+  .in-md .in-s300 td {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+  }
+  .in-s300 td:first-child > .in-cell {
+    grid-column: 1 / -1;
+    font-weight: 650;
+  }
+  .in-s300 td + td::before {
+    content: attr(data-h);
+    color: var(--in-muted);
+  }
+}
+@container in-table (max-width: 399px) {
+  .in-s400 thead {
+    display: none;
+  }
+  .in-md .in-s400,
+  .in-s400 tbody {
+    display: block;
+    min-width: 0;
+  }
+  .in-s400 tr {
+    display: grid;
+    grid-template-columns: fit-content(46%) minmax(0, 1fr);
+    gap: 1px 14px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--in-line);
+  }
+  .in-md .in-s400 td {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+  }
+  .in-s400 td:first-child > .in-cell {
+    grid-column: 1 / -1;
+    font-weight: 650;
+  }
+  .in-s400 td + td::before {
+    content: attr(data-h);
+    color: var(--in-muted);
+  }
+}
+@container in-table (max-width: 499px) {
+  .in-s500 thead {
+    display: none;
+  }
+  .in-md .in-s500,
+  .in-s500 tbody {
+    display: block;
+    min-width: 0;
+  }
+  .in-s500 tr {
+    display: grid;
+    grid-template-columns: fit-content(46%) minmax(0, 1fr);
+    gap: 1px 14px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--in-line);
+  }
+  .in-md .in-s500 td {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+  }
+  .in-s500 td:first-child > .in-cell {
+    grid-column: 1 / -1;
+    font-weight: 650;
+  }
+  .in-s500 td + td::before {
+    content: attr(data-h);
+    color: var(--in-muted);
+  }
+}
+@container in-table (max-width: 599px) {
+  .in-s600 thead {
+    display: none;
+  }
+  .in-md .in-s600,
+  .in-s600 tbody {
+    display: block;
+    min-width: 0;
+  }
+  .in-s600 tr {
+    display: grid;
+    grid-template-columns: fit-content(46%) minmax(0, 1fr);
+    gap: 1px 14px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--in-line);
+  }
+  .in-md .in-s600 td {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+  }
+  .in-s600 td:first-child > .in-cell {
+    grid-column: 1 / -1;
+    font-weight: 650;
+  }
+  .in-s600 td + td::before {
+    content: attr(data-h);
+    color: var(--in-muted);
+  }
+}
+@container in-table (max-width: 230px) {
+  .in-t2 thead {
+    display: none;
+  }
+  .in-md .in-t2 td {
+    display: block;
+    padding: 1px 0 7px;
+  }
+  .in-md .in-t2 td:first-child {
+    padding: 7px 0 0;
+    border: 0;
+    color: var(--in-muted);
+  }
+}

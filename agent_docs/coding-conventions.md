@@ -5,13 +5,11 @@ The repo-wide rules (below) plus component style, CSS conventions and the TS com
 - **Module System**: ESM (`"type": "module"` in `package.json`).
 - **Formatting**: 2-space indentation, single quotes in TS.
 - **Components**: Functional React components with TypeScript interfaces for props.
-- **Component Organization**: Complex features split into sub-directories (`api/`, `editor/`) with focused, single-responsibility files. Shared components in `shared/`, utilities in `utils/`.
-- **CSS**: Global CSS with CSS custom properties (no CSS-in-JS), BEM-like class naming. Responsive breakpoints: 640px (mobile), 768px (tablet), 1200px (medium), 1600px / 2000px (large / extra-large).
+- **Component Organization**: One folder per screen under `src/ui/` with focused, single-responsibility files; what can be computed without a browser stands in a `.ts` file of its own. Shared parts in `src/ui/shared/`, the shell in `src/ui/app/`, utilities in `src/utils/`. No two files whose names differ only in case.
+- **CSS**: Plain style sheets beside the component (no CSS-in-JS), classes with the prefix of their screen, colours only from the tokens in `src/ui/app/theme.css`; `css-rules.test.ts` holds both. Layout follows the width of the app (`@container app`): phone below 700 px, narrow below 1100 px.
 - **TypeScript**: Strict mode enabled, `noEmit`, target ES2022, Next.js plugin.
 
 ## Repo-wide rules
-
-Moved from `CLAUDE.md -> Coding Conventions` (context budget, v1.56.0); CLAUDE.md keeps the two security rules and a pointer here.
 
 Beyond what Prettier and ESLint enforce:
 

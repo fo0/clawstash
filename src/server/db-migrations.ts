@@ -420,12 +420,186 @@ export const MIGRATIONS: Migration[] = [
       }
     },
   },
+  {
+    version: 15,
+    name: 'knowledge_kept',
+    up: (db) => {
+      // Data nothing else can rebuild (#860): links set by agents and places on
+      // the map.
+      //
+      // `stash_versions.started_at`: a row carries when its version was
+      // *replaced* (`created_at`) and who wrote the *next* one (`created_by`).
+      // So the start of a version is the end of the one before it. Version 1 is
+      // the exception: its row usually carries its own creation, but the end of
+      // it where the first update wrote the row. So version 1 began with the
+      // stash, and version 2 with the first update in the access log, a few
+      // milliseconds late, as the line follows the write. The line that ended
+      // version 2 is never older than `created_at`, hence `<`. Unknown (the row
+      // or log line before it is gone) stays NULL.
+      //
+      // `access_log.client`: label of the token that called, NULL for older rows.
+      db.exec(`
+        CREATE TABLE stash_links (
+          stash_id TEXT NOT NULL REFERENCES stashes(id) ON DELETE CASCADE,
+          target_id TEXT NOT NULL REFERENCES stashes(id) ON DELETE CASCADE,
+          kind TEXT NOT NULL CHECK(kind IN ('part_of','see','replaces')),
+          created_by TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (stash_id, target_id),
+          CHECK (stash_id <> target_id)
+        ) WITHOUT ROWID;
+        CREATE INDEX idx_stash_links_target ON stash_links(target_id);
+
+        CREATE TABLE map_places (
+          stash_id TEXT PRIMARY KEY REFERENCES stashes(id) ON DELETE CASCADE,
+          cell INTEGER NOT NULL UNIQUE CHECK(cell BETWEEN 0 AND 19),
+          placed_at TEXT NOT NULL
+        ) WITHOUT ROWID;
+
+        ALTER TABLE stash_versions ADD COLUMN started_at TEXT;
+        UPDATE stash_versions SET started_at = CASE
+          WHEN version = 1 THEN (
+            SELECT s.created_at FROM stashes s WHERE s.id = stash_versions.stash_id)
+          WHEN version = 2 THEN (
+            SELECT MIN(l.timestamp) FROM access_log l
+            WHERE l.stash_id = stash_versions.stash_id
+              AND l.timestamp < stash_versions.created_at
+              AND (l.action = 'update' OR l.action LIKE 'restore_version:%'))
+          ELSE (
+            SELECT p.created_at FROM stash_versions p
+            WHERE p.stash_id = stash_versions.stash_id
+              AND p.version = stash_versions.version - 1)
+        END;
+
+        ALTER TABLE access_log ADD COLUMN client TEXT;
+        CREATE INDEX idx_stash_files_changed ON stash_files(stash_id, updated_at);
+      `);
+    },
+  },
+  {
+    version: 16,
+    name: 'knowledge_index',
+    up: (db) => {
+      // Derived from the stashes (#860): may be emptied and rebuilt at any time,
+      // so nothing is computed here. The builder fills it after the start.
+      db.exec(`
+        -- tied_n: stashes in the store when the ties were computed, 0 = not yet
+        CREATE TABLE stash_index (
+          n INTEGER PRIMARY KEY,
+          stash_id TEXT NOT NULL UNIQUE REFERENCES stashes(id) ON DELETE CASCADE,
+          version INTEGER NOT NULL,
+          rules INTEGER NOT NULL,
+          head TEXT NOT NULL,
+          sentence TEXT NOT NULL,
+          indexed_at TEXT NOT NULL,
+          tied_n INTEGER NOT NULL DEFAULT 0
+        );
+
+        -- kind: what the term is, see IndexStore
+        CREATE TABLE stash_terms (
+          n INTEGER NOT NULL REFERENCES stash_index(n) ON DELETE CASCADE,
+          kind TEXT NOT NULL,
+          term TEXT NOT NULL,
+          weight REAL NOT NULL DEFAULT 1,
+          PRIMARY KEY (kind, term, n)
+        ) WITHOUT ROWID;
+        CREATE INDEX idx_stash_terms_n ON stash_terms(n);
+
+        -- every tie is stored in both directions
+        CREATE TABLE stash_ties (
+          stash_id TEXT NOT NULL REFERENCES stashes(id) ON DELETE CASCADE,
+          other_id TEXT NOT NULL REFERENCES stashes(id) ON DELETE CASCADE,
+          weight REAL NOT NULL,
+          reason TEXT NOT NULL,
+          word TEXT NOT NULL DEFAULT '',
+          PRIMARY KEY (stash_id, other_id)
+        ) WITHOUT ROWID;
+        CREATE INDEX idx_stash_ties_other ON stash_ties(other_id);
+
+        -- a table row; head and cells are JSON arrays
+        CREATE TABLE stash_facts (
+          id INTEGER PRIMARY KEY,
+          stash_id TEXT NOT NULL REFERENCES stashes(id) ON DELETE CASCADE,
+          filename TEXT NOT NULL,
+          line INTEGER NOT NULL,
+          section TEXT NOT NULL,
+          head TEXT NOT NULL,
+          cells TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE INDEX idx_stash_facts_stash ON stash_facts(stash_id);
+
+        -- first: 1 = the key is the first cell of its row
+        CREATE TABLE stash_fact_keys (
+          key TEXT NOT NULL,
+          first INTEGER NOT NULL,
+          fact_id INTEGER NOT NULL REFERENCES stash_facts(id) ON DELETE CASCADE,
+          PRIMARY KEY (key, first, fact_id)
+        ) WITHOUT ROWID;
+        CREATE INDEX idx_stash_fact_keys_fact ON stash_fact_keys(fact_id);
+      `);
+    },
+  },
+  {
+    version: 17,
+    name: 'state_and_file_removal',
+    up: (db) => {
+      // `state_written`: the text a `state` write stored, NULL again once new
+      // metadata bring another `state`. While `metadata.state` says the same, it is
+      // no field of the user and may be replaced without a version. Kept as text,
+      // not as a flag, so that another `state` stored by a server that does not
+      // know the column is not taken for one.
+      // A version has it as well, so that a restore brings back a state as one.
+      //
+      // `files_removed_at`: when an update last left out a file, whose own date
+      // went with its row.
+      //
+      // NULL for every row there is: nobody knows either of them.
+      db.exec(`
+        ALTER TABLE stashes ADD COLUMN state_written TEXT;
+        ALTER TABLE stash_versions ADD COLUMN state_written TEXT;
+        ALTER TABLE stashes ADD COLUMN files_removed_at TEXT;
+      `);
+    },
+  },
+  {
+    version: 18,
+    name: 'list_indexes',
+    up: (db) => {
+      // `idx_stash_files_info`: all a list shows of a file, with its size. The
+      // size is the length of the content, so without it a page with a file of
+      // 10 MB reads those 10 MB. SQLite takes the index only for the very
+      // expression of `fileSizeSql()`: who changes that needs a new index.
+      //
+      // `idx_stash_links_replaces`: whether something replaces a stash is asked
+      // for every stash of a list, and one can have thousands of other links.
+      db.exec(`
+        CREATE INDEX idx_stash_files_info ON stash_files(
+          stash_id, sort_order, filename, language, attachment, encoding, updated_at,
+          (CASE WHEN encoding = 'base64' THEN (LENGTH(content) * 3) / 4
+            - (CASE WHEN substr(content, -2) = '==' THEN 2 WHEN substr(content, -1) = '=' THEN 1 ELSE 0 END)
+            ELSE LENGTH(content) END)
+        );
+        CREATE INDEX idx_stash_links_replaces ON stash_links(target_id) WHERE kind = 'replaces';
+      `);
+    },
+  },
 ];
+
+/** Migrations the store has not seen, oldest first. */
+function pendingMigrations(db: Database.Database): Migration[] {
+  const applied = new Set(db.prepare('SELECT version FROM schema_migrations').pluck().all());
+  return MIGRATIONS.filter((m) => !applied.has(m.version)).sort((a, b) => a.version - b.version);
+}
 
 /**
  * Apply all not-yet-applied migrations in a single transaction. Returns the
  * number of migrations actually run. Idempotent: calling it on an already
  * up-to-date database is a no-op (returns 0).
+ *
+ * Web and stdio share one file and may start at the same moment: only the
+ * transaction, which takes the write lock before it reads, decides what is
+ * pending. The second process waits for the first and then finds nothing to do.
  */
 export function applyPendingMigrations(db: Database.Database): number {
   // Ensure schema_migrations table exists
@@ -437,21 +611,11 @@ export function applyPendingMigrations(db: Database.Database): number {
     );
   `);
 
-  // Load already-applied versions
-  const applied = new Set(
-    (db.prepare('SELECT version FROM schema_migrations').all() as { version: number }[]).map(
-      (r) => r.version,
-    ),
-  );
-
-  // Run pending migrations in a transaction
-  const pending = MIGRATIONS.filter((m) => !applied.has(m.version)).sort(
-    (a, b) => a.version - b.version,
-  );
-
-  if (pending.length === 0) return 0;
+  // The usual start: nothing to do, and no write lock taken for it.
+  if (pendingMigrations(db).length === 0) return 0;
 
   const runMigrations = db.transaction(() => {
+    const pending = pendingMigrations(db);
     for (const migration of pending) {
       console.error(`[DB] Running migration ${migration.version}: ${migration.name}`);
       migration.up(db);
@@ -461,9 +625,10 @@ export function applyPendingMigrations(db: Database.Database): number {
         new Date().toISOString(),
       );
     }
+    return pending.length;
   });
 
-  runMigrations();
-  console.error(`[DB] ${pending.length} migration(s) applied successfully`);
-  return pending.length;
+  const count = runMigrations.immediate();
+  if (count > 0) console.error(`[DB] ${count} migration(s) applied successfully`);
+  return count;
 }

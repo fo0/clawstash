@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { partOf } from './framed';
 import { bindHtmlPreviewCopy } from './html-preview-copy';
 
 /** Floor for the preview while its document has not reported a height yet. */
@@ -16,8 +17,6 @@ const GROW_LOOP_WINDOW_MS = 1000;
 interface Props {
   srcDoc: string;
   title: string;
-  /** While maximized the CSS fills the dialog box; the measured height is not applied. */
-  maximized: boolean;
 }
 
 /**
@@ -34,7 +33,7 @@ interface Props {
  * sandbox flags. NEVER add `allow-scripts` next to `allow-same-origin`: the
  * combination lets the framed page remove its own sandbox.
  */
-export default function HtmlPreview({ srcDoc, title, maximized }: Props) {
+export default function HtmlPreview({ srcDoc, title }: Props) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState<number | null>(null);
   const heightRef = useRef<number | null>(null);
@@ -44,7 +43,7 @@ export default function HtmlPreview({ srcDoc, title, maximized }: Props) {
 
   const measure = useCallback(() => {
     const doc = iframeRef.current?.contentDocument;
-    const root = doc?.documentElement;
+    const root = doc && partOf(doc, 'documentElement');
     if (!root) return;
     // `scrollHeight` never drops below the iframe's current height, so on its
     // own the preview could grow but never shrink (narrower text, a smaller
@@ -77,7 +76,7 @@ export default function HtmlPreview({ srcDoc, title, maximized }: Props) {
     unbindCopyRef.current = null;
     const frame = iframeRef.current;
     const doc = frame?.contentDocument;
-    if (frame && doc?.URL.split('#', 1)[0] === 'about:srcdoc') {
+    if (frame && doc && partOf(doc, 'URL').split('#', 1)[0] === 'about:srcdoc') {
       unbindCopyRef.current = bindHtmlPreviewCopy(
         doc,
         () => frame.isConnected && frame.contentDocument === doc && frame.srcdoc === srcDoc,
@@ -85,7 +84,7 @@ export default function HtmlPreview({ srcDoc, title, maximized }: Props) {
     }
     growsRef.current = [];
     measure();
-    const body = doc?.body;
+    const body = doc && partOf(doc, 'body');
     if (body && typeof ResizeObserver === 'function') {
       // Late layout changes: web fonts, images without dimensions, and the
       // reflow when the viewer's width changes.
@@ -111,7 +110,7 @@ export default function HtmlPreview({ srcDoc, title, maximized }: Props) {
       srcDoc={srcDoc}
       title={title}
       onLoad={handleLoad}
-      style={!maximized && height !== null ? { height: `${height}px` } : undefined}
+      style={height !== null ? { height: `${height}px` } : undefined}
     />
   );
 }

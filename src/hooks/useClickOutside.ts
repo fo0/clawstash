@@ -6,9 +6,8 @@ import { useEffect, type RefObject } from 'react';
  * `enabled` flag to conditionally attach the listeners.
  *
  * Contract: while `enabled` is true, Escape closes the dropdown AND is
- * consumed (stopPropagation) so it never reaches App's window-level Escape
- * hotkey, which would otherwise ALSO navigate back to the dashboard —
- * matching the project-wide overlay Escape contract. Callers must pass
+ * consumed (stopPropagation) so it does not also close what lies below.
+ * Callers must pass
  * their open state as `enabled` so a closed dropdown doesn't swallow Escape.
  *
  * Uses `pointerdown` instead of `mousedown` so touch-only browsers (iOS

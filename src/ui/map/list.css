@@ -1,0 +1,244 @@
+/* The map without a plane: rows on the phone, in a small window, and while the
+   map is being built. Colours of a white row: map.css. */
+.mp-list {
+  flex: 1;
+  padding: 2px 8px 28px;
+  overflow-x: hidden;
+}
+.mp-note {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 10px;
+  color: var(--t-muted);
+}
+a.mp-note:hover {
+  color: var(--t-text);
+}
+.mp-head {
+  padding: 22px 10px 6px;
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.mp-head > small {
+  margin-left: 3px;
+  color: var(--t-faint);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.mp-rows {
+  display: grid;
+  gap: 4px;
+  align-items: start;
+}
+@container app (width >= 700px) {
+  .mp-rows {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.mp-item {
+  --mp-n: var(--t-text);
+  --mp-b: var(--t-muted);
+  --mp-q: var(--t-faint);
+  --mp-old: var(--t-del);
+  --mp-new: var(--t-add);
+  min-width: 0;
+  border-radius: 4px;
+  background: var(--mp-sign);
+  color: var(--mp-b);
+}
+.mp-item:is(.hot, .on) {
+  --mp-n: var(--t-on-ink);
+  --mp-b: var(--mp-on-text);
+  --mp-q: var(--mp-on-quiet);
+  --mp-old: var(--mp-on-old);
+  --mp-new: var(--mp-on-new);
+  background: var(--t-ink);
+}
+/* One is open: only that one stays white. */
+.mp-picked .mp-item.hot:not(.on) {
+  --mp-n: var(--t-text);
+  --mp-b: var(--t-muted);
+  --mp-q: var(--mp-lit-quiet);
+  --mp-old: var(--t-del);
+  --mp-new: var(--t-add);
+  background: var(--mp-lit);
+}
+.mp-item-top {
+  display: flex;
+}
+.mp-item-link {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 9px 4px 10px 10px;
+}
+.mp-item:not(:has(.mp-item-more)) .mp-item-link {
+  padding-right: 10px;
+}
+.mp-item :is(a, button):focus-visible {
+  outline-offset: -2px;
+}
+.mp-item:is(.hot, .on) .mp-item-top :is(a, button):focus-visible {
+  outline-color: var(--t-on-ink);
+}
+.mp-picked .mp-item.hot:not(.on) .mp-item-top :is(a, button):focus-visible {
+  outline-color: var(--t-ink);
+}
+.mp-item-name {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.mp-item-name > b {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--mp-n);
+  font-size: 16.5px;
+  font-weight: 750;
+  letter-spacing: -0.022em;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.mp-item-name > span {
+  margin-left: auto;
+  color: var(--mp-q);
+  font-size: 13px;
+  white-space: nowrap;
+}
+/* Three lines tell how it stands, the page has the rest. */
+.mp-item-state {
+  display: -webkit-box;
+  margin-top: 2px;
+  overflow: hidden;
+  font-size: 14.5px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.mp-item-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  margin-top: 2px;
+  color: var(--mp-n);
+  font-size: 15px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.mp-item-values .t-values {
+  display: contents;
+}
+.mp-item-values :is(.t-value, .t-value > *) {
+  min-width: 0;
+}
+.mp-item-values .t-value {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+.mp-item-values .t-value-of {
+  color: inherit;
+}
+.mp-item-more {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  color: var(--mp-q);
+}
+.mp-item-more:hover {
+  color: var(--mp-n);
+}
+.mp-item-more > svg {
+  transition: transform 0.14s;
+}
+.mp-item-more[aria-expanded='true'] > svg {
+  transform: rotate(180deg);
+}
+
+/* What belongs to it, under the open row. */
+.mp-ties {
+  margin-left: 10px;
+  border-left: 2px solid var(--t-ink);
+  background: var(--t-ground);
+}
+.mp-tie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  gap: 0 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 5px 10px 5px 12px;
+  border-bottom: 1px solid var(--t-line2);
+  color: var(--t-muted);
+  font-size: 14.5px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.mp-tie > b {
+  color: var(--t-text);
+  letter-spacing: -0.01em;
+}
+.mp-tie > span {
+  margin-left: auto;
+  font-weight: 500;
+}
+
+.mp-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  padding: 0 10px;
+}
+.mp-names > a {
+  display: flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--t-muted);
+  font-size: 14.5px;
+  overflow-wrap: anywhere;
+}
+.mp-names > a:hover {
+  color: var(--t-text);
+}
+
+@container app (width < 700px) {
+  .mp-bar {
+    gap: 0;
+    height: 52px;
+    padding: 0 8px 0 10px;
+  }
+  .mp-count {
+    line-height: 44px;
+  }
+  .mp-bar > .t-btn {
+    height: 44px;
+    padding: 0 10px;
+  }
+  .mp-bar > .t-seg.t-small {
+    height: 44px;
+  }
+  .mp-bar > .t-seg > .t-seg-b {
+    padding: 0 13px;
+    font-size: 14px;
+  }
+}
+
+@media (forced-colors: active) {
+  .mp-item.hot {
+    outline: 1px solid;
+  }
+  .mp-item.on {
+    outline: 3px solid Highlight;
+  }
+}

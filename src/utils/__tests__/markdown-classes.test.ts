@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { PRISM_TOKEN_CLASSES } from '../markdown-classes';
-import { renderDescriptionMarkdown, sanitizeHtml } from '../markdown';
+import { readHtml, sanitizeHtml } from '../markdown';
 import { wrapCodeBlockWithCopy } from '../code-copy';
 import { highlightCode } from '../../languages';
 
@@ -84,12 +84,6 @@ describe('sanitizeHtml — class allowlist drops what the renderers do not emit'
     );
     expect(out).toContain('<span class="token">x</span>');
   });
-
-  it('strips classes from raw HTML in a description', () => {
-    const out = renderDescriptionMarkdown('<div class="modal-overlay">x</div>\n\n**ok**');
-    expect(out).not.toContain('class=');
-    expect(out).toContain('<strong>ok</strong>');
-  });
 });
 
 describe('sanitizeHtml — class allowlist keeps renderer output intact', () => {
@@ -99,11 +93,6 @@ describe('sanitizeHtml — class allowlist keeps renderer output intact', () => 
       'npm test',
     );
     expect(sanitizeHtml(html)).toBe(html);
-  });
-
-  it('keeps any fence language, including punctuation', () => {
-    const out = renderDescriptionMarkdown('```c++\nint a;\n```\n\n```{.py}\nx\n```');
-    expect(classesIn(out)).toEqual(['language-c++', 'language-{.py}']);
   });
 
   it('keeps the heading anchor inside a heading', () => {
@@ -126,6 +115,23 @@ describe('sanitizeHtml — class allowlist keeps renderer output intact', () => 
     expect(kept.filter((n) => !structural.includes(n) && !PRISM_TOKEN_CLASSES.has(n))).toEqual([]);
   });
 
+  it('tells what went from what came in a stored diff', () => {
+    const html = `<pre><code class="language-diff">${highlightCode('-one\n+two', 'diff')}</code></pre>`;
+    const body = readHtml(sanitizeHtml(html));
+    const texts = (name: string) =>
+      [...body.querySelectorAll(`.token.${name}`)].map((it) => it.textContent!.trim());
+    expect([texts('deleted'), texts('inserted')]).toEqual([
+      ['-one', '-'],
+      ['+two', '+'],
+    ]);
+    const css = readFileSync('src/ui/content/kept.css', 'utf8');
+    const colourOf = (name: string) =>
+      new RegExp(`\\.token\\.${name} \\{\\s*color: (.+?);`).exec(css)?.[1];
+    expect(colourOf('deleted')).toBeTruthy();
+    expect(colourOf('inserted')).toBeTruthy();
+    expect(colourOf('deleted')).not.toBe(colourOf('inserted'));
+  });
+
   it('drops only unstyled Prism classes from highlighted code', () => {
     // Markup embeds CSS/JS grammars and aliases — the widest class spread.
     const source = '<a href="x" style="color:red" onclick="f()">&amp;</a>';
@@ -143,20 +149,23 @@ describe('sanitizeHtml — class allowlist keeps renderer output intact', () => 
 });
 
 describe('PRISM_TOKEN_CLASSES', () => {
-  it('is exactly the set of token classes app.css styles', () => {
-    // A token style added to the stylesheet without the allowlist would never
-    // show in rendered Markdown; an allowlisted name nothing styles is dead
-    // weight that could collide with a future app class.
-    const css = readFileSync('src/styles/app.css', 'utf8');
-    const styled = new Set([...css.matchAll(/\.token\.([a-z][a-z0-9-]*)/g)].map((m) => m[1]));
-    expect([...styled].sort()).toEqual([...PRISM_TOKEN_CLASSES].sort());
+  const css = readFileSync('src/ui/content/kept.css', 'utf8');
+
+  it('holds every token class the page styles, but for the words that are too common', () => {
+    // A token style without the allowlist would never show in rendered
+    // Markdown. `title`, `bold` and `italic` are drawn in the source view only.
+    const rules = [...css.matchAll(/\.token(?::is\(([^)]*)\)|(\.[a-z-]+))/g)];
+    const styled = rules.flatMap(
+      ([, list, one]) => (list ?? one ?? '').match(/[a-z][a-z-]*/g) ?? [],
+    );
+    expect(styled).toContain('keyword');
+    const missing = new Set(styled.filter((name) => !PRISM_TOKEN_CLASSES.has(name)));
+    expect([...missing].sort()).toEqual(['bold', 'italic', 'title']);
   });
 
-  it('shares no name with a class app.css styles outside `.token.`', () => {
-    const css = readFileSync('src/styles/app.css', 'utf8');
-    const bare = new Set(
-      [...css.matchAll(/(?<!\.token)\.([a-z][a-z0-9-]*)(?![a-z0-9-])/g)].map((m) => m[1]),
-    );
-    expect([...PRISM_TOKEN_CLASSES].filter((n) => bare.has(n))).toEqual([]);
+  it('shares no name with another class of a style sheet', () => {
+    const others = css.replace(/\.token(?::is\([^)]*\)|\.[a-z-]+)/g, '');
+    const bare = new Set([...others.matchAll(/\.([a-z][a-z0-9-]*)/g)].map((m) => m[1]!));
+    expect([...PRISM_TOKEN_CLASSES].filter((name) => bare.has(name))).toEqual([]);
   });
 });

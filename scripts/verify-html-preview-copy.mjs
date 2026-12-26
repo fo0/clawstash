@@ -212,10 +212,43 @@ async function instrumentWrites(page) {
   });
 }
 
+/** A copy control inside closed details: the hints stand in for it until it can be reached. */
+async function checkFolded(context, url, name) {
+  const page = await context.newPage();
+  await page.goto(`${url}?file=folded.html`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+  const frame = page.frameLocator('iframe.html-preview[title="Preview of folded.html"]');
+  const folded = frame.locator('details');
+  const button = frame.locator('button[data-clawstash-copy="folded-text"]');
+  const checkHints = async (state) => {
+    for (const id of ['', 'folded-text']) {
+      await frame.locator(`[data-clawstash-copy-fallback="${id}"]`).waitFor({ state });
+    }
+  };
+  await button.waitFor({ state: 'attached' });
+  assert.equal(await button.isVisible(), false);
+  assert.equal(await folded.evaluate((node) => node.open), false);
+  await checkHints('visible');
+  await folded.locator('summary').click();
+  await button.waitFor({ state: 'visible' });
+  await checkHints('hidden');
+  await button.press('Space');
+  await frame
+    .getByRole('status')
+    .filter({ hasText: /^Copied$/ })
+    .waitFor();
+  assert.equal(await paste(page), foldedText);
+  assert.equal(await folded.evaluate((node) => node.open), true);
+  await folded.locator('summary').click();
+  await button.waitFor({ state: 'hidden' });
+  await checkHints('visible');
+  await page.close();
+  console.log(`${name}: hint follows the button, including details and summary.`);
+}
+
 async function checkOrigin(browser, origin, path, secure) {
   const context = await browser.newContext();
   try {
-    // The fixture needs no external network, including the footer update check.
+    // The fixture needs no external network, including the update check.
     await context.route('**/*', (route) => {
       const url = new URL(route.request().url());
       return url.origin === origin && url.pathname !== '/api/version'
@@ -266,20 +299,6 @@ async function checkOrigin(browser, origin, path, secure) {
       .locator('[data-clawstash-copy-fallback="inert-text"]')
       .waitFor({ state: 'visible' });
     assert.equal(await frame.locator('#inert').isDisabled(), true);
-
-    const other = page.frameLocator('iframe.html-preview[title="Preview of folded.html"]');
-    const folded = other.locator('details');
-    const foldedButton = other.locator('button[data-clawstash-copy="folded-text"]');
-    const foldedHints = ['', 'folded-text'].map((id) =>
-      other.locator(`[data-clawstash-copy-fallback="${id}"]`),
-    );
-    const checkFoldedHints = async (state) => {
-      for (const hint of foldedHints) await hint.waitFor({ state });
-    };
-    await foldedButton.waitFor({ state: 'attached' });
-    assert.equal(await foldedButton.isVisible(), false);
-    assert.equal(await folded.evaluate((node) => node.open), false);
-    await checkFoldedHints('visible');
 
     const distractions = [];
     page.on('framenavigated', () => distractions.push('navigation'));
@@ -357,17 +376,18 @@ async function checkOrigin(browser, origin, path, secure) {
     assert.equal(await text.evaluate((node) => node.open), false);
     assert.equal(await frame.locator('#copy-summary').evaluate((node) => node.open), false);
 
-    await folded.locator('summary').click();
-    await foldedButton.waitFor({ state: 'visible' });
-    await checkFoldedHints('hidden');
-    const foldedCopied = other.getByRole('status').filter({ hasText: /^Copied$/ });
-    const appButton = page.getByRole('button', { name: 'Copy stash name to clipboard' });
-    const appCopied = appButton.and(page.locator('[title="Copied!"]'));
+    const secondCopied = label.filter({ hasText: /^Copied$/ });
+    const appButton = page.getByRole('button', { name: stashName });
+    const appCopied = page.getByRole('status').filter({ hasText: 'Copied name' });
+    const closeNotice = async () => {
+      await appCopied.getByRole('button', { name: 'Close' }).click();
+      await appCopied.waitFor({ state: 'detached' });
+    };
     if (secure) {
-      for (const [older, newer, newText, copied] of [
-        [button, foldedButton, foldedText, foldedCopied],
-        [button, appButton, stashName, appCopied],
-        [appButton, foldedButton, foldedText, foldedCopied],
+      for (const [older, newer, newText, copied, settle] of [
+        [button, second, secondText, secondCopied, labelRestored],
+        [button, appButton, stashName, appCopied, closeNotice],
+        [appButton, second, secondText, secondCopied, labelRestored],
       ]) {
         for (const held of ['hold-success', 'defer-modern']) {
           await mode(held);
@@ -392,6 +412,7 @@ async function checkOrigin(browser, origin, path, secure) {
           } finally {
             await page.evaluate(() => window.finishPreviewCopy());
           }
+          await settle();
         }
       }
       // If A is still in flight after B's click turn, B must fail now. It
@@ -399,11 +420,8 @@ async function checkOrigin(browser, origin, path, secure) {
       await mode('defer-modern');
       await button.click();
       try {
-        await foldedButton.click();
-        await other
-          .getByRole('status')
-          .filter({ hasText: /^Copy failed/ })
-          .waitFor();
+        await second.click();
+        await label.filter({ hasText: /^Copy failed/ }).waitFor();
         const field = page.locator('body');
         await field.evaluate((body) => {
           const input = document.createElement('textarea');
@@ -429,18 +447,9 @@ async function checkOrigin(browser, origin, path, secure) {
     } else {
       await button.click();
       await appButton.click();
+      await appCopied.waitFor();
       assert.equal(await paste(page), stashName);
-      await foldedButton.press('Space');
-      await foldedCopied.waitFor();
-      assert.equal(await paste(page), foldedText);
     }
-    assert.equal(await folded.evaluate((node) => node.open), true);
-    await folded.locator('summary').click();
-    await foldedButton.waitFor({ state: 'hidden' });
-    await checkFoldedHints('visible');
-    console.log(
-      `${secure ? 'HTTPS' : 'HTTP'}: hint follows the button, including details and summary.`,
-    );
 
     await mode('reject-modern');
     const beforeCR = await calls();
@@ -450,7 +459,7 @@ async function checkOrigin(browser, origin, path, secure) {
       .filter({ hasText: /^Copy failed/ })
       .waitFor();
     assert.deepEqual(await calls(), { ...beforeCR, modern: beforeCR.modern + (secure ? 1 : 0) });
-    assert.equal(await paste(page), secure ? stashName : foldedText);
+    assert.equal(await paste(page), stashName);
     console.log(
       `${secure ? 'HTTPS' : 'HTTP'}: legacy refusal preserved the clipboard for literal CR.`,
     );
@@ -458,6 +467,7 @@ async function checkOrigin(browser, origin, path, secure) {
     assert.equal(await iframe.getAttribute('sandbox'), 'allow-same-origin');
     assert.deepEqual(distractions, []);
     assert.deepEqual(errors, []);
+    await checkFolded(context, origin + path, secure ? 'HTTPS' : 'HTTP');
     console.log(
       `${secure ? 'HTTPS' : 'HTTP'}: keyboard, refusal, exception, retry, focus and cleanup passed.`,
     );

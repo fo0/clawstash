@@ -1,5 +1,6 @@
 import { copyToClipboard } from '../../utils/clipboard';
 import { COPY_TOAST_DURATION_MS } from '../../utils/constants';
+import { allIn, listen, parentOf, partOf } from './framed';
 
 const HTML_NS = 'http://www.w3.org/1999/xhtml';
 const COPY_ATTR = 'data-clawstash-copy';
@@ -10,7 +11,7 @@ const FALLBACK_ATTR = 'data-clawstash-copy-fallback';
 
 function indexIds(doc: Document) {
   const ids = new Map<string, Element | null>();
-  for (const element of doc.querySelectorAll('[id]')) {
+  for (const element of allIn(doc, '[id]')) {
     ids.set(element.id, ids.has(element.id) ? null : element);
   }
   return ids;
@@ -29,7 +30,7 @@ function copyTarget(button: HTMLButtonElement, ids: ReturnType<typeof indexIds>)
 
 // Never overwrite report structure or hide a container holding a button or PRE.
 function inlineFeedback(doc: Document, attr: typeof STATUS_ATTR | typeof FALLBACK_ATTR) {
-  return [...doc.querySelectorAll<HTMLElement>(`:is(span, small, p)[${attr}]`)].filter(
+  return [...allIn<HTMLElement>(doc, `:is(span, small, p)[${attr}]`)].filter(
     (node) =>
       node.namespaceURI === HTML_NS && !node.closest('button, pre') && !node.children.length,
   );
@@ -49,8 +50,8 @@ function isReachable(button: HTMLButtonElement) {
   }
   // Only the first direct HTML summary of closed details exposes its contents.
   // Walking all ancestors also handles nested details.
-  for (let child: Element = button; child.parentElement; child = child.parentElement) {
-    const parent = child.parentElement;
+  let parent: Element | null;
+  for (let child: Element = button; (parent = parentOf(child)); child = parent) {
     if (
       parent.namespaceURI !== HTML_NS ||
       parent.localName !== 'details' ||
@@ -67,8 +68,8 @@ function isReachable(button: HTMLButtonElement) {
 
 /** Bind app-owned behavior to one loaded srcdoc, never code from the report. */
 export function bindHtmlPreviewCopy(doc: Document, isCurrent: () => boolean): () => void {
-  const view = doc.defaultView;
-  const buttons = doc.querySelectorAll<HTMLButtonElement>(BUTTON_SELECTOR);
+  const view = partOf(doc, 'defaultView');
+  const buttons = allIn<HTMLButtonElement>(doc, BUTTON_SELECTOR);
   if (!view || !buttons.length) return () => {};
 
   const ids = indexIds(doc);
@@ -146,8 +147,8 @@ export function bindHtmlPreviewCopy(doc: Document, isCurrent: () => boolean): ()
     resetLabels.set(button, reset);
   };
 
-  const onClick = (event: MouseEvent) => {
-    if (!event.isTrusted || event.button !== 0 || !isCurrent()) return;
+  const onClick = (event: Event) => {
+    if (!event.isTrusted || (event as MouseEvent).button !== 0 || !isCurrent()) return;
     if (!(event.target instanceof view.Element)) return;
     const button = event.target.closest<HTMLButtonElement>(BUTTON_SELECTOR);
     if (!button || !enabled.has(button) || button.matches(':disabled') || isUnavailable(button))
@@ -162,12 +163,11 @@ export function bindHtmlPreviewCopy(doc: Document, isCurrent: () => boolean): ()
       onCurrentResult: (copied) => showResult(button, target.id, copied),
     });
   };
-  doc.addEventListener('click', onClick);
-  if (hints.length) doc.addEventListener('toggle', onToggle, true);
+  const stops = [listen(doc, 'click', onClick)];
+  if (hints.length) stops.push(listen(doc, 'toggle', onToggle, true));
   return () => {
     active = false;
-    doc.removeEventListener('click', onClick);
-    if (hints.length) doc.removeEventListener('toggle', onToggle, true);
+    stops.forEach((stop) => stop());
     for (const reset of resetLabels.values()) reset();
   };
 }

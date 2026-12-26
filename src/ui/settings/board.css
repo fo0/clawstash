@@ -1,0 +1,159 @@
+/* Settings, the board: its tiles. What they are made of: parts.css. */
+.se-screen {
+  padding: 4px 12px 12px;
+}
+.se-screen h2 {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 20px;
+  letter-spacing: -0.012em;
+}
+
+/* === Board: tiles by how much they matter === */
+.se-board {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  grid-template-rows: minmax(316px, 2.1fr) minmax(max-content, 1fr) minmax(max-content, 1fr);
+  gap: 4px;
+  max-height: 1000px;
+  margin-right: -12px;
+  padding-right: 12px;
+}
+.se-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  min-height: 0;
+  padding: 14px 18px 16px;
+  overflow: hidden;
+  border-radius: var(--t-r);
+  background: var(--t-raise);
+  cursor: zoom-in;
+  transition: background 0.12s;
+}
+.se-tile:hover {
+  background: color-mix(in srgb, var(--t-raise) 80%, var(--t-raise2));
+}
+.se-tile.off {
+  background: var(--t-raise);
+  color: var(--t-faint);
+  cursor: default;
+}
+.se-at-tokens {
+  grid-area: 1 / 1 / 2 / 9;
+}
+.se-at-backup {
+  grid-area: 1 / 9 / 2 / 16;
+}
+.se-at-agents {
+  grid-area: 1 / 16 / 2 / 25;
+}
+.se-at-storage {
+  grid-area: 2 / 1 / 4 / 13;
+}
+.se-at-mcp {
+  grid-area: 2 / 13 / 3 / 19;
+}
+.se-at-rest {
+  grid-area: 2 / 19 / 3 / 25;
+}
+.se-at-general {
+  grid-area: 3 / 13 / 4 / 19;
+}
+.se-at-about {
+  grid-area: 3 / 19 / 4 / 25;
+}
+.se-tile > h2 {
+  padding-right: 30px;
+}
+.se-note {
+  margin-left: 8px;
+  color: var(--t-faint);
+  font-size: 14px;
+  font-weight: 500;
+}
+/* Open and close lie in the same corner. */
+.se-corner {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  color: var(--t-faint);
+}
+.se-foot {
+  margin-top: auto;
+}
+.se-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.se-missing {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--t-muted);
+}
+
+@container app (width < 1100px) {
+  .se-board {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    grid-template-rows: none;
+    grid-auto-rows: max-content;
+    align-content: start;
+  }
+  .se-tile {
+    min-height: 170px;
+  }
+  .se-at-tokens {
+    grid-area: 1 / 1 / 2 / 7;
+    min-height: 320px;
+  }
+  .se-at-backup {
+    grid-area: 1 / 7 / 2 / 13;
+  }
+  .se-at-agents {
+    grid-area: 2 / 1 / 3 / 13;
+  }
+  .se-at-storage {
+    grid-area: 3 / 1 / 4 / 13;
+  }
+  .se-at-mcp {
+    grid-area: 4 / 1 / 5 / 7;
+  }
+  .se-at-rest {
+    grid-area: 4 / 7 / 5 / 13;
+  }
+  .se-at-general {
+    grid-area: 5 / 1 / 6 / 7;
+  }
+  .se-at-about {
+    grid-area: 5 / 7 / 6 / 13;
+  }
+}
+
+@container app (width < 700px) {
+  .se-screen {
+    padding: 4px 0 0;
+  }
+  .se-board {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: none;
+    margin: 0;
+    padding: 0 12px 24px;
+  }
+  .se-tile {
+    flex: none;
+    gap: 14px;
+    min-height: 0;
+  }
+  .se-corner {
+    top: 2px;
+    right: 2px;
+  }
+}

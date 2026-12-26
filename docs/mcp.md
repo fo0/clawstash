@@ -48,7 +48,7 @@ values, hand the same ones to the stdio process through the client's `env` block
 `"env": { "DATABASE_PATH": "/path/to/clawstash.db", "STASH_VERSION_LIMIT": "200", "PORT": "3000" }`
 next to `cwd` — every value a string.
 
-> **Note:** Create an API token with the scopes `read`, `write` and `mcp` in the web GUI under **Settings > API & Tokens**. When `ADMIN_PASSWORD` is not set, no token is needed.
+> **Note:** Create an API token with the scopes `read`, `write` and `mcp` in the web GUI under **Settings → Tokens**. When `ADMIN_PASSWORD` is not set, no token is needed.
 
 ## Scopes
 
@@ -69,82 +69,130 @@ Details: [docs/authentication.md → Token Scopes](authentication.md#token-scope
 
 ## Available Tools
 
-| Tool                | Scope   | Description                                                                                               |
-| ------------------- | ------- | --------------------------------------------------------------------------------------------------------- |
-| `create_stash`      | `write` | Create a new stash with files, tags, metadata. Returns confirmation only.                                 |
-| `read_stash`        | `read`  | Get stash metadata + file list with sizes. Optional `include_content` for full content.                   |
-| `read_stash_file`   | `read`  | Read a specific file's content from a stash (most token-efficient).                                       |
-| `list_stashes`      | `read`  | List/search stashes with filters (tag, archived). Returns summaries with file sizes (no content).         |
-| `update_stash`      | `write` | Update an existing stash. Returns confirmation only.                                                      |
-| `delete_stash`      | `write` | Delete a stash.                                                                                           |
-| `archive_stash`     | `write` | Archive or unarchive a stash. Hidden in the GUI by default; MCP/REST listings need `archived: false`.     |
-| `search_stashes`    | `read`  | Full-text search with BM25 ranking, Porter stemming, and match snippets. Supports tag and archive filter. |
-| `list_tags`         | `read`  | List all tags with usage counts.                                                                          |
-| `get_tag_graph`     | `read`  | Tag relationship graph with optional focus tag, depth, and filters.                                       |
-| `get_stats`         | `read`  | Storage statistics.                                                                                       |
-| `get_rest_api_spec` | —       | Full OpenAPI 3.0 REST API specification (JSON).                                                           |
-| `get_mcp_spec`      | —       | Full MCP specification (markdown with tool schemas).                                                      |
-| `refresh_tools`     | —       | Get current tool specs — after a failed tool call or an upgrade, not routinely (it is the whole spec).    |
-| `check_version`     | `read`  | Check current version and whether an update is available; `upgrade` carries the steps + compare URL.      |
-| `get_server_info`   | —       | Orient in one call: your scopes, callable tools, size limits, endpoints, next steps. Call it first.       |
+The cost of an answer is in tokens (o200k), measured on a store of 89 stashes; it is paid on
+every call. The tool list itself costs about 2,900 tokens per session, the instructions 370.
+
+| Tool                | Scope   | What it does                                                                                                         | An answer costs                                    |
+| ------------------- | ------- | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `get_overview`      | `read`  | The store at a glance: main stashes and how each one stands, what changed. **Best first call.**                      | 1,600                                              |
+| `search_stashes`    | `read`  | Ranked full-text search: table rows that answer, then stashes with the matching lines.                               | 60 – 1,100                                         |
+| `list_stashes`      | `read`  | All stashes, last updated first; with `since` only what changed, with old and new values.                            | 80 per stash (50 of them: 4,100)                   |
+| `read_stash`        | `read`  | One stash without its text: state, links, what belongs to it, files with sizes.                                      | 160 – 440                                          |
+| `read_stash_file`   | `read`  | One file, or only a `section` or `lines` of it.                                                                      | the text; a section often 100 – 200                |
+| `create_stash`      | `write` | Store a stash. Answers with related stashes and pages that may be outdated.                                          | 40 – 250                                           |
+| `update_stash`      | `write` | Change a stash. Answers the same way.                                                                                | 40 – 300                                           |
+| `archive_stash`     | `write` | Archive a stash or bring it back. In the GUI only under **Archived**; MCP and REST list it unless `archived: false`. | 40                                                 |
+| `delete_stash`      | `write` | Delete a stash and its history.                                                                                      | 30                                                 |
+| `list_tags`         | `read`  | All tags with their counts.                                                                                          | 2,100                                              |
+| `get_tag_graph`     | `read`  | Which tags occur together. Rarely useful: links and `related` say more.                                              | 24,200 without `tag`, 2,100 – 9,100 around one tag |
+| `get_stats`         | `read`  | Counts and languages.                                                                                                | 90                                                 |
+| `get_server_info`   | —       | Your scopes, callable tools, size limits, endpoints. After a refused call, not routinely.                            | 460                                                |
+| `check_version`     | `read`  | Running version and whether an update is available; `upgrade` carries the steps.                                     | 320; more with an update to report                 |
+| `refresh_tools`     | —       | Current tool specification, after an upgrade or a failed call.                                                       | 7,100                                              |
+| `get_mcp_spec`      | —       | Full MCP specification (Markdown with tool schemas).                                                                 | 6,900                                              |
+| `get_rest_api_spec` | —       | OpenAPI specification of the REST API (JSON).                                                                        | 16,200                                             |
 
 Tools marked — need no scope beyond `mcp`: they describe the server itself and touch no
 stash data, matching their unauthenticated REST twins (`/api/openapi`, `/api/mcp-spec`,
 `/api/mcp-onboarding`, `/api/agent-skill`). `get_server_info` reports the running build
 version only to tokens that hold `read` — the same rule `/api/version` applies.
 
-## Token-Efficient Usage
+## How to work with it
 
-The MCP tools are designed to minimize token consumption for AI agents:
+1. **Start** — `get_overview`: the main stashes, how each one stands, what changed since the owner
+   last looked (the last 7 days when that was never marked; or since a date you give).
+2. **Find** — `search_stashes`. The rows and lines on top often are the answer already.
+3. **Read a part** — `read_stash_file` with the `section` or the `lines` that search named, not the
+   whole file. `read_stash` first when you need the file list, the links or the metadata.
+4. **Write** — `update_stash` on the stash that has the topic, `create_stash` for a new one. After
+   changing facts, write `state` anew and set `links`.
+5. **Look at `check`** in the answer — a hint, see below.
 
-```
-1. list_stashes / search_stashes  →  summaries only (name, tags, file sizes)
-2. read_stash                     →  metadata + file list with sizes (no content)
-3. read_stash_file                →  single file content (only what you need)
-4. read_stash(include_content)    →  full content (use only for small stashes)
-```
+### What an answer leaves out
 
-Write operations (`create_stash`, `update_stash`) return confirmation summaries, not echoed content.
+Answers are compact JSON. An empty field is absent, and so is one at its default (`archived` false,
+`backup_enabled` true, `attachment` false, `encoding` `"utf8"`). Lists carry 8-character IDs, which
+every tool takes; `read_stash` and the write tools return the full ID. An ID that fits several
+stashes is refused with the ID named. No list or write echoes file content.
 
-### Binary files and attachments
+A search gives the first 5 hits whole and names the others. When no stash holds all words, `note`
+says that the hits hold at least one.
+
+### State
+
+`state` is one sentence (at most 500 characters) of what is true now, in the language of the stash:
+"Runs 2.11.9 on node-1 since 23 Dec". It is not a summary; that is the `description`. The overview,
+lists and searches show it, so one sentence there saves the next agent from reading the page. It is
+stored as `metadata.state`; an empty string removes it, new `metadata` without a `state` do not. In the overview, a main stash without one
+shows `about`, the first sentence of its page.
+
+### Links
+
+`links` is a list of `{ "to": "<id>", "as": "…" }`, at most 20. Like `tags` it **replaces the whole
+set**; `read_stash` shows the present one, `[]` removes all.
+
+| `as`       | Meaning                                                      |
+| ---------- | ------------------------------------------------------------ |
+| `part_of`  | This stash hangs on the other one, its main stash            |
+| `see`      | Related                                                      |
+| `replaces` | The other one is outdated; it counts as `ended` from then on |
+
+A target that does not exist, fits several stashes or is the stash itself is refused with a tool
+error that names the ID, and nothing of the call is stored. So is `replaces` to a stash that already
+replaces this one, directly or through others: all of them would count as ended.
+
+`belongs` (the main stash) and `related` in an answer come with the reason in `why`. Links count
+first; the rest the server derives from names, hosts and other shared terms. Setting only `state` or
+`links` makes no new version and does not move the date. After an upgrade of the server or an import,
+`read_stash` says in `note` while the index is being built: until then both may be incomplete.
+
+### `check` is a hint, not a finding
+
+After a write, `check` names stashes that **may still say an older version** than the one you just
+wrote, with the line. It is right about 7 times in 10: a report of last month is meant to name the
+version of last month. Look at the line before you change anything.
+
+### What changed
+
+`get_overview` and `list_stashes` take `since`, an ISO 8601 date. Each change comes with its values
+(`"Caddy 2.11.7 → 2.11.9"`) or `new: true`. `list_stashes` also takes `"seen"`: since the owner last
+looked at the web GUI. `line` is the place of the first change, `file` stands instead for an
+attachment, `removed` names files that are gone. A stash counts as changed when the text of a file did; a new name, tag or
+state alone does not count.
+
+## Binary files and attachments
 
 Each file in `create_stash` / `update_stash` takes two optional fields besides `filename`, `content` and `language`:
 
-- `encoding`: `"utf8"` (default, text) or `"base64"` — the standard base64 of arbitrary bytes (images, PDFs, archives). Padding is optional, spaces and line breaks are ignored; anything else outside the base64 alphabet is rejected as a tool error (`Content is not valid base64 …`). The 10 MB content limit applies to the base64 text (≈ 7.5 MB of bytes).
+- `encoding`: `"utf8"` (default, text) or `"base64"` — the standard base64 of arbitrary bytes (images, PDFs, archives). Padding is optional, spaces and line breaks are ignored; anything else outside the base64 alphabet is rejected as a tool error (`Content is not valid base64 …`). The 10 MB content limit applies to the base64 text (≈ 7.5 MB of bytes). Over HTTP one call may have 50 MB, all files together; above that the answer is a `413`.
 - `attachment`: `true` shows the file as a plain attachment (name, size, download) instead of rendering it. Always `true` for base64 files.
 
-Every file returned by the read tools (`read_stash`, `read_stash_file`, `list_stashes`, `search_stashes`, and the write confirmations) also carries `attachment`, `encoding` and `updated_at` — the server-managed time of that file's last change. Resending a file unchanged in `update_stash` keeps its `updated_at`.
+`read_stash` and `read_stash_file` return both fields where they are not at their default, and
+`updated_at`, the server-managed time of that file's last change. Resending a file unchanged in
+`update_stash` keeps its `updated_at`.
 
 - `size` / `total_size` count decoded bytes for base64 files, characters for text.
-- `read_stash(include_content=true)` lists base64 files **without** `content` (no bulk base64 in the context); `read_stash_file` returns the base64 text — decode it before use.
+- `read_stash(include_content=true)` lists base64 files **without** `content` (no bulk base64 in the context); `read_stash_file` returns the base64 text — decode it before use. It refuses `section` and `lines` for them.
 - Search never matches base64 content; filenames stay searchable.
 - To download the bytes directly, use REST `GET /api/stashes/{id}/files/{filename}/raw`.
-
-### Recommended Workflow
-
-1. **Browse** — `list_stashes` to see what's available
-2. **Search** — `search_stashes` to find specific content (returns ranked results with snippets)
-3. **Inspect** — `read_stash` to see file list and metadata
-4. **Read** — `read_stash_file` for individual files you need
-5. **Modify** — `update_stash` to change content, tags, or metadata
 
 ## Self-Onboarding
 
 Every piece of guidance an agent needs is served by the instance itself, from one source of
 truth (`src/server/agent-guide.ts`), so the three ways in never disagree:
 
-| Surface                                 | What it is                                                                                                                                                                                                  |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| MCP `instructions`                      | Returned on `initialize`. Compact usage guide (start with `get_server_info`, workflow, conventions, error handling). Clients such as Claude Code and Cursor put it into the model's context automatically.  |
-| `get_server_info` tool                  | The first call of a session: the token's scopes, which tools it can call and which need a higher scope, size limits, every endpoint of the instance, the build version (with `read`), suggested next steps. |
-| `clawstash://guide/skill` resource      | SKILL.md in [Agent Skills](https://agentskills.io) format — same text as `GET /api/agent-skill`. Save it under `skills/clawstash/SKILL.md` if your agent loads skills from files.                           |
-| `clawstash://guide/onboarding` resource | The skill plus the complete MCP specification (every tool's JSON Schema, data types) — same text as `GET /api/mcp-onboarding`.                                                                              |
-| `GET /api/agent-skill`                  | SKILL.md over REST, unauthenticated. When to store, workflow with the REST twin of every tool, naming/tagging conventions, limits, errors, maintenance.                                                     |
-| `GET /api/mcp-onboarding`               | Operational guide first, full specification second. Unauthenticated.                                                                                                                                        |
-| `GET /llms.txt`                         | Discovery index ([llms.txt](https://llmstxt.org)): purpose, endpoints, links to the guides. Fetch it when you only know the host.                                                                           |
+| Surface                                 | What it is                                                                                                                                                                                              |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| MCP `instructions`                      | Returned on `initialize`. Compact usage guide (start with `get_overview`, workflow, conventions, error handling). Clients such as Claude Code and Cursor put it into the model's context automatically. |
+| `get_server_info` tool                  | The token's scopes, which tools it can call and which need a higher scope, size limits, every endpoint of the instance, the build version (with `read`), suggested next steps.                          |
+| `clawstash://guide/skill` resource      | SKILL.md in [Agent Skills](https://agentskills.io) format — same text as `GET /api/agent-skill`. Save it under `skills/clawstash/SKILL.md` if your agent loads skills from files.                       |
+| `clawstash://guide/onboarding` resource | The skill plus the complete MCP specification (every tool's JSON Schema, data types) — same text as `GET /api/mcp-onboarding`.                                                                          |
+| `GET /api/agent-skill`                  | SKILL.md over REST, unauthenticated. When to store, workflow with the REST twin of every tool, naming/tagging conventions, limits, errors, maintenance.                                                 |
+| `GET /api/mcp-onboarding`               | Operational guide first, full specification second. Unauthenticated.                                                                                                                                    |
+| `GET /llms.txt`                         | Discovery index ([llms.txt](https://llmstxt.org)): purpose, endpoints, links to the guides. Fetch it when you only know the host.                                                                       |
 
-The web GUI (**Settings → API & Tokens → MCP API**) offers a ready-to-paste onboarding prompt
-that names the instance, the token placeholder and these URLs; the banner shown once after
+The web GUI (**Settings → MCP**, **Copy prompt for agent**) offers a ready-to-paste onboarding
+prompt that names the instance, the token placeholder and these URLs; the box shown once after
 creating a token offers the same prompt with the token filled in.
 
 ### Keeping up to date
@@ -159,55 +207,67 @@ docker compose up -d`, or the plain-Node equivalent), a GitHub compare URL listi
 
 ## Tool Examples
 
-### Create a Stash
+### Create a stash
 
 ```json
 {
   "tool": "create_stash",
   "arguments": {
-    "name": "Project Notes",
-    "description": "Architecture decisions for the auth refactor",
-    "tags": ["notes", "architecture"],
-    "metadata": { "project": "auth-service" },
+    "name": "Reverse proxy",
+    "description": "Hosts, limits and certificates of the reverse proxy. Read before changing a route.",
+    "state": "Caddy 2.11.9 on node-1 since 23 Dec, upload limit 64 MB.",
+    "tags": ["proxy", "infrastructure"],
+    "links": [{ "to": "0a1b2c3d", "as": "part_of" }],
     "files": [
-      { "filename": "decisions.md", "content": "# Auth Refactor\n\n..." },
-      { "filename": "diagram.txt", "content": "User -> Gateway -> Auth..." }
+      {
+        "filename": "proxy.md",
+        "content": "# Reverse proxy\n\n| Service | Host | Version |\n| --- | --- | --- |\n| Caddy | node-1 | 2.11.9 |\n"
+      }
     ]
   }
 }
 ```
 
-### Search and Read
+The answer, with a page that may be behind:
 
 ```json
 {
-  "tool": "search_stashes",
-  "arguments": {
-    "query": "docker compose production",
-    "tag": "config"
-  }
+  "id": "7f3e9a10-5b7c-4f0e-9a55-2f1f0c6f7d21",
+  "version": 1,
+  "name": "Reverse proxy",
+  "files": ["proxy.md"],
+  "related": [{ "id": "0a1b2c3d", "name": "Infrastructure", "why": "part of" }],
+  "check": [
+    { "id": "0a1b2c3d", "name": "Infrastructure", "says": "Caddy 2.11.7", "line": "hosts.md:14" }
+  ],
+  "check_hint": "A hint, sometimes wrong: these may still say an older version. Look before you change anything."
 }
+```
+
+### Search, then read a part
+
+```json
+{ "tool": "search_stashes", "arguments": { "query": "caddy version" } }
 ```
 
 ```json
 {
   "tool": "read_stash_file",
-  "arguments": {
-    "id": "stash-uuid",
-    "filename": "docker-compose.yml"
-  }
+  "arguments": { "id": "7f3e9a10", "filename": "proxy.md", "section": "Reverse proxy" }
 }
 ```
 
-### Tag Graph
+### Only a new state
 
 ```json
 {
-  "tool": "get_tag_graph",
-  "arguments": {
-    "tag": "docker",
-    "depth": 2,
-    "min_weight": 2
-  }
+  "tool": "update_stash",
+  "arguments": { "id": "7f3e9a10", "state": "Caddy 2.12.0 on node-1 since 4 Jan." }
 }
+```
+
+### What changed since a date
+
+```json
+{ "tool": "list_stashes", "arguments": { "since": "2026-12-13" } }
 ```

@@ -111,30 +111,28 @@ export class SessionStore {
     password: string,
   ): { valid: boolean; expiresAt?: string | null } {
     const tokenHash = hashToken(token);
-    // Wrap SELECT + lazy DELETE in a single transaction so two concurrent
-    // validations of an expired token cannot interleave (e.g. SELECT, SELECT,
-    // DELETE, DELETE — the second DELETE is harmless but the lack of a
-    // transaction means readers and the cleanup are not isolated).
-    return this.db.transaction((): { valid: boolean; expiresAt?: string | null } => {
-      const row = this.db
-        .prepare('SELECT expires_at, password_binding FROM admin_sessions WHERE token_hash = ?')
-        .get(tokenHash) as { expires_at: string | null; password_binding: string } | undefined;
-      if (!row) return { valid: false };
-      // Issued under another admin password — or before sessions were bound
-      // at all (empty binding, rows older than migration 13). Deleted rather
-      // than left to expire: an unlimited session never would, and a row that
-      // stayed would come back to life if the old password were ever set again.
-      if (!bindingMatches(row.password_binding, sessionPasswordBinding(token, password))) {
-        this.db.prepare('DELETE FROM admin_sessions WHERE token_hash = ?').run(tokenHash);
-        return { valid: false };
-      }
-      if (row.expires_at && row.expires_at < new Date().toISOString()) {
-        // Expired - clean up
-        this.db.prepare('DELETE FROM admin_sessions WHERE token_hash = ?').run(tokenHash);
-        return { valid: false };
-      }
-      return { valid: true, expiresAt: row.expires_at };
-    })();
+    // No transaction around SELECT and DELETE: a deferred one fails at once while
+    // another process writes, and one that starts with the write lock would make
+    // every request wait for it. A session never changes and a second DELETE does
+    // nothing, so there is nothing to isolate.
+    const row = this.db
+      .prepare('SELECT expires_at, password_binding FROM admin_sessions WHERE token_hash = ?')
+      .get(tokenHash) as { expires_at: string | null; password_binding: string } | undefined;
+    if (!row) return { valid: false };
+    // Issued under another admin password — or before sessions were bound
+    // at all (empty binding, rows older than migration 13). Deleted rather
+    // than left to expire: an unlimited session never would, and a row that
+    // stayed would come back to life if the old password were ever set again.
+    if (!bindingMatches(row.password_binding, sessionPasswordBinding(token, password))) {
+      this.db.prepare('DELETE FROM admin_sessions WHERE token_hash = ?').run(tokenHash);
+      return { valid: false };
+    }
+    if (row.expires_at && row.expires_at < new Date().toISOString()) {
+      // Expired - clean up
+      this.db.prepare('DELETE FROM admin_sessions WHERE token_hash = ?').run(tokenHash);
+      return { valid: false };
+    }
+    return { valid: true, expiresAt: row.expires_at };
   }
 
   deleteAdminSession(token: string): boolean {

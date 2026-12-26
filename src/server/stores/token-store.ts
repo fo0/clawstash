@@ -136,6 +136,12 @@ export class TokenStore {
     return result.changes > 0;
   }
 
+  /** What the owner called a token; `''` without a label or without the token. */
+  labelOf(id: string): string {
+    const label = this.db.prepare('SELECT label FROM api_tokens WHERE id = ?').pluck().get(id);
+    return (label as string | undefined) ?? '';
+  }
+
   validateApiToken(token: string): { valid: boolean; scopes: TokenScope[]; tokenId?: string } {
     const tokenHash = hashToken(token);
     const row = this.db

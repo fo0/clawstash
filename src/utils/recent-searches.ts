@@ -1,9 +1,8 @@
-// Recent quick-search queries — a short most-recently-used list shown in the
-// quick-search overlay while its field is empty, so a repeated search is one
-// click instead of retyping it (the overlay resets the field on every open).
+// Recent quick-search queries — a short most-recently-used list shown on the
+// search screen while its field is empty, so a repeated search is one click.
 //
-// A query is only remembered once it led somewhere — a result was opened or
-// "Show all" was used — so half-typed or abandoned queries never land here.
+// A query is only remembered once a result was opened, so half-typed or
+// abandoned queries never land here.
 //
 // Persistence mirrors `recent-views.ts`: a JSON-encoded array under a stable
 // localStorage key, pure helpers (no React) so they can be unit-tested.

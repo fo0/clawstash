@@ -60,6 +60,11 @@ export class BackupScheduler {
         // deletions regardless of scope.
         db.markBackupPendingDelete(event.stashId, event.name ?? '');
         this.pendingStashIds.add(event.stashId);
+        // `stash.json` holds the links of a stash, so these have changed too.
+        for (const { id, name } of event.unlinked ?? []) {
+          db.markBackupPending(id, name);
+          this.pendingStashIds.add(id);
+        }
       } else if (event.stashId) {
         db.markBackupPending(event.stashId, event.name ?? '');
         this.pendingStashIds.add(event.stashId);

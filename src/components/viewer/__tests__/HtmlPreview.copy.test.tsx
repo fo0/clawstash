@@ -5,15 +5,16 @@ import HtmlPreview from '../HtmlPreview';
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
 function renderReport(html: string, url = 'about:srcdoc') {
-  const view = render(<HtmlPreview srcDoc={html} title="Example" maximized={false} />);
+  const view = render(<HtmlPreview srcDoc={html} title="Example" />);
   const iframe = view.container.querySelector('iframe')!;
   // jsdom does not load srcdoc. Populate its separate document and fire load.
   const doc = iframe.contentDocument!;
-  Object.defineProperty(doc, 'URL', { configurable: true, value: url });
+  vi.spyOn(Document.prototype, 'URL', 'get').mockReturnValue(url);
   doc.body.innerHTML = html;
   fireEvent.load(iframe);
   return { ...view, iframe, doc };
@@ -136,12 +137,28 @@ it('replaces the document listener on load and removes it when the preview unmou
   const { doc, iframe, unmount } = renderReport(`
     <button type="button" data-clawstash-copy="text" disabled>Copy</button><pre id="text">Text</pre>
   `);
-  const add = vi.spyOn(doc, 'addEventListener');
-  const remove = vi.spyOn(doc, 'removeEventListener');
+  const add = vi.spyOn(EventTarget.prototype, 'addEventListener');
+  const remove = vi.spyOn(EventTarget.prototype, 'removeEventListener');
   fireEvent.load(iframe);
   fireEvent.load(iframe);
   unmount();
-  const handlers = add.mock.calls.filter(([event]) => event === 'click');
-  expect(handlers).toHaveLength(2);
-  expect(remove.mock.calls.filter(([event]) => event === 'click').slice(1)).toEqual(handlers);
+  const clicks = ({ mock }: typeof add | typeof remove) =>
+    mock.calls.filter(([event], i) => event === 'click' && mock.contexts[i] === doc);
+  expect(clicks(add)).toHaveLength(2);
+  expect(clicks(remove).slice(1)).toEqual(clicks(add));
+});
+
+it('works in a report whose names take the place of what a document answers', () => {
+  const names = 'body defaultView documentElement querySelectorAll addEventListener URL'.split(' ');
+  const { doc, unmount } = renderReport(`
+    ${names.map((name) => `<img name="${name}">`).join('')}
+    <form><input name="parentElement"><button type="button" data-clawstash-copy="note" disabled>Copy</button></form>
+    <p data-clawstash-copy-fallback="note">Copy by hand</p>
+    <pre id="note">Example text</pre>
+  `);
+  const find = (selector: string) =>
+    Document.prototype.querySelector.call(doc, selector) as HTMLButtonElement;
+  expect(find('button').disabled).toBe(false);
+  expect(find('p').hidden).toBe(true);
+  expect(unmount).not.toThrow();
 });

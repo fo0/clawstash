@@ -21,12 +21,14 @@ import { fileSizeSql, toFileEncoding, type FileEncoding } from '../file-encoding
  * `restoreStashVersion` needs to call `updateStash` (which still lives on
  * ClawStashDB because it touches stashes / stash_files / FTS sync). The
  * store therefore accepts an `update` callback in its constructor; the
- * caller wires it to ClawStashDB.updateStash.bind(db).
+ * caller wires it to `ClawStashDB`.
  */
 export type StashUpdater = (
   stashId: string,
   input: UpdateStashInput,
-  createdBy?: string,
+  createdBy: string,
+  /** `state_written` of the version restored. */
+  stateWritten: string | null,
 ) => Stash | null;
 
 /**
@@ -57,6 +59,29 @@ export function resolveStashVersionLimit(raw: string | undefined): number {
   const parsed = Number(raw);
   if (!Number.isInteger(parsed) || parsed < 0) return DEFAULT_STASH_VERSION_LIMIT;
   return parsed;
+}
+
+/**
+ * A stored row says when its version *ended* and who wrote the one after it.
+ * So a version's own start and author stand in the row before it. The row of
+ * version 1 is no such row: it usually carries its own creation, and only where
+ * the first update wrote it, the end of version 1.
+ */
+function rowBeforeSql(alias: string, column: 'created_at' | 'created_by'): string {
+  return `(SELECT p.${column} FROM stash_versions p WHERE p.stash_id = ${alias}.stash_id
+           AND p.version = ${alias}.version - 1 AND p.version > 1 LIMIT 1)`;
+}
+
+/**
+ * When the version in a row of `stash_versions` began; NULL when unknown.
+ * `started_at` is stored since migration 15, a row written by an older server
+ * lacks it.
+ */
+export function versionStartSql(alias: string): string {
+  return `COALESCE(${alias}.started_at,
+           CASE ${alias}.version
+             WHEN 1 THEN (SELECT o.created_at FROM stashes o WHERE o.id = ${alias}.stash_id)
+             ELSE ${rowBeforeSql(alias, 'created_at')} END)`;
 }
 
 export class VersionStore {
@@ -123,7 +148,8 @@ export class VersionStore {
         : (this.db
             .prepare(
               `
-      SELECT sv.*, COUNT(svf.id) as file_count, COALESCE(SUM(${fileSizeSql('svf')}), 0) as total_size
+      SELECT sv.*, COUNT(svf.id) as file_count, COALESCE(SUM(${fileSizeSql('svf')}), 0) as total_size,
+        ${versionStartSql('sv')} as began, ${rowBeforeSql('sv', 'created_by')} as writer
       FROM stash_versions sv
       LEFT JOIN stash_version_files svf ON svf.version_id = sv.id
       WHERE sv.stash_id = ?
@@ -134,17 +160,25 @@ export class VersionStore {
             )
             .all(stashId, sqlLimit ?? -1, sqlOffset) as Record<string, unknown>[]);
 
-    const versions = rows.map((row) => ({
-      id: row.id as string,
-      stash_id: row.stash_id as string,
-      name: (row.name as string) || '',
-      description: (row.description as string) || '',
-      version: row.version as number,
-      created_by: (row.created_by as string) || '',
-      created_at: row.created_at as string,
-      file_count: row.file_count as number,
-      total_size: row.total_size as number,
-    }));
+    const versions: StashVersionListItem[] = rows.map((row) => {
+      const version = row.version as number;
+      const startedAt = row.began as string | null;
+      return {
+        id: row.id as string,
+        stash_id: row.stash_id as string,
+        name: (row.name as string) || '',
+        description: (row.description as string) || '',
+        version,
+        created_by: (row.created_by as string) || '',
+        created_at: row.created_at as string,
+        started_at: startedAt,
+        written_by:
+          (row.writer as string | null) ||
+          this.firstWriter(stashId, version, startedAt, row.created_at as string),
+        file_count: row.file_count as number,
+        total_size: row.total_size as number,
+      };
+    });
 
     // Prepend the live row on the first page only.
     if (hasCurrentRow && stashRow && offset === 0) {
@@ -154,6 +188,10 @@ export class VersionStore {
         )
         .get(stashId) as { file_count: number; total_size: number };
 
+      const previous = this.db
+        .prepare('SELECT created_by FROM stash_versions WHERE stash_id = ? AND version = ?')
+        .get(stashId, stashRow.version - 1) as { created_by: string } | undefined;
+
       versions.unshift({
         id: `current-${stashId}`,
         stash_id: stashId,
@@ -162,12 +200,44 @@ export class VersionStore {
         version: stashRow.version,
         created_by: 'current',
         created_at: stashRow.updated_at,
+        started_at: stashRow.updated_at,
+        written_by:
+          (stashRow.version > 2 && previous?.created_by) ||
+          this.firstWriter(stashId, stashRow.version, stashRow.updated_at),
         file_count: fileStats.file_count,
         total_size: fileStats.total_size,
       });
     }
 
     return versions;
+  }
+
+  /**
+   * Who wrote version 1 or 2: no version row says so, the access log does as
+   * long as it holds the line. `null` for every other version.
+   */
+  private firstWriter(
+    stashId: string,
+    version: number,
+    startedAt: string | null,
+    endedAt?: string,
+  ): string | null {
+    if (version === 1) {
+      const row = this.db
+        .prepare("SELECT source FROM access_log WHERE stash_id = ? AND action = 'create' LIMIT 1")
+        .get(stashId) as { source: string } | undefined;
+      return row?.source ?? null;
+    }
+    if (version !== 2 || startedAt === null) return null;
+    const row = this.db
+      .prepare(
+        `SELECT source FROM access_log
+         WHERE stash_id = @stashId AND (action = 'update' OR action LIKE 'restore_version:%')
+           AND timestamp >= @startedAt AND (@endedAt IS NULL OR timestamp < @endedAt)
+         ORDER BY timestamp LIMIT 1`,
+      )
+      .get({ stashId, startedAt, endedAt: endedAt ?? null }) as { source: string } | undefined;
+    return row?.source ?? null;
   }
 
   getStashVersion(
@@ -253,9 +323,13 @@ export class VersionStore {
     description: string;
     tagsJson: string;
     metadataJson: string;
+    /** `stashes.state_written` as it is with this metadata. */
+    stateWritten: string | null;
     version: number;
     createdBy: string;
     createdAt: string;
+    /** When this version began. */
+    startedAt: string;
     changeSummaryJson: string;
     files: {
       filename: string;
@@ -270,8 +344,8 @@ export class VersionStore {
     this.db
       .prepare(
         `
-      INSERT INTO stash_versions (id, stash_id, name, description, tags, metadata, version, created_by, created_at, change_summary)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO stash_versions (id, stash_id, name, description, tags, metadata, version, created_by, created_at, change_summary, started_at, state_written)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `,
       )
       .run(
@@ -285,6 +359,8 @@ export class VersionStore {
         args.createdBy,
         args.createdAt,
         args.changeSummaryJson,
+        args.startedAt,
+        args.stateWritten,
       );
 
     const insertVersionFile = this.db.prepare(`
@@ -370,10 +446,18 @@ export class VersionStore {
     // Wrap fetch + write in a single transaction so a concurrent updateStash
     // between the version snapshot read and the restore write cannot silently
     // win (which would leave the user with neither the requested version nor
-    // their previous content).
-    return this.db.transaction(() => {
+    // their previous content). It takes the write lock first: SQLite does not
+    // wait for it once the transaction has read something.
+    const restore = this.db.transaction(() => {
       const versionData = this.getStashVersion(stashId, version, getStash);
       if (!versionData) return null;
+      const stateWritten = this.db
+        .prepare(
+          `SELECT state_written FROM stash_versions WHERE stash_id = @stashId AND version = @version
+           UNION ALL SELECT state_written FROM stashes WHERE id = @stashId AND version = @version`,
+        )
+        .pluck()
+        .get({ stashId, version }) as string | null;
       return this.update(
         stashId,
         {
@@ -390,7 +474,9 @@ export class VersionStore {
           })),
         },
         createdBy,
+        stateWritten,
       );
-    })();
+    });
+    return restore.immediate();
   }
 }

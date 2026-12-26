@@ -66,11 +66,12 @@ describe('SearchStore query limits', () => {
   function matchExpression(query: string): string | undefined {
     const sent: unknown[] = [];
     const statement = {
-      get: (match: unknown) => {
+      all: (match: unknown) => {
         sent.push(match);
-        return { count: 0 };
+        return [];
       },
-      iterate: () => [],
+      get: () => ({ count: 0 }),
+      pluck: () => ({ get: () => 0 }),
     };
     const db = { prepare: () => statement } as unknown as Database.Database;
     new SearchStore(db, () => ({ stashes: [], total: 0 })).searchStashes(query);

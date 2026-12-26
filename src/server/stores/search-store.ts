@@ -8,61 +8,25 @@ import type {
 } from '../db-types';
 import { safeParseTags, clampPagination, rowToStashListItem } from './_parsers';
 import { fileInfoColumnsSql, indexableContent, rowToFileInfo } from '../file-encoding';
-import { limitOverlappingPhrases, type QueryPhrase } from './_fts-query';
-import { SnippetBuilder } from './_fts-snippet';
-import { getFtsTokenizer } from './_fts-tokenizer';
+import { FTS_MATCHES } from '../knowledge/fts';
+import type { QueryPhrase } from './_fts-query';
+import { PlaceFinder } from './_search-places';
+import { matchAll, matchAny, parseQuery } from './_search-query';
+import { SNIPPET_COLUMN_NAMES, SnippetFinder, type IndexedTexts } from './_search-snippets';
 
-// FTS5 snippet markers — Unicode private-use characters that cannot
-// appear in legitimate user content. Used internally so we can detect a
-// real snippet hit without false positives from literal "**" the user
-// typed (markdown bold, `**kwargs`, etc.). Replaced with the public
-// "**…**" markers before snippets leave the search method.
-const FTS_SNIPPET_OPEN = '';
-const FTS_SNIPPET_CLOSE = '';
+// What a match in each column of `stashes_fts` counts, in table order. The
+// first one is the unindexed `stash_id`, which bm25() counts as well.
+const RANK = 'bm25(0.0, 8.0, 4.0, 4.0, 2.0, 1.0)';
 
-// Every token of a phrase opens its own index iterator, so the limit counts the
-// parts FTS5 will look up, not the words the user typed: a single dotted word
-// can hold hundreds of parts.
-const MAX_QUERY_LENGTH = 2000;
-const MAX_QUERY_TOKENS = 50;
-
-// Runs of letters and digits, close to what the `unicode61` tokenizer keeps
-// together. Only measures the last part of a query word; what a word is split
-// into, and how many parts that makes, is left to SQLite.
-const TOKEN_RUNS = /[\p{L}\p{N}\p{Co}]+/gu;
-
-// Columns of `stashes_fts` a snippet is built for, with its length in tokens.
-// The names double as the keys of `SearchStashItem.snippets`.
-const SNIPPET_COLUMNS = [
-  ['name', 32],
-  ['description', 64],
-  ['tags', 32],
-  ['filenames', 32],
-  ['file_content', 64],
-] as const;
-
-type SnippetColumn = (typeof SNIPPET_COLUMNS)[number][0];
-
-interface SearchHit {
+interface SearchHit extends Pick<SearchStashItem, 'snippets' | 'places'> {
   stashId: string;
   rank: number;
-  snippets: Record<string, string>;
 }
 
-function formatSnippet(raw: string): string {
-  // The snippet text may contain literal "**" that the user typed into their
-  // content (markdown bold, `**kwargs`, …). When such literal markers sit
-  // directly next to a highlighted match, naively converting the sentinels
-  // produces ambiguous output like "****kwargs**" (#75). Strip the user's
-  // literal "**" first so the only "**" left are the genuine highlight markers,
-  // then apply the public markers. Single match-marker chars the user typed are
-  // harmless and left untouched. The sentinels themselves cannot appear in user
-  // content (private-use Unicode + stripped from queries), so this only ever
-  // removes user-authored "**".
-  return raw
-    .replaceAll('**', '')
-    .replaceAll(FTS_SNIPPET_OPEN, '**')
-    .replaceAll(FTS_SNIPPET_CLOSE, '**');
+interface SearchPage {
+  hits: SearchHit[];
+  total: number;
+  match: 'all' | 'any';
 }
 
 /**
@@ -96,6 +60,13 @@ export type StashLister = (options: ListStashesOptions) => {
   total: number;
 };
 
+interface RankedRow {
+  rowid: number;
+  stash_id: string;
+  rank: number;
+  total: number;
+}
+
 export class SearchStore {
   constructor(
     private readonly db: Database.Database,
@@ -107,7 +78,7 @@ export class SearchStore {
   // stashes_fts virtual table stays in step with the stashes table.
 
   syncIndex(stashId: string): void {
-    this.db.prepare('DELETE FROM stashes_fts WHERE stash_id = ?').run(stashId);
+    this.removeIndex(stashId);
 
     const stash = this.db
       .prepare('SELECT name, description, tags FROM stashes WHERE id = ?')
@@ -147,7 +118,12 @@ export class SearchStore {
   }
 
   removeIndex(stashId: string): void {
-    this.db.prepare('DELETE FROM stashes_fts WHERE stash_id = ?').run(stashId);
+    // By row number: `WHERE stash_id = ?` reads the texts of all stashes.
+    this.db
+      .prepare(
+        'DELETE FROM stashes_fts WHERE rowid IN (SELECT id FROM stashes_fts_content WHERE c0 = ?)',
+      )
+      .run(stashId);
   }
 
   rebuildIndex(): void {
@@ -198,56 +174,9 @@ export class SearchStore {
     rebuild();
   }
 
-  // === Query parsing ===
-
-  /**
-   * Turn user input into the phrases of an FTS5 MATCH expression: one quoted
-   * string per word, implicitly AND-combined. FTS5 splits each string with the
-   * index's own tokenizer, so `ai.example.com` becomes the phrase
-   * `ai example com` and matches the text as it was indexed. Inside quotes no
-   * FTS5 operator or keyword is active. A string without any token (`"..."`) is
-   * left out, as FTS5 ignores it. Returns [] for empty input or when a limit is
-   * exceeded.
-   */
+  /** The words of a query as FTS5 evaluates them; see `parseQuery`. */
   buildFtsQuery(input: string): QueryPhrase[] {
-    // Guard against excessively long queries
-    const trimmed = input.trim();
-    if (!trimmed || trimmed.length > MAX_QUERY_LENGTH) return [];
-
-    const words: { text: string; isPrefix: boolean }[] = [];
-    for (const word of trimmed.split(/\s+/)) {
-      // Strip the snippet sentinels (U+E000 / U+E001) so a query cannot carry
-      // them into snippet detection. `"` would end the string and NUL would
-      // truncate it; the tokenizer splits at both and at every other control
-      // character, so a space is equivalent.
-      const text = word
-        .replaceAll(FTS_SNIPPET_OPEN, '')
-        .replaceAll(FTS_SNIPPET_CLOSE, '')
-        // eslint-disable-next-line no-control-regex
-        .replace(/["\x00-\x1F\x7F]/g, ' ');
-      // NFC: a decomposed accent must not count as a split.
-      const parts = text.normalize('NFC').match(TOKEN_RUNS) ?? [];
-
-      // Prefix matching: "pyth" matches "python". In a phrase the star applies
-      // to the last part. Skip 1-char prefix scans — `a*` matches every word
-      // starting with `a` and can produce a very expensive scan with huge
-      // result sets on big DBs.
-      const isPrefix = [...(parts.at(-1) ?? '')].length >= 2;
-      words.push({ text, isPrefix });
-    }
-    // Every word has at least one part, so this also bounds the lookup below.
-    if (words.length > MAX_QUERY_TOKENS) return [];
-
-    const terms = getFtsTokenizer().terms(words.map(({ text }) => text));
-    const tokenCount = terms.reduce((sum, parts) => sum + Math.max(parts.length, 1), 0);
-    if (tokenCount > MAX_QUERY_TOKENS) return [];
-
-    const phrases = words.map(({ text, isPrefix }, i) => ({
-      match: `"${text}"${isPrefix ? '*' : ''}`,
-      terms: terms[i],
-      isPrefix,
-    }));
-    return phrases.filter((phrase) => phrase.terms.length > 0);
+    return parseQuery(input);
   }
 
   // === Search ===
@@ -266,9 +195,6 @@ export class SearchStore {
     if (phrases.length === 0) {
       return { stashes: [], total: 0, query };
     }
-    const ftsQuery = limitOverlappingPhrases(phrases)
-      .map((phrase) => phrase.match)
-      .join(' ');
 
     // Build the shared WHERE clauses (tag + archived) that are appended
     // identically to both the COUNT and the row-fetch queries. Extracting
@@ -284,41 +210,9 @@ export class SearchStore {
     }
 
     // Run FTS5 query — may throw on syntax errors despite sanitization
-    let countRow: { count: number };
-    const hits: SearchHit[] = [];
-
+    let page: SearchPage;
     try {
-      const countSql = `
-        SELECT COUNT(*) as count
-        FROM stashes_fts f
-        JOIN stashes s ON s.id = f.stash_id
-        WHERE stashes_fts MATCH ?${filterSuffix.sql}
-      `;
-      countRow = this.db.prepare(countSql).get(ftsQuery, ...filterSuffix.params) as {
-        count: number;
-      };
-
-      const sql = `
-        SELECT f.stash_id, f.rank, ${SNIPPET_COLUMNS.map(([column]) => `f.${column}`).join(', ')}
-        FROM stashes_fts f
-        JOIN stashes s ON s.id = f.stash_id
-        WHERE stashes_fts MATCH ?${filterSuffix.sql}
-        ORDER BY f.rank LIMIT ? OFFSET ?
-      `;
-      const snippets = new SnippetBuilder(phrases, FTS_SNIPPET_OPEN, FTS_SNIPPET_CLOSE);
-      // One row at a time, so that only one text of the page is in memory.
-      const rows = this.db
-        .prepare(sql)
-        .iterate(ftsQuery, ...filterSuffix.params, limit, offset) as IterableIterator<
-        { stash_id: string; rank: number } & Record<SnippetColumn, string>
-      >;
-      for (const row of rows) {
-        hits.push({
-          stashId: row.stash_id,
-          rank: row.rank,
-          snippets: this.buildSnippets(row, snippets),
-        });
-      }
+      page = this.findHits(phrases, filterSuffix, limit, offset);
     } catch (err) {
       // Only fall back to LIKE search for FTS5-specific errors (syntax /
       // malformed MATCH). Other errors (Zod, schema, I/O, etc.) must
@@ -344,6 +238,8 @@ export class SearchStore {
         stashes: fallback.stashes.map((s) => ({ ...s, relevance: 0 })),
         total: fallback.total,
         query,
+        // LIKE looks for the query as a whole.
+        match: 'all',
       };
     }
 
@@ -351,7 +247,7 @@ export class SearchStore {
     // Batch-load the stash rows and their files in two IN(...) queries instead
     // of two queries per result row (former N+1 pattern). Bounded by the search
     // limit (default 20). Closes BACKLOG #45.
-    const ids = hits.map((hit) => hit.stashId);
+    const ids = page.hits.map((hit) => hit.stashId);
     const placeholders = ids.map(() => '?').join(', ');
 
     const stashRowsById = new Map<string, Record<string, unknown>>();
@@ -380,7 +276,7 @@ export class SearchStore {
       }
     }
 
-    const stashes: SearchStashItem[] = hits.flatMap(({ stashId, rank, snippets }) => {
+    const stashes: SearchStashItem[] = page.hits.flatMap(({ stashId, rank, snippets, places }) => {
       const stashRow = stashRowsById.get(stashId);
       // The FTS hit and the batched `stashes` fetch are two separate
       // statements. A stash deleted between them (the stdio MCP server runs in
@@ -400,25 +296,82 @@ export class SearchStore {
           total_size,
           files,
           relevance: Math.abs(rank),
-          snippets: Object.keys(snippets).length > 0 ? snippets : undefined,
+          snippets,
+          places,
         },
       ];
     });
 
-    return { stashes, total: countRow.count, query };
+    return { stashes, total: page.total, query, match: page.match };
   }
 
-  /** Snippets of the columns that contain a match, with the public "**…**" markers. */
-  private buildSnippets(
-    row: Record<SnippetColumn, string>,
-    builder: SnippetBuilder,
-  ): Record<string, string> {
-    const snippets: Record<string, string> = {};
-    for (const [column, size] of SNIPPET_COLUMNS) {
-      const snippet = row[column] ? builder.build(row[column], size) : undefined;
-      // A match longer than the window can leave the snippet without a marker.
-      if (snippet?.includes(FTS_SNIPPET_OPEN)) snippets[column] = formatSnippet(snippet);
+  /**
+   * One page of hits: the stashes that hold every word or, when there is none,
+   * those that hold any of them.
+   */
+  private findHits(
+    phrases: QueryPhrase[],
+    filter: { sql: string; params: unknown[] },
+    limit: number,
+    offset: number,
+  ): SearchPage {
+    const from = `
+      FROM ${FTS_MATCHES} CROSS JOIN stashes s ON s.id = c.c0
+      WHERE stashes_fts MATCH ?${filter.sql}
+    `;
+    // Counted in the same pass: another one takes half as long again. The texts
+    // are read below, one row at a time: a sorted result would hold those of the
+    // whole page in memory.
+    const ranked = this.db.prepare(
+      `SELECT f.rowid, c.c0 AS stash_id, f.rank, COUNT(*) OVER () AS total
+       ${from} AND f.rank MATCH '${RANK}'
+       ORDER BY f.rank, s.updated_at DESC, f.rowid DESC LIMIT ? OFFSET ?`,
+    );
+    const count = this.db.prepare(`SELECT COUNT(*) ${from}`).pluck();
+    const pageOf = (ftsQuery: string) => {
+      const rows = ranked.all(ftsQuery, ...filter.params, limit, offset) as RankedRow[];
+      // A page behind the last one has no row to say it.
+      const total = rows[0]?.total ?? (count.get(ftsQuery, ...filter.params) as number);
+      return { rows, total };
+    };
+
+    let match: SearchPage['match'] = 'all';
+    let { rows, total } = pageOf(matchAll(phrases));
+    if (total === 0 && phrases.length > 1) {
+      match = 'any';
+      const ftsQuery = this.anyWordQuery(phrases);
+      if (ftsQuery !== undefined) ({ rows, total } = pageOf(ftsQuery));
     }
-    return snippets;
+    if (total === 0) return { hits: [], total, match };
+
+    const texts = this.db.prepare(
+      `SELECT ${SNIPPET_COLUMN_NAMES.join(', ')} FROM stashes_fts WHERE rowid = ?`,
+    );
+    const snippetFinder = new SnippetFinder(phrases);
+    const placeFinder = new PlaceFinder(this.db, phrases);
+    const hits = rows.map(({ rowid, stash_id, rank }): SearchHit => {
+      // Gone when another process has changed the stash since the query above.
+      const row = texts.get(rowid) as IndexedTexts | undefined;
+      const snippets = row && snippetFinder.find(row);
+      return {
+        stashId: stash_id,
+        rank,
+        snippets,
+        places: snippets?.file_content ? placeFinder.find(stash_id) : undefined,
+      };
+    });
+    return { hits, total, match };
+  }
+
+  private anyWordQuery(phrases: QueryPhrase[]): string | undefined {
+    const stashes = this.db.prepare('SELECT COUNT(*) AS count FROM stashes');
+    const holding = this.db.prepare(
+      'SELECT COUNT(*) AS count FROM stashes_fts WHERE stashes_fts MATCH ?',
+    );
+    return matchAny(
+      phrases,
+      (match) => (holding.get(match) as { count: number }).count,
+      (stashes.get() as { count: number }).count,
+    );
   }
 }

@@ -21,8 +21,7 @@ interface Props {
   /**
    * Id of the visible heading that names this editor. The editor is a
    * composite of several inputs, so no single `<label htmlFor>` can own it —
-   * the wrapper takes `role="group"` + `aria-labelledby` instead, the same
-   * shape the graph depth controls use.
+   * the wrapper takes `role="group"` + `aria-labelledby` instead.
    */
   labelledBy?: string;
 }
@@ -88,7 +87,7 @@ const PREVIEW_COUNT = 3;
 /**
  * Mirrors `MAX_METADATA_KEYS` in `src/server/validation.ts`. Copied, not
  * imported: this is a client component and that module is server code (same
- * reason TagCombobox and StashEditor copy their limits). Counted per row, which
+ * reason TagCombobox copies its limits). Counted per row, which
  * can only err on the safe side — a blank or duplicate key row saves as fewer
  * keys, never more.
  */
@@ -121,7 +120,7 @@ export default function MetadataEditor({ entries, onChange, availableKeys, label
   // Stable per-row IDs so React reconciles edits to the correct input when
   // rows are removed or reordered. Using `key={index}` made remove visually
   // carry the next row's text into the removed row's slot (React would treat
-  // the row as reused). Pattern mirrors fileIds in StashEditor.tsx. Caller-
+  // the row as reused). Caller-
   // driven entries replacement keeps IDs in sync via removeEntry/addEntry —
   // a bare-length mismatch falls back to padding/truncating at the tail.
   const idCounter = useRef(0);

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/server/singleton';
-import { checkScope } from '@/app/api/_helpers';
+import { checkScope, parseJsonBody, resolveStashId } from '@/app/api/_helpers';
 import { BackupSyncSchema, formatZodError } from '@/server/validation';
 import { getBackupScheduler } from '@/server/backup/backup-scheduler';
 
@@ -10,28 +10,27 @@ import { getBackupScheduler } from '@/server/backup/backup-scheduler';
 // write scope: it cannot change WHERE data goes — the target repo is
 // admin-configured.
 export async function POST(req: NextRequest) {
-  const scope = checkScope(req, 'write');
+  const scope = await checkScope(req, 'write');
   if (!scope.ok) return scope.response;
 
   // Lenient body handling: an empty body means "back up everything".
-  let data: unknown = {};
-  try {
-    const text = await req.text();
-    if (text.trim()) data = JSON.parse(text);
-  } catch {
-    return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
-  }
+  const body = await parseJsonBody(req, { ifEmpty: {} });
+  if ('error' in body) return body.error;
 
-  const parsed = BackupSyncSchema.safeParse(data);
+  const parsed = BackupSyncSchema.safeParse(body.data);
   if (!parsed.success) {
     return NextResponse.json({ error: formatZodError(parsed.error) }, { status: 400 });
   }
 
   const db = getDb();
-  const { stashId, force } = parsed.data;
-  if (stashId && !db.stashExists(stashId) && !db.getBackupState(stashId)) {
+  const { stashId: idParam, force } = parsed.data;
+  const resolved = idParam ? resolveStashId(idParam) : undefined;
+  if (resolved && 'error' in resolved) return resolved.error;
+  // A deleted stash is still known by its backup state, under its full ID.
+  if (resolved?.id === null && !db.getBackupState(idParam!)) {
     return NextResponse.json({ error: 'Stash not found' }, { status: 404 });
   }
+  const stashId = resolved?.id ?? idParam;
 
   const result = await getBackupScheduler().triggerManual({
     stashIds: stashId ? [stashId] : undefined,

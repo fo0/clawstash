@@ -21,8 +21,8 @@ import { detectLanguage } from './detect-language';
 export const FILE_ENCODINGS = ['utf8', 'base64'] as const;
 export type FileEncoding = (typeof FILE_ENCODINGS)[number];
 
-// Field descriptions shared by the MCP tool schemas (tool-defs.ts) and the
-// OpenAPI document (openapi.ts), so both contracts word the fields alike.
+// Field descriptions of the OpenAPI document (openapi.ts). The MCP tool schemas
+// (tool-defs.ts) say the same in fewer words.
 export const FILE_ENCODING_DESCRIPTION =
   'How `content` is encoded: "utf8" (default) for text, "base64" for binary files (images, PDFs, archives) — standard base64, padding optional, spaces and line breaks ignored. A base64 file is always stored as an attachment.';
 export const FILE_ATTACHMENT_DESCRIPTION =
@@ -78,7 +78,10 @@ export function base64DecodedSize(content: string): number {
  * (the same `LENGTH(content)` measure every listing has always used).
  */
 export function contentSize(content: string, encoding: FileEncoding): number {
-  return encoding === 'base64' ? base64DecodedSize(content) : content.length;
+  if (encoding === 'base64') return base64DecodedSize(content);
+  // SQLite counts an emoji once, a string here twice.
+  const pairs = content.match(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g);
+  return content.length - (pairs?.length ?? 0);
 }
 
 /**

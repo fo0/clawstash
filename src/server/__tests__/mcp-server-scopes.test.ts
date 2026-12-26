@@ -86,6 +86,7 @@ async function connectWithScopes(scopes: TokenScope[]): Promise<Harness> {
  * as well.
  */
 const EXPECTED_TOOL_SCOPES: Record<string, ToolScope> = {
+  get_overview: 'read',
   create_stash: 'write',
   read_stash: 'read',
   read_stash_file: 'read',
@@ -108,6 +109,7 @@ describe('MCP tool inventory', () => {
   it('declares a scope for every tool', () => {
     const actual = Object.fromEntries(TOOL_DEFS.map((t) => [t.name, t.scope]));
     expect(actual).toEqual(EXPECTED_TOOL_SCOPES);
+    expect(TOOL_DEFS).toHaveLength(17);
   });
 
   it('classifies every stash-mutating tool as write', () => {
@@ -166,6 +168,7 @@ describe('MCP tools with an mcp-only token', () => {
 
   it('rejects read tools too — mcp alone grants no data access', async () => {
     for (const [name, args] of [
+      ['get_overview', {}],
       ['list_stashes', {}],
       ['read_stash', { id: h.seedId }],
       ['read_stash_file', { id: h.seedId, filename: 'seed.txt' }],
@@ -205,6 +208,7 @@ describe('MCP tools with a read+mcp token', () => {
 
   it('allows every read tool', async () => {
     for (const [name, args] of [
+      ['get_overview', {}],
       ['list_stashes', {}],
       ['read_stash', { id: h.seedId }],
       ['read_stash_file', { id: h.seedId, filename: 'seed.txt' }],
@@ -416,11 +420,26 @@ describe('stdio MCP server', () => {
       }
     });
 
-    const request = (id: number, method: string, params: unknown) =>
-      new Promise<Record<string, unknown>>((resolve) => {
+    // A child that dies would leave the test waiting for its answer. `close` comes
+    // after the last of stderr, unlike `exit`.
+    let stderr = '';
+    child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString('utf8')));
+    child.stdin.on('error', () => {});
+    const died = new Promise<never>((_, reject) => {
+      child.on('error', reject);
+      child.on('close', (code, signal) =>
+        reject(new Error(`npm run mcp ended (${code ?? signal}):\n${stderr}`)),
+      );
+    });
+    died.catch(() => {});
+
+    const request = (id: number, method: string, params: unknown) => {
+      const answered = new Promise<Record<string, unknown>>((resolve) => {
         pending.set(id, resolve);
         child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
       });
+      return Promise.race([answered, died]);
+    };
 
     try {
       const init = await request(1, 'initialize', {

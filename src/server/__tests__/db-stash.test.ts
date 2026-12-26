@@ -185,10 +185,15 @@ describe('ClawStashDB stash CRUD + FTS sync', () => {
         name: 'doomed',
         files: [{ filename: 'x.txt', content: 'bye' }],
       });
+      const other = db.createStash({
+        name: `After ${s.id}`,
+        files: [{ filename: 'x.txt', content: s.id }],
+      });
       expect(ftsCount(db, s.id)).toBe(1);
       expect(db.deleteStash(s.id)).toBe(true);
       expect(db.getStash(s.id)).toBeNull();
       expect(ftsCount(db, s.id)).toBe(0);
+      expect(ftsCount(db, other.id)).toBe(1);
     });
 
     it('returns false for unknown stash id', () => {

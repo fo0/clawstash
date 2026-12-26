@@ -45,7 +45,7 @@ export function buildServerInfo(
   const endpoints = getAgentEndpoints(baseUrl);
   const nextSteps = canRead
     ? [
-        'Call get_stats and list_tags to see what is stored and which tags are in use.',
+        'Call get_overview: the main stashes, how each one stands and what changed.',
         'Use search_stashes before creating a stash so you extend existing material instead of duplicating it.',
         ...(canWrite
           ? ['Store with create_stash; tell the user the stash name and ID afterwards.']
@@ -56,7 +56,7 @@ export function buildServerInfo(
       ]
     : [
         'This token holds only the mcp transport scope: it can read the server specification but no stash data.',
-        'Ask the operator for a token with the scopes read, write and mcp (Settings → API & Tokens in the web GUI).',
+        'Ask the operator for a token with the scopes read, write and mcp (Settings → Tokens in the web GUI).',
       ];
   return {
     server: { name: 'clawstash', version: canRead ? getCurrentBuild().version : null },

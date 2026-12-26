@@ -1,0 +1,281 @@
+/* Settings: backup, agents and storage, without their charts. */
+/* === On the board === */
+.se-quiet {
+  color: var(--t-muted);
+  font-size: 14px;
+}
+.se-failing > div {
+  flex: 1;
+  min-width: 0;
+}
+.se-failing > div > p:last-child:not(.se-fig) {
+  margin-top: 4px;
+  overflow: hidden;
+  color: var(--t-on-ink2);
+  font-size: 13.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.se-page .se-failing > div > p:last-child {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.se-failing > div > .se-fig > span {
+  color: var(--t-on-ink2);
+}
+.se-todo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 42px;
+  border-top: 1px solid var(--t-line2);
+  color: var(--t-muted);
+}
+.se-todo > p {
+  flex: 1;
+  min-width: 0;
+}
+.se-todo > p > b {
+  color: var(--t-text);
+  font-weight: 700;
+}
+.se-todo > .t-btn {
+  height: 30px;
+  color: var(--t-text);
+}
+.se-alike {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  padding-bottom: 12px;
+  color: var(--t-muted);
+  font-size: 13.5px;
+}
+.se-alike > span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+}
+.se-alike i {
+  color: var(--t-faint);
+  font-style: normal;
+}
+
+/* === Inside === */
+.se-look {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+  justify-items: start;
+}
+.se-look > :is(ul, .se-head, .se-todo) {
+  width: 100%;
+}
+.se-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+}
+.se-head > .t-in {
+  flex: 0 1 200px;
+}
+.se-look > .se-look {
+  margin-top: 14px;
+}
+.se-stack > .se-two {
+  width: 100%;
+}
+.se-two h2 {
+  line-height: 32px;
+}
+.se-look > .se-todo:first-child {
+  min-height: 32px;
+  border-top: 0;
+}
+.se-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.se-words > li {
+  max-width: 100%;
+}
+.se-words > li > a {
+  display: block;
+  height: 28px;
+  padding: 0 9px;
+  overflow: hidden;
+  border-radius: var(--t-r);
+  background: var(--t-raise2);
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 28px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.se-words > li > a:hover {
+  background: var(--t-raise3);
+}
+.se-words i {
+  margin-inline-start: 3px;
+  color: var(--t-faint);
+  font-size: 12.5px;
+  font-style: normal;
+}
+.se-with {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.se-with > .t-in {
+  flex: 1;
+  min-width: 0;
+}
+.se-with > b {
+  margin-right: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.se-hint {
+  color: var(--t-faint);
+  font-size: 13px;
+}
+.se-form > .se-hint {
+  margin: -8px 0 0 144px;
+}
+.se-hint:empty {
+  display: none;
+}
+.se-hint.hot {
+  color: var(--t-text);
+  font-weight: 600;
+}
+.se-hint > a {
+  color: var(--t-muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.se-hint > a:hover {
+  color: var(--t-text);
+}
+.se-fault {
+  color: var(--t-text);
+  font-weight: 600;
+}
+.t-foot > .se-fault {
+  flex: 1;
+  font-size: 13.5px;
+}
+.se-fresh > .se-device {
+  font-size: 30px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+.se-fresh > .t-acts > span {
+  font-family: var(--t-mono);
+}
+.se-runs > li {
+  border-top: 1px solid var(--t-line2);
+}
+.se-run {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr) auto 62px;
+  gap: 12px;
+  align-items: baseline;
+  color: var(--t-muted);
+  line-height: 34px;
+  white-space: nowrap;
+}
+.se-run > * {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.se-runs [dir='auto'] {
+  text-align: left;
+}
+.se-run > :first-child {
+  color: var(--t-faint);
+  font-size: 13.5px;
+}
+.se-run > :is(a, button):nth-child(2) {
+  justify-self: start;
+  max-width: 100%;
+  color: var(--t-text);
+  font-weight: 600;
+}
+.se-run > :is(a, button):hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.se-run.hot > :nth-child(2) {
+  color: var(--t-text);
+  font-weight: 700;
+}
+.se-run > .t-mono {
+  color: var(--t-muted);
+  font-size: 13px;
+  text-align: right;
+}
+.se-in-run {
+  display: grid;
+  gap: 2px;
+  padding: 0 0 10px 112px;
+}
+.se-in-run a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.se-file {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.se-file > span {
+  margin-left: 6px;
+  color: var(--t-muted);
+}
+
+@container app (width < 700px) {
+  .se-words i {
+    font-size: 13px;
+  }
+  .se-todo {
+    min-height: 52px;
+  }
+  .se-todo > .t-btn {
+    height: 44px;
+  }
+  .se-words {
+    gap: 6px;
+  }
+  .se-words > li > a {
+    height: 44px;
+    padding: 0 12px;
+    line-height: 44px;
+  }
+  .se-form > .se-hint {
+    margin: -4px 0 0;
+  }
+  .se-run {
+    grid-template-columns: 96px minmax(0, 1fr) 62px;
+    line-height: 44px;
+  }
+  .se-run > .se-s {
+    display: none;
+  }
+  .se-in-run {
+    padding-left: 108px;
+  }
+  .se-in-run a {
+    display: block;
+    line-height: 40px;
+  }
+  .se-look > .se-more {
+    height: 44px;
+  }
+}

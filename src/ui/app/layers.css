@@ -1,0 +1,200 @@
+/* What lies above a screen: menu, dialog, notices.
+   In the layer of theme.css: a rule of a screen always wins. */
+@layer base {
+  /* === Menu (shared/Menu.tsx places it) === */
+  .t-menu {
+    position: fixed;
+    inset: auto;
+    display: grid;
+    align-content: start;
+    min-width: 208px;
+    max-width: calc(100vw - 16px);
+    margin: 0;
+    padding: 6px;
+    border: 1px solid var(--t-line);
+    border-radius: var(--t-r2);
+    background: var(--t-raise);
+    box-shadow: 0 12px 32px var(--t-shade);
+    color: var(--t-text);
+  }
+  .t-menu hr {
+    width: calc(100% + 12px);
+    margin: 6px -6px;
+    border: 0;
+    border-top: 1px solid var(--t-line);
+  }
+  .t-mi {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    width: 100%;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: var(--t-r);
+    font-size: 13.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .t-mi:is(:hover, :focus):not(:disabled) {
+    background: var(--t-raise3);
+  }
+  .t-mi:focus-visible {
+    outline-offset: -2px;
+  }
+  .t-mi:disabled {
+    color: var(--t-faint);
+  }
+  .t-mi > small {
+    color: var(--t-faint);
+    font-size: 12.5px;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+  }
+  .t-mi:is(:hover, :focus) > small {
+    color: var(--t-text);
+  }
+  .t-mi.on {
+    font-weight: 700;
+  }
+
+  /* === Dialog === */
+  .t-over {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: grid;
+    place-items: center;
+    padding: 24px 16px;
+  }
+  .t-scrim {
+    position: absolute;
+    inset: 0;
+    background: var(--t-shade);
+    cursor: default;
+  }
+  .t-dialog {
+    position: relative;
+    display: grid;
+    gap: 16px;
+    width: min(560px, 100%);
+    max-height: 100%;
+    padding: 16px 24px 24px;
+    border: 1px solid var(--t-line);
+    border-radius: var(--t-r2);
+    background: var(--t-raise);
+    box-shadow: 0 24px 64px var(--t-shade);
+  }
+  .t-dialog:focus {
+    outline: 0;
+  }
+  .t-dialog-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-right: -10px;
+  }
+  /* Cancel and the main button under a form. */
+  .t-foot {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  /* === Notices === */
+  .t-toasts {
+    position: absolute;
+    right: 0;
+    bottom: 20px;
+    left: 0;
+    z-index: 40;
+    display: grid;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .t-toasts > div {
+    display: grid;
+    justify-items: center;
+  }
+  .t-toast {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 40px;
+    max-width: min(720px, calc(100% - 32px));
+    padding: 4px 6px 4px 16px;
+    border-radius: var(--t-r2);
+    background: var(--t-ink);
+    box-shadow: 0 12px 32px var(--t-shade);
+    color: var(--t-on-ink);
+    font-weight: 600;
+    pointer-events: auto;
+  }
+  .t-toast > span {
+    display: -webkit-box;
+    margin-block: 4px;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+  }
+  .t-toast > button {
+    display: grid;
+    place-items: center;
+    flex: none;
+    height: 30px;
+    padding: 0 9px;
+    border-radius: 2px;
+  }
+  .t-toast > button:hover {
+    background: var(--t-ink3);
+    color: var(--t-on-ink);
+  }
+  .t-toast > button:focus-visible {
+    outline-color: var(--t-on-ink);
+    outline-offset: -3px;
+  }
+  .t-toast > .t-undo {
+    margin-left: 8px;
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .t-toast.t-toast-error {
+    border: 1px solid var(--t-text);
+    background: var(--t-raise);
+    color: var(--t-text);
+  }
+  .t-toast-error > button:hover {
+    background: var(--t-raise3);
+    color: var(--t-text);
+  }
+  .t-toast-error > button:focus-visible {
+    outline-color: var(--t-ink);
+  }
+
+  /* On the phone 44 px to touch. */
+  @container app (width < 700px) {
+    .t-mi {
+      height: 44px;
+      font-size: 14.5px;
+    }
+    .t-menu {
+      min-width: 224px;
+    }
+    .t-toast > button {
+      min-width: 44px;
+      height: 44px;
+    }
+    .t-toast {
+      padding-block: 0;
+    }
+    /* Above the bar with the save button. */
+    .t-toasts {
+      bottom: 68px;
+    }
+  }
+}

@@ -1,0 +1,66 @@
+/* === Access === */
+.sd-chart {
+  --bc-height: 72px;
+}
+.sd-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 10px -10px 2px;
+}
+.sd-log {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.sd-log td {
+  height: 36px;
+  padding: 0 14px 0 0;
+  overflow: hidden;
+  border-top: 1px solid var(--t-line2);
+  color: var(--t-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sd-time {
+  width: 52px;
+}
+.sd-does {
+  width: 40%;
+}
+.sd-via {
+  width: 44px;
+}
+.sd-log .sd-wrote {
+  color: var(--t-text);
+  font-weight: 700;
+}
+.sd-log small {
+  color: var(--t-faint);
+  font-size: 13px;
+  font-weight: 400;
+}
+.sd-log td:last-child {
+  padding: 0;
+  text-align: right;
+}
+.sd-more {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  border-top: 1px solid var(--t-line2);
+}
+.sd-failed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--t-muted);
+}
+
+@container app (width < 700px) {
+  .sd-log td {
+    height: 44px;
+  }
+}

@@ -1,8 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/server/singleton';
-import { requireScopeAuth, requireAdminAuth, extractToken } from '@/server/auth';
+import { callerLabel, requireScopeAuth, requireAdminAuth, extractToken } from '@/server/auth';
 import { isTrustedProxy, extractClientIp } from '@/server/auth-rate-limit';
+import { isAmbiguousStashIdError } from '@/server/db';
 import type { TokenScope } from '@/server/db';
+import { isLinkError } from '@/server/knowledge/link-store';
+import { BODY_RETRY_AFTER, discardBody, isBodyRefusal, readBody } from '@/server/request-body';
+import type { BodyRefusal } from '@/server/request-body';
+import { MomentSchema } from '@/server/validation';
 
 // Canonical auth error responses. Centralised so checkScope / checkAdmin
 // cannot drift in capitalisation/punctuation (Backlog #90). Use these
@@ -40,29 +45,36 @@ function forbiddenResponse(message: string) {
   return NextResponse.json({ error: message }, { status: 403 });
 }
 
-export function checkScope(req: NextRequest, scope: TokenScope) {
-  const db = getDb();
-  const auth = requireScopeAuth(db, req, scope);
-  if (auth) return { ok: true as const };
-  const token = extractToken(req);
-  if (!token) {
-    return { ok: false as const, response: unauthenticatedResponse() };
-  }
-  return { ok: false as const, response: forbiddenResponse(FORBIDDEN_SCOPE_MESSAGE) };
+/**
+ * Every 401 and 403 for the caller goes through this: it takes the body in
+ * first, within bounds, so that the answer reaches a client that is still
+ * sending (see `discardBody`).
+ */
+export async function refuseCaller(req: Request, response: NextResponse): Promise<NextResponse> {
+  if (!(await discardBody(req, true))) response.headers.set('Connection', 'close');
+  return response;
 }
 
-export function checkAdmin(req: NextRequest) {
+/**
+ * 401 without a Bearer token, 403 with one that may not do this. Another
+ * Authorization scheme (e.g. Basic) counts as no token.
+ */
+async function denied(req: NextRequest, forbidden: string) {
+  const response = extractToken(req) ? forbiddenResponse(forbidden) : unauthenticatedResponse();
+  return { ok: false as const, response: await refuseCaller(req, response) };
+}
+
+/** `client` is the caller's name for `logAccess`; see `callerLabel` before sending it anywhere. */
+export async function checkScope(req: NextRequest, scope: TokenScope) {
   const db = getDb();
-  const auth = requireAdminAuth(db, req);
-  if (auth) return { ok: true as const };
-  // Mirror checkScope(): use extractToken() so non-Bearer Authorization
-  // schemes (e.g. Basic) are treated as "no Bearer token present" and
-  // surface 401 (Authentication required) rather than 403.
-  const token = extractToken(req);
-  if (!token) {
-    return { ok: false as const, response: unauthenticatedResponse() };
-  }
-  return { ok: false as const, response: forbiddenResponse(FORBIDDEN_ADMIN_MESSAGE) };
+  const auth = requireScopeAuth(db, req, scope);
+  if (auth) return { ok: true as const, auth, client: callerLabel(db, auth) };
+  return denied(req, FORBIDDEN_SCOPE_MESSAGE);
+}
+
+export async function checkAdmin(req: NextRequest) {
+  if (requireAdminAuth(getDb(), req)) return { ok: true as const };
+  return denied(req, FORBIDDEN_ADMIN_MESSAGE);
 }
 
 export function getAccessSource(req: NextRequest): 'ui' | 'api' {
@@ -107,7 +119,7 @@ const DECIMAL_INT_PATTERN = /^\d+$/;
 export function parsePositiveInt(value: string | null): number | undefined {
   if (!value || !DECIMAL_INT_PATTERN.test(value)) return undefined;
   const num = Number.parseInt(value, 10);
-  return Number.isInteger(num) && num > 0 ? num : undefined;
+  return Number.isSafeInteger(num) && num > 0 ? num : undefined;
 }
 
 /**
@@ -124,20 +136,112 @@ export function parsePositiveInt(value: string | null): number | undefined {
 export function parseNonNegativeInt(value: string | null): number | undefined {
   if (value === null || !DECIMAL_INT_PATTERN.test(value)) return undefined;
   const num = Number.parseInt(value, 10);
-  return Number.isInteger(num) && num >= 0 ? num : undefined;
+  return Number.isSafeInteger(num) && num >= 0 ? num : undefined;
+}
+
+/** Headers of an answer that says why a body was not read. */
+export function refusalHeaders({ status, close }: BodyRefusal): Record<string, string> {
+  return {
+    ...(status === 503 && { 'Retry-After': BODY_RETRY_AFTER }),
+    ...(close && { Connection: 'close' }),
+  };
+}
+
+export function refusedBody(refusal: BodyRefusal): NextResponse {
+  const { status, message } = refusal;
+  return NextResponse.json({ error: message }, { status, headers: refusalHeaders(refusal) });
 }
 
 /**
- * Parse and return the JSON body from a request, or an error response.
+ * Parse and return the JSON body from a request, or an error response. Call it
+ * after the token is checked; a route without that check passes a small `limit`
+ * in bytes. `ifEmpty` stands for a request without a body, otherwise a 400.
  */
 export async function parseJsonBody(
   req: NextRequest,
+  { limit, ifEmpty }: { limit?: number; ifEmpty?: unknown } = {},
 ): Promise<{ data: unknown } | { error: NextResponse }> {
   try {
-    return { data: await req.json() };
+    const body = await readBody(req, limit);
+    if (isBodyRefusal(body)) return { error: refusedBody(body) };
+    if (ifEmpty !== undefined && !body.text.trim()) return { data: ifEmpty };
+    return { data: JSON.parse(body.text) };
   } catch {
     return { error: NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 }) };
   }
+}
+
+/**
+ * The full ID behind a stash ID from a request: the ID itself or its first
+ * characters (at least 8). `null` when no stash has it, a 400 when several do.
+ */
+export function resolveStashId(id: string): { id: string | null } | { error: NextResponse } {
+  try {
+    return { id: getDb().resolveStashId(id) };
+  } catch (err) {
+    if (!isAmbiguousStashIdError(err)) throw err;
+    return { error: NextResponse.json({ error: err.message }, { status: 400 }) };
+  }
+}
+
+/**
+ * `resolveStashId` for the `/api/stashes/:id` routes: an unknown ID is a 404.
+ * Call it once per request, after `checkScope`, and use only the returned ID —
+ * the access log, the deletion audit and the backup must see the full one.
+ */
+export function requireStashId(
+  id: string,
+  notFoundMessage = 'Stash not found',
+): { id: string } | { error: NextResponse } {
+  const resolved = resolveStashId(id);
+  if ('error' in resolved) return resolved;
+  if (resolved.id === null) {
+    return { error: NextResponse.json({ error: notFoundMessage }, { status: 404 }) };
+  }
+  return { id: resolved.id };
+}
+
+/**
+ * The full IDs behind a list of full or short ones. An ID nobody has (any more)
+ * is left out, an ambiguous one is a 400.
+ */
+export function resolveStashIds(ids: string[]): { ids: string[] } | { error: NextResponse } {
+  const found = new Set<string>();
+  for (const id of ids) {
+    const resolved = resolveStashId(id);
+    if ('error' in resolved) return resolved;
+    if (resolved.id !== null) found.add(resolved.id);
+  }
+  return { ids: [...found] };
+}
+
+/** Runs a write that may store links; one that does not fit is a 400 that names it. */
+export function writeWithLinks<T>(write: () => T): { written: T } | { error: NextResponse } {
+  try {
+    return { written: write() };
+  } catch (err) {
+    if (!isLinkError(err)) throw err;
+    return { error: NextResponse.json({ error: err.message }, { status: 400 }) };
+  }
+}
+
+/**
+ * The date of a `since` parameter in stored form: a date, or `seen` for what
+ * the store was last marked as seen until. Undefined when there is none.
+ */
+export function parseSince(
+  value: string | null,
+): { since: string | undefined } | { error: NextResponse } {
+  if (value === null) return { since: undefined };
+  if (value === 'seen') return { since: getDb().knowledge.since() };
+  const parsed = MomentSchema.safeParse(value);
+  if (parsed.success) return { since: parsed.data };
+  return {
+    error: NextResponse.json(
+      { error: "Invalid 'since' value. Use an ISO 8601 date or 'seen'." },
+      { status: 400 },
+    ),
+  };
 }
 
 /**

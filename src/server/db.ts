@@ -19,6 +19,10 @@ import { SessionStore } from './stores/session-store';
 import { VersionStore } from './stores/version-store';
 import { SearchStore, tagLikePattern } from './stores/search-store';
 import { BackupStore } from './stores/backup-store';
+import { ListQuery, type FindStashesOptions, type FoundStashes } from './stores/list-query';
+import { readStoreHints, type StoreHints } from './stores/store-hints';
+import { Knowledge } from './knowledge';
+import { agentState, carryState, holdsOwnState, keptMark, withState } from './knowledge/state';
 import {
   safeParseTags,
   safeParseMetadata,
@@ -45,6 +49,7 @@ import type {
   TokenScope,
   ApiTokenListItem,
   CreateStashInput,
+  StashNotesInput,
   UpdateStashInput,
   ListStashesOptions,
   SearchStashesResult,
@@ -85,6 +90,7 @@ export type {
   ApiTokenListItem,
   CreatedApiToken,
   CreateStashInput,
+  StashNotesInput,
   UpdateStashInput,
   ListStashesOptions,
   SearchStashItem,
@@ -149,12 +155,80 @@ function importedFileFields(row: Record<string, unknown>): {
   return { content: row.content, attachment, encoding };
 }
 
+/** Characters of a stash ID that lists show and that are enough to name a stash. */
+export const SHORT_ID_LENGTH = 8;
+const UUID_LENGTH = 36;
+/** A UUID as `crypto.randomUUID()` writes it, or its start. Lets no wildcard or quote through. */
+const UUID_PREFIX_PATTERN = new RegExp(`^[0-9a-f]{${SHORT_ID_LENGTH}}[0-9a-f-]*$`);
+
+/** A short stash ID that fits more than one stash. The message is written for the caller. */
+export class AmbiguousStashIdError extends Error {
+  constructor(prefix: string) {
+    super(`Stash ID "${prefix}" is ambiguous: several stashes start with it. Use more characters.`);
+    this.name = 'AmbiguousStashIdError';
+  }
+}
+
+/**
+ * By name, not `instanceof`: the database is a singleton on `globalThis`, so in
+ * a Next.js build it can come from another route's bundle, with its own copy of
+ * the class.
+ */
+export function isAmbiguousStashIdError(err: unknown): err is AmbiguousStashIdError {
+  return err instanceof Error && err.name === 'AmbiguousStashIdError';
+}
+
+function sharedPrefixLength(a: string, b: string): number {
+  let n = 0;
+  while (n < a.length && a[n] === b[n]) n++;
+  return n;
+}
+
+/** True when another process held a lock longer than SQLite waited for it. */
+function isBusy(err: unknown): boolean {
+  return err instanceof Error && 'code' in err && String(err.code).startsWith('SQLITE_BUSY');
+}
+
+/** How long `switchToWal` tries, as long as better-sqlite3 waits for any other lock. */
+const WAL_TIMEOUT_MS = 5000;
+
+/**
+ * Two processes that open a new store at once both want to switch it to WAL.
+ * SQLite does not wait for the lock that takes, so this does.
+ */
+function switchToWal(db: Database.Database): void {
+  const giveUpAt = Date.now() + WAL_TIMEOUT_MS;
+  for (;;) {
+    try {
+      db.pragma('journal_mode = WAL');
+      return;
+    } catch (err) {
+      if (!isBusy(err) || Date.now() > giveUpAt) throw err;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+  }
+}
+
+/** True when the input holds a field that makes a new version. */
+function hasContent(input: UpdateStashInput): boolean {
+  return (
+    input.name !== undefined ||
+    input.description !== undefined ||
+    input.tags !== undefined ||
+    input.metadata !== undefined ||
+    input.files !== undefined
+  );
+}
+
 export class ClawStashDB {
+  /** Links, ties, facts, changes and the map (#860). */
+  readonly knowledge: Knowledge;
   private db: Database.Database;
   private tokens: TokenStore;
   private sessions: SessionStore;
   private versions: VersionStore;
   private search: SearchStore;
+  private list: ListQuery;
   private backup: BackupStore;
   // Fired after successful mutation transactions (create/update/delete/
   // archive/import). Used by the backup scheduler to debounce repo syncs.
@@ -178,7 +252,7 @@ export class ClawStashDB {
       assertDatabaseWritable(dir, resolvedPath);
     }
     this.db = new Database(resolvedPath);
-    this.db.pragma('journal_mode = WAL');
+    switchToWal(this.db);
     this.db.pragma('foreign_keys = ON');
     this.init();
     this.tokens = new TokenStore(this.db);
@@ -186,15 +260,21 @@ export class ClawStashDB {
     // VersionStore takes a stash-updater callback for restoreStashVersion
     // (which has to round-trip through updateStash to keep stash_files +
     // FTS sync atomic). Wired here so the store stays DB-only.
-    this.versions = new VersionStore(this.db, (id, input, createdBy) =>
-      this.updateStash(id, input, createdBy),
+    this.versions = new VersionStore(this.db, (id, input, createdBy, stateWritten) =>
+      this.writeVersion(id, input, createdBy, { stateWritten }),
     );
     // SearchStore takes a listStashes callback for the LIKE-fallback path
     // on malformed FTS5 input. listStashes still lives on ClawStashDB —
     // it touches stashes + stash_files with its own pagination / filter
     // SQL that we don't duplicate.
     this.search = new SearchStore(this.db, (options) => this.listStashes(options));
+    this.list = new ListQuery(
+      this.db,
+      (ids) => this.getFileInfoByStash(ids),
+      (id) => this.knowledge.names.get(id),
+    );
     this.backup = new BackupStore(this.db);
+    this.knowledge = new Knowledge(this.db, this);
   }
 
   setMutationListener(listener: StashMutationListener | null): void {
@@ -229,6 +309,13 @@ export class ClawStashDB {
       created_at: row.created_at as string,
       updated_at: row.updated_at as string,
     };
+  }
+
+  /** State and links of a stash, each only when there is one. */
+  private notesOf(id: string, metadata: Stash['metadata']): Pick<Stash, 'state' | 'links'> {
+    const state = agentState(metadata);
+    const links = this.knowledge.links.of(id);
+    return { ...(state && { state }), ...(links.length > 0 && { links }) };
   }
 
   /**
@@ -290,21 +377,30 @@ export class ClawStashDB {
     action: string,
     ip?: string,
     userAgent?: string,
+    /** Label of the API token that calls. */
+    client?: string,
   ): void {
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
-    this.db
-      .prepare(
-        `
-      INSERT INTO access_log (id, stash_id, source, action, timestamp, ip, user_agent)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+    try {
+      this.db
+        .prepare(
+          `
+      INSERT INTO access_log (id, stash_id, source, action, timestamp, ip, user_agent, client)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `,
-      )
-      .run(id, stashId, source, action, now, ip || null, userAgent || null);
+        )
+        .run(id, stashId, source, action, now, ip || null, userAgent || null, client || null);
 
-    if (++this.accessLogWrites >= ACCESS_LOG_PRUNE_INTERVAL) {
-      this.accessLogWrites = 0;
-      this.pruneAccessLog();
+      if (++this.accessLogWrites >= ACCESS_LOG_PRUNE_INTERVAL) {
+        this.accessLogWrites = 0;
+        this.pruneAccessLog();
+      }
+    } catch (err) {
+      // Another process has held the write lock longer than SQLite waits. The
+      // caller has its answer already, a row less in the log must not cost it.
+      if (!isBusy(err)) throw err;
+      console.error(`[DB] The database is locked, an access to stash ${stashId} is not logged`);
     }
   }
 
@@ -343,16 +439,18 @@ export class ClawStashDB {
       .all(limit) as DeletionAuditEntry[];
   }
 
-  createStash(input: CreateStashInput): Stash {
+  /** `createdBy` is the author of the links; version 1 is always by `system`. */
+  createStash(input: CreateStashInput, createdBy = 'system'): Stash {
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
     // Normalize before the transaction: base64 is canonicalized (and throws on
     // invalid input a caller bypassing Zod might send) and forces attachment.
     const inputFiles = input.files.map(normalizeFileInput);
+    const metadata = withState(input.metadata ?? {}, input.state);
 
     const insertStash = this.db.prepare(`
-      INSERT INTO stashes (id, name, description, tags, metadata, version, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO stashes (id, name, description, tags, metadata, version, created_at, updated_at, state_written)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     const insertFile = this.prepareInsertFile();
@@ -361,9 +459,10 @@ export class ClawStashDB {
       const name = input.name || '';
       const description = input.description || '';
       const tagsJson = JSON.stringify(input.tags || []);
-      const metadataJson = JSON.stringify(input.metadata || {});
+      const metadataJson = JSON.stringify(metadata);
 
-      insertStash.run(id, name, description, tagsJson, metadataJson, 1, now, now);
+      const stateWritten = input.state?.trim() || null;
+      insertStash.run(id, name, description, tagsJson, metadataJson, 1, now, now, stateWritten);
 
       const files: StashFile[] = [];
       for (let i = 0; i < inputFiles.length; i++) {
@@ -387,9 +486,11 @@ export class ClawStashDB {
         description,
         tagsJson,
         metadataJson,
+        stateWritten,
         version: 1,
         createdBy: 'system',
         createdAt: now,
+        startedAt: now,
         changeSummaryJson: '{}',
         files,
       });
@@ -400,27 +501,84 @@ export class ClawStashDB {
       // relations or a missing FTS row.
       this.updateStashRelations(id, input.tags || []);
       this.syncFtsIndex(id);
+      if (input.links) this.knowledge.links.set(id, input.links, createdBy);
 
       return files;
     });
 
     const files = transaction();
 
-    this.fireMutation({ action: 'create', stashId: id, name: input.name || '' });
-
-    return {
+    const stash: Stash = {
       id,
       name: input.name || '',
       description: input.description || '',
       tags: input.tags || [],
-      metadata: input.metadata || {},
+      metadata,
       version: 1,
       archived: false,
       backup_enabled: true,
       created_at: now,
       updated_at: now,
+      ...this.notesOf(id, metadata),
       files,
     };
+    this.knowledge.wrote(id, stash);
+    this.fireMutation({ action: 'create', stashId: id, name: stash.name });
+    return stash;
+  }
+
+  /**
+   * The full stash ID behind an ID or the start of one; `null` when there is
+   * no such stash. Throws `AmbiguousStashIdError` when a prefix fits several.
+   *
+   * Callers at the edge (REST route, MCP tool) resolve once per request, so
+   * everything below them works with full IDs only.
+   *
+   * Prefixes work for UUIDs, the only IDs ClawStash issues. An import can bring
+   * other ones ("note-1" beside "note-10"); those are taken whole, or a second
+   * delete of "note-1" would hit its neighbour.
+   */
+  resolveStashId(idOrPrefix: string): string | null {
+    if (this.stashExists(idOrPrefix)) return idOrPrefix;
+    if (!UUID_PREFIX_PATTERN.test(idOrPrefix)) return null;
+    // A range on the primary key, not LIKE: every ID that starts with the
+    // prefix sorts directly behind it. Two rows are enough to know it is not
+    // unique.
+    const rows = this.db
+      .prepare(
+        `SELECT id FROM stashes
+         WHERE id > @prefix AND id < @end AND length(id) = @length
+         ORDER BY id LIMIT 2`,
+      )
+      .all({ prefix: idOrPrefix, end: `${idOrPrefix}\u{10FFFF}`, length: UUID_LENGTH }) as {
+      id: string;
+    }[];
+    if (rows.length > 1) throw new AmbiguousStashIdError(idOrPrefix);
+    return rows[0]?.id ?? null;
+  }
+
+  /**
+   * The form of each ID that lists show: its first `SHORT_ID_LENGTH`
+   * characters, more where another stash of the store starts with the same
+   * ones. `resolveStashId` takes every one of them back to its stash.
+   */
+  shortStashIds(ids: string[]): Map<string, string> {
+    // In sorted order the closest relatives of an ID are its two neighbours.
+    const before = this.db
+      .prepare('SELECT id FROM stashes WHERE id < ? ORDER BY id DESC LIMIT 1')
+      .pluck();
+    const after = this.db
+      .prepare('SELECT id FROM stashes WHERE id > ? ORDER BY id LIMIT 1')
+      .pluck();
+    return new Map(
+      ids.map((id) => {
+        if (id.length !== UUID_LENGTH || !UUID_PREFIX_PATTERN.test(id)) return [id, id];
+        const shared = [before.get(id), after.get(id)].map((other) =>
+          sharedPrefixLength(id, (other as string | undefined) ?? ''),
+        );
+        return [id, id.slice(0, Math.max(SHORT_ID_LENGTH, ...shared.map((n) => n + 1)))];
+      }),
+    );
   }
 
   stashExists(id: string): boolean {
@@ -439,7 +597,8 @@ export class ClawStashDB {
         .all(id) as Record<string, unknown>[]
     ).map(rowToStashFile);
 
-    return { ...this.rowToStash(row), files };
+    const stash = this.rowToStash(row);
+    return { ...stash, ...this.notesOf(id, stash.metadata), files };
   }
 
   getStashMeta(id: string): StashMeta | null {
@@ -456,7 +615,8 @@ export class ClawStashDB {
     ).map(rowToFileInfo);
 
     const total_size = files.reduce((sum, f) => sum + f.size, 0);
-    return { ...this.rowToStash(row), total_size, files };
+    const stash = this.rowToStash(row);
+    return { ...stash, total_size, ...this.notesOf(id, stash.metadata), files };
   }
 
   getStashFile(stashId: string, filename: string): StashFile | null {
@@ -520,6 +680,11 @@ export class ClawStashDB {
     return { stashes, total: countRow.count };
   }
 
+  /** The list with more filters, orders and stable paging; `listStashes` stays as it was. */
+  findStashes(options: FindStashesOptions): FoundStashes {
+    return this.list.find(options);
+  }
+
   // === FTS5 Full-Text Search ===
   // Delegated to SearchStore (src/server/stores/search-store.ts).
 
@@ -543,34 +708,67 @@ export class ClawStashDB {
   }
 
   updateStash(id: string, input: UpdateStashInput, createdBy = 'system'): Stash | null {
-    const existing = this.getStash(id);
-    if (!existing) return null;
+    // State, links and flags alone make no new version, nor does an empty input.
+    if (!hasContent(input)) return this.setStashNotes(id, input, createdBy)?.stash ?? null;
+    return this.writeVersion(id, input, createdBy);
+  }
 
-    const now = new Date().toISOString();
-    const newVersion = existing.version + 1;
+  private stateWritten(id: string): string | null {
+    return this.db.prepare('SELECT state_written FROM stashes WHERE id = ?').pluck().get(id) as
+      string | null;
+  }
+
+  /** `restored` marks a restore: it takes the metadata exactly, also what they lack. */
+  private writeVersion(
+    id: string,
+    input: UpdateStashInput,
+    createdBy: string,
+    restored?: { stateWritten: string | null },
+  ): Stash | null {
     // Normalize before the transaction (see createStash).
     const inputFiles = input.files?.map(normalizeFileInput);
 
-    // Compute change summary
-    const changeSummary: Record<string, unknown> = {};
-    if (input.name !== undefined && input.name !== existing.name) changeSummary.name = true;
-    if (input.description !== undefined && input.description !== existing.description)
-      changeSummary.description = true;
-    if (input.tags !== undefined) {
-      const oldTags = new Set(existing.tags);
-      const newTags = new Set(input.tags);
-      const added = input.tags.filter((t) => !oldTags.has(t));
-      const removed = existing.tags.filter((t) => !newTags.has(t));
-      if (added.length || removed.length) {
-        changeSummary.tags = true;
-        changeSummary.tags_added = added;
-        changeSummary.tags_removed = removed;
-      }
-    }
-    if (input.files !== undefined) changeSummary.files = true;
-    if (input.metadata !== undefined) changeSummary.metadata = true;
+    const transaction = this.db.transaction((): boolean => {
+      // Read under the write lock: what another process stored while this one
+      // waited for it belongs into the history as well.
+      const existing = this.getStash(id);
+      if (!existing) return false;
 
-    const transaction = this.db.transaction(() => {
+      const now = new Date().toISOString();
+      const newVersion = existing.version + 1;
+      const stateWritten = keptMark(existing.metadata, this.stateWritten(id));
+      // Undefined when neither `metadata` nor a changed `state` came in.
+      const given =
+        input.metadata && input.state === undefined && !restored
+          ? carryState(input.metadata, existing.metadata, stateWritten)
+          : input.metadata;
+      const kept = withState(given ?? existing.metadata, input.state);
+      const metadata = kept === existing.metadata ? undefined : kept;
+      const written = restored
+        ? restored.stateWritten
+        : input.state === undefined
+          ? stateWritten
+          : input.state.trim() || null;
+
+      // Compute change summary
+      const changeSummary: Record<string, unknown> = {};
+      if (input.name !== undefined && input.name !== existing.name) changeSummary.name = true;
+      if (input.description !== undefined && input.description !== existing.description)
+        changeSummary.description = true;
+      if (input.tags !== undefined) {
+        const oldTags = new Set(existing.tags);
+        const newTags = new Set(input.tags);
+        const added = input.tags.filter((t) => !oldTags.has(t));
+        const removed = existing.tags.filter((t) => !newTags.has(t));
+        if (added.length || removed.length) {
+          changeSummary.tags = true;
+          changeSummary.tags_added = added;
+          changeSummary.tags_removed = removed;
+        }
+      }
+      if (input.files !== undefined) changeSummary.files = true;
+      if (metadata !== undefined) changeSummary.metadata = true;
+
       // Snapshot current state into stash_versions before applying changes
       // Skip if this version was already recorded (e.g. v1 stored during creation)
       const existingVersionRecord = this.db
@@ -586,17 +784,19 @@ export class ClawStashDB {
           description: existing.description,
           tagsJson: JSON.stringify(existing.tags),
           metadataJson: JSON.stringify(existing.metadata),
+          stateWritten,
           version: existing.version,
           createdBy,
           createdAt: now,
+          startedAt: existing.updated_at,
           changeSummaryJson: JSON.stringify(changeSummary),
           files: existing.files,
         });
       }
 
       // Apply the update
-      const updates: string[] = ['updated_at = ?', 'version = ?'];
-      const params: unknown[] = [now, newVersion];
+      const updates: string[] = ['updated_at = ?', 'version = ?', 'state_written = ?'];
+      const params: unknown[] = [now, newVersion, keptMark(kept, written)];
 
       if (input.name !== undefined) {
         updates.push('name = ?');
@@ -610,9 +810,9 @@ export class ClawStashDB {
         updates.push('tags = ?');
         params.push(JSON.stringify(input.tags));
       }
-      if (input.metadata !== undefined) {
+      if (metadata !== undefined) {
         updates.push('metadata = ?');
-        params.push(JSON.stringify(input.metadata));
+        params.push(JSON.stringify(metadata));
       }
       // Allow `archived` to be flipped inside the same transaction so the
       // route handler can apply archive + content changes atomically (a
@@ -624,6 +824,11 @@ export class ClawStashDB {
       if (input.backup_enabled !== undefined) {
         updates.push('backup_enabled = ?');
         params.push(input.backup_enabled ? 1 : 0);
+      }
+      const names = inputFiles && new Set(inputFiles.map((f) => f.filename));
+      if (names && existing.files.some((f) => !names.has(f.filename))) {
+        updates.push('files_removed_at = ?');
+        params.push(now);
       }
 
       params.push(id);
@@ -655,12 +860,16 @@ export class ClawStashDB {
       const finalTags = input.tags !== undefined ? input.tags : existing.tags;
       this.updateStashRelations(id, finalTags);
       this.syncFtsIndex(id);
+      if (input.links) this.knowledge.links.set(id, input.links, createdBy);
+      return true;
     });
 
-    transaction();
+    if (!transaction.immediate()) return null;
 
     const updated = this.getStash(id);
     if (updated) {
+      // Inside a restore nothing is committed yet; `restoreStashVersion` calls it.
+      if (!this.db.inTransaction) this.knowledge.wrote(id, updated);
       this.fireMutation({ action: 'update', stashId: id, name: updated.name });
     }
     return updated;
@@ -678,7 +887,9 @@ export class ClawStashDB {
     // Wrap the row delete + FTS cleanup + audit record so a mid-operation
     // failure does not leave the FTS index pointing at a stash row that no
     // longer exists, and the audit row is written iff the delete happened.
+    let unlinked: { id: string; name: string }[] = [];
     const tx = this.db.transaction((stashId: string) => {
+      unlinked = this.knowledge.links.sourcesOf(stashId);
       const result = this.db.prepare('DELETE FROM stashes WHERE id = ?').run(stashId);
       if (result.changes > 0) {
         this.removeFtsIndex(stashId);
@@ -701,9 +912,15 @@ export class ClawStashDB {
       }
       return result.changes > 0;
     });
-    const deleted = tx(id);
+    const deleted = tx.immediate(id);
     if (deleted) {
-      this.fireMutation({ action: 'delete', stashId: id, name: existing?.name || '' });
+      this.knowledge.wrote(id);
+      this.fireMutation({
+        action: 'delete',
+        stashId: id,
+        name: existing?.name || '',
+        ...(unlinked.length > 0 && { unlinked }),
+      });
     }
     return deleted;
   }
@@ -720,74 +937,99 @@ export class ClawStashDB {
       this.db.prepare('UPDATE stashes SET archived = ? WHERE id = ?').run(flag, stashId);
       return true;
     });
-    const ok = tx(id, archived ? 1 : 0);
+    const ok = tx.immediate(id, archived ? 1 : 0);
     if (!ok) return null;
     const stash = this.getStash(id);
     if (stash) {
+      this.knowledge.kick();
       this.fireMutation({ action: 'update', stashId: id, name: stash.name });
     }
     return stash;
   }
 
   /**
-   * Flip the per-stash backup opt-out flag. Mirrors archiveStash(): no
-   * version snapshot — the flag is sync bookkeeping, not stash content.
-   * Turning it off makes the next sync remove the stash from the backup
-   * repo (subject to the configured delete mode); turning it on re-adds it.
+   * Store state, links and flags in one transaction without a new version:
+   * `version`, `updated_at`, file dates and the search index stay as they are.
+   * Returns null if the stash does not exist. Throws `LinkError` when a link
+   * does not fit, with nothing stored.
+   *
+   * `changed` is the access-log action for the caller to write: `state`, or
+   * `links` when only they changed, or null when both were stored already. Then
+   * no mutation event is fired either, unless a flag came along (setting a flag
+   * always fires, as in `archiveStash`).
+   *
+   * One exception makes a version (`changed` is `update`): a state that replaces
+   * or removes what no `state` write put into `metadata.state`. That is a field
+   * of the user and has to stay in the history.
    */
-  setStashBackupEnabled(id: string, enabled: boolean): Stash | null {
-    const tx = this.db.transaction((stashId: string, flag: number): boolean => {
-      const exists = this.db.prepare('SELECT 1 FROM stashes WHERE id = ?').get(stashId);
-      if (!exists) return false;
-      this.db.prepare('UPDATE stashes SET backup_enabled = ? WHERE id = ?').run(flag, stashId);
-      return true;
-    });
-    const ok = tx(id, enabled ? 1 : 0);
-    if (!ok) return null;
-    const stash = this.getStash(id);
-    if (stash) {
-      this.fireMutation({ action: 'update', stashId: id, name: stash.name });
-    }
-    return stash;
-  }
-
-  /**
-   * Flip the `archived` and/or `backup_enabled` flags together in a SINGLE
-   * transaction, without a version snapshot. Use this for the PATCH flag-only
-   * fast-path when both flags arrive at once: calling archiveStash() then
-   * setStashBackupEnabled() would run two independent transactions, so a crash
-   * (or concurrent DELETE) between them could leave one flag flipped and the
-   * other not (BACKLOG #114). Pass only the flags you want to change; omit a
-   * field to leave it untouched. Returns null if the stash does not exist or no
-   * flag was supplied (nothing to do). Fires a single `update` mutation event,
-   * matching the single-flag methods (one logical mutation per call).
-   */
-  setStashFlags(id: string, flags: { archived?: boolean; backup_enabled?: boolean }): Stash | null {
+  setStashNotes(
+    id: string,
+    input: StashNotesInput,
+    createdBy = 'system',
+  ): { stash: Stash; changed: 'state' | 'links' | 'update' | null } | null {
     const sets: string[] = [];
-    const values: number[] = [];
-    if (flags.archived !== undefined) {
+    const values: (number | string | null)[] = [];
+    if (input.archived !== undefined) {
       sets.push('archived = ?');
-      values.push(flags.archived ? 1 : 0);
+      values.push(input.archived ? 1 : 0);
     }
-    if (flags.backup_enabled !== undefined) {
+    if (input.backup_enabled !== undefined) {
       sets.push('backup_enabled = ?');
-      values.push(flags.backup_enabled ? 1 : 0);
+      values.push(input.backup_enabled ? 1 : 0);
     }
-    if (sets.length === 0) return null;
+    const flagged = sets.length > 0;
 
-    const tx = this.db.transaction((stashId: string): boolean => {
-      const exists = this.db.prepare('SELECT 1 FROM stashes WHERE id = ?').get(stashId);
-      if (!exists) return false;
-      this.db.prepare(`UPDATE stashes SET ${sets.join(', ')} WHERE id = ?`).run(...values, stashId);
-      return true;
+    const tx = this.db.transaction(() => {
+      const row = this.db
+        .prepare('SELECT metadata, state_written FROM stashes WHERE id = ?')
+        .get(id) as { metadata: string; state_written: string | null } | undefined;
+      if (!row) return null;
+      const existing = safeParseMetadata(row.metadata);
+
+      const metadata = withState(existing, input.state);
+      const state = metadata !== existing;
+      if (state && holdsOwnState(existing, row.state_written)) return 'own';
+      if (state) {
+        sets.push('metadata = ?');
+        values.push(JSON.stringify(metadata));
+      }
+      // Also when `metadata.state` said the same already: now it is a state.
+      if (input.state !== undefined) {
+        sets.push('state_written = ?');
+        values.push(input.state.trim() || null);
+      }
+      if (sets.length > 0) {
+        this.db.prepare(`UPDATE stashes SET ${sets.join(', ')} WHERE id = ?`).run(...values, id);
+      }
+      if (input.state !== undefined) {
+        // Version 1 has its row from the creation on. Left as it is, that row
+        // would lose this state with the next version.
+        this.db
+          .prepare(
+            `UPDATE stash_versions SET (metadata, state_written) =
+               (SELECT metadata, state_written FROM stashes WHERE id = @id)
+             WHERE stash_id = @id AND version = (SELECT version FROM stashes WHERE id = @id)`,
+          )
+          .run({ id });
+      }
+      const links = input.links ? this.knowledge.links.set(id, input.links, createdBy) : false;
+      return { state, links };
     });
-    const ok = tx(id);
-    if (!ok) return null;
+    const written = tx.immediate();
+    if (!written) return null;
+    if (written === 'own') {
+      const updated = this.writeVersion(id, input, createdBy);
+      return updated && { stash: updated, changed: 'update' };
+    }
     const stash = this.getStash(id);
-    if (stash) {
+    if (!stash) return null;
+
+    const changed = written.state ? 'state' : written.links ? 'links' : null;
+    if (changed || flagged) {
+      this.knowledge.kick();
       this.fireMutation({ action: 'update', stashId: id, name: stash.name });
     }
-    return stash;
+    return { stash, changed };
   }
 
   getAllTags(options?: { includeArchived?: boolean }): { tag: string; count: number }[] {
@@ -1099,7 +1341,7 @@ export class ClawStashDB {
         }
       }
     });
-    rebuild();
+    rebuild.immediate();
   }
 
   // === Stash Graph ===
@@ -1135,7 +1377,7 @@ export class ClawStashDB {
     // and the tag list (listStashes / getAllTags both hide archived unless
     // asked). Archived stashes used to appear here with no visual distinction
     // and no way to filter them out, so node counts disagreed with the
-    // sidebar. Opt back in with { include_archived: true }. BACKLOG #140.
+    // list. Opt back in with { include_archived: true }. BACKLOG #140.
     if (!include_archived) {
       conditions.push('s.archived = 0');
     }
@@ -1400,6 +1642,11 @@ export class ClawStashDB {
     return { totalStashes, totalFiles, totalBytes, topLanguages: langRows };
   }
 
+  /** Apart from `getStats`, which the health check and an MCP tool answer with. */
+  getStoreHints(): StoreHints {
+    return readStoreHints(this.db);
+  }
+
   // === Version History ===
   // Delegated to VersionStore (src/server/stores/version-store.ts).
 
@@ -1415,12 +1662,14 @@ export class ClawStashDB {
   }
 
   restoreStashVersion(stashId: string, version: number, createdBy = 'system'): Stash | null {
-    return this.versions.restoreStashVersion(
+    const stash = this.versions.restoreStashVersion(
       stashId,
       version,
       (id) => this.getStash(id),
       createdBy,
     );
+    if (stash) this.knowledge.wrote(stashId, stash);
+    return stash;
   }
 
   // === API Token Management ===
@@ -1436,6 +1685,10 @@ export class ClawStashDB {
 
   deleteApiToken(id: string): boolean {
     return this.tokens.deleteApiToken(id);
+  }
+
+  apiTokenLabel(id: string): string {
+    return this.tokens.labelOf(id);
   }
 
   validateApiToken(token: string) {
@@ -1468,6 +1721,8 @@ export class ClawStashDB {
     stash_files: Record<string, unknown>[];
     stash_versions: Record<string, unknown>[];
     stash_version_files: Record<string, unknown>[];
+    stash_links: Record<string, unknown>[];
+    map_places: Record<string, unknown>[];
   } {
     const stashes = this.db.prepare('SELECT * FROM stashes').all() as Record<string, unknown>[];
     const stash_files = this.db.prepare('SELECT * FROM stash_files').all() as Record<
@@ -1481,7 +1736,15 @@ export class ClawStashDB {
     const stash_version_files = this.db
       .prepare('SELECT * FROM stash_version_files')
       .all() as Record<string, unknown>[];
-    return { stashes, stash_files, stash_versions, stash_version_files };
+    const stash_links = this.db.prepare('SELECT * FROM stash_links').all() as Record<
+      string,
+      unknown
+    >[];
+    const map_places = this.db.prepare('SELECT * FROM map_places').all() as Record<
+      string,
+      unknown
+    >[];
+    return { stashes, stash_files, stash_versions, stash_version_files, stash_links, map_places };
   }
 
   /**
@@ -1489,8 +1752,13 @@ export class ClawStashDB {
    *
    * Wipes (in order): `stash_version_files`, `stash_versions`, `access_log`,
    * `stash_files`, `stashes`, `stash_relations` (if present),
-   * `stashes_fts` (if present). Reinserts the supplied records and rebuilds
-   * the FTS index and stash-relations table.
+   * `stashes_fts` (if present). Links, map places and the knowledge index go
+   * with the stashes by cascade. Reinserts the supplied records and rebuilds
+   * the FTS index and stash-relations table; the knowledge index is left to its
+   * builder.
+   *
+   * Links and places are optional (older exports have none) and expected to be
+   * checked: `import-knowledge.ts` skips and counts the rows that do not fit.
    *
    * **Auth tables are preserved on purpose**: `admin_sessions` and
    * `api_tokens` are NOT cleared. This means:
@@ -1509,6 +1777,8 @@ export class ClawStashDB {
     stash_files: Record<string, unknown>[];
     stash_versions?: Record<string, unknown>[];
     stash_version_files?: Record<string, unknown>[];
+    stash_links?: Record<string, unknown>[];
+    map_places?: Record<string, unknown>[];
   }): { stashes: number; files: number; versions: number; versionFiles: number } {
     const tx = this.db.transaction(() => {
       // Clear existing data (order matters for foreign keys)
@@ -1533,17 +1803,24 @@ export class ClawStashDB {
 
       // Prepare statements once outside loops for performance
       const insertStash = this.db.prepare(`
-        INSERT INTO stashes (id, name, description, tags, metadata, version, archived, backup_enabled, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO stashes (id, name, description, tags, metadata, version, archived, backup_enabled, created_at, updated_at, state_written, files_removed_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       const insertFile = this.db.prepare(`
         INSERT INTO stash_files (id, stash_id, filename, content, language, sort_order, attachment, encoding, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
       const insertVersion = this.db.prepare(`
-        INSERT INTO stash_versions (id, stash_id, name, description, tags, metadata, version, created_by, created_at, change_summary)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO stash_versions (id, stash_id, name, description, tags, metadata, version, created_by, created_at, change_summary, started_at, state_written)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `);
+      const insertLink = this.db.prepare(`
+        INSERT INTO stash_links (stash_id, target_id, kind, created_by, created_at)
+        VALUES (?, ?, ?, ?, ?)
+      `);
+      const insertPlace = this.db.prepare(
+        'INSERT INTO map_places (stash_id, cell, placed_at) VALUES (?, ?, ?)',
+      );
       const insertVersionFile = this.db.prepare(`
         INSERT INTO stash_version_files (id, version_id, filename, content, language, sort_order, attachment, encoding)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -1573,6 +1850,8 @@ export class ClawStashDB {
           backupFlag,
           s.created_at,
           s.updated_at,
+          s.state_written ?? null,
+          s.files_removed_at ?? null,
         );
         stashCount++;
       }
@@ -1610,6 +1889,8 @@ export class ClawStashDB {
             v.created_by,
             v.created_at,
             v.change_summary ?? '{}',
+            v.started_at ?? null,
+            v.state_written ?? null,
           );
           versionCount++;
         }
@@ -1632,6 +1913,11 @@ export class ClawStashDB {
           versionFileCount++;
         }
       }
+
+      for (const l of data.stash_links ?? []) {
+        insertLink.run(l.stash_id, l.target_id, l.kind, l.created_by ?? '', l.created_at);
+      }
+      for (const p of data.map_places ?? []) insertPlace.run(p.stash_id, p.cell, p.placed_at);
 
       return {
         stashes: stashCount,
@@ -1658,6 +1944,7 @@ export class ClawStashDB {
     } catch (err) {
       console.error('[clawstash] rebuildStashRelations failed after import:', err);
     }
+    this.knowledge.reset();
     this.fireMutation({ action: 'import' });
     return result;
   }

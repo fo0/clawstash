@@ -1,8 +1,8 @@
 /**
- * Next.js instrumentation hook — runs once when the server boots (dev,
- * `next start`, and standalone output alike). Used to start the GitHub
- * backup scheduler so scheduled syncs run even when no request ever
- * arrives. Refs #108.
+ * Next.js instrumentation hook — runs when the server boots (dev, `next start`,
+ * and standalone output alike), never during `next build`. Used to start what
+ * works without a request: the GitHub backup scheduler (refs #108), and the
+ * builder of index, ties and map (refs #860).
  */
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return;
@@ -19,5 +19,13 @@ export async function register(): Promise<void> {
   } catch (err) {
     // Backup must never prevent the app from booting.
     console.error('[backup] scheduler init failed:', err);
+  }
+  try {
+    const { getDb } = await import('./server/singleton');
+    const { startBuilder } = await import('./server/knowledge/builder');
+    startBuilder(getDb());
+  } catch (err) {
+    // Without it the app works from what is built already.
+    console.error('[knowledge] builder init failed:', err);
   }
 }

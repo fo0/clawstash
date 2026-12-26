@@ -1,0 +1,255 @@
+/* One stash: head, tabs and the sheet. The text on it and its foot are in `page.css`,
+   what belongs to the stash below it in `band.css`. */
+.sp {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 12px 10px;
+}
+
+/* A text from right to left keeps its beginning when it is cut, and stays in its column. */
+.sp .t-cut[dir='auto'] {
+  text-align: left;
+}
+
+/* === Head: one line === */
+.sp-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+}
+.sp-head > .t-ib {
+  flex: none;
+}
+.sp-name {
+  display: flex;
+  flex: 0 1 auto;
+  gap: 8px;
+  align-items: baseline;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 23px;
+  line-height: 1.3;
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+}
+.sp-name > b {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 800;
+  text-overflow: ellipsis;
+}
+.sp-name > span {
+  overflow: hidden;
+  color: var(--t-muted);
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+}
+.sp-badge {
+  flex: none;
+  max-width: 260px;
+  padding: 0 7px;
+  overflow: hidden;
+  border: 1px solid var(--t-faint);
+  border-radius: var(--t-r);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+a.sp-badge:hover {
+  border-color: var(--t-text);
+}
+/* What is true now: takes what is left of the line, the name goes first. */
+.sp-says {
+  flex: 1 1 0;
+  min-width: 60px;
+  margin-left: 6px;
+  color: var(--t-muted);
+  font-size: 13.5px;
+}
+.sp-age {
+  flex: none;
+}
+
+/* === Tabs and files === */
+.sp-tabs {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 36px;
+}
+.sp-tab-row {
+  display: flex;
+  flex: none;
+  max-width: 100%;
+  height: 100%;
+}
+.sp-tab {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  padding: 0 15px;
+  border-radius: 4px 4px 0 0;
+  color: var(--t-muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.sp-tab:hover {
+  color: var(--t-text);
+}
+.sp-tab.on {
+  background: var(--t-raise);
+  color: var(--t-text);
+  font-weight: 700;
+}
+/* What the band shows where there is room for it. */
+.sp-tab.sp-instead:not(.on) {
+  display: none;
+}
+@media (height < 480px) {
+  .sp-tab.sp-instead:not(.on) {
+    display: flex;
+  }
+}
+.sp-tab:focus-visible {
+  outline-offset: -3px;
+}
+.sp-tab > small {
+  color: var(--t-faint);
+  font-size: 13px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.sp-files {
+  flex: 1;
+  min-width: 0;
+  margin-left: 14px;
+  overflow: hidden;
+}
+.sp-chips {
+  display: flex;
+  width: max-content;
+}
+.sp-chip {
+  flex: none;
+  max-width: 260px;
+  height: 32px;
+  padding: 0 9px;
+  overflow: hidden;
+  color: var(--t-faint);
+  font-size: 13.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sp-chip:is(:hover, .on) {
+  color: var(--t-text);
+}
+.sp-chip:focus-visible {
+  outline-offset: -2px;
+}
+.sp-file-pick {
+  max-width: min(100%, 340px);
+}
+.sp-file-pick > small {
+  color: var(--t-faint);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.sp-file-item {
+  max-width: 460px;
+}
+
+/* === The sheet === */
+.sp-sheet {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 0 3px 3px 3px;
+  background: var(--t-raise);
+}
+.sp.big > .sp-sheet {
+  position: fixed;
+  z-index: 25;
+  inset: 0;
+  border-radius: 0;
+}
+.sp-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* === Narrow and phone === */
+@container app (width < 840px) {
+  .sp-says {
+    display: none;
+  }
+  .sp-age {
+    margin-left: auto;
+  }
+}
+@container app (width < 700px) {
+  .sp {
+    padding: 0;
+  }
+  .sp-head {
+    gap: 0;
+    height: auto;
+    min-height: 48px;
+    padding: 2px 4px;
+  }
+  .sp-name {
+    display: -webkit-box;
+    flex: 1;
+    font-size: 18px;
+    line-height: 1.2;
+    white-space: normal;
+    height: 44px;
+    -webkit-box-orient: vertical;
+    -webkit-box-pack: center;
+    -webkit-line-clamp: 2;
+  }
+  .sp-name > :is(b, span) {
+    letter-spacing: -0.02em;
+    overflow-wrap: anywhere;
+  }
+  .sp-tabs {
+    flex-wrap: wrap;
+    height: auto;
+  }
+  .sp-files {
+    flex: 1 0 100%;
+    margin: 0;
+    padding: 2px 6px 0;
+    background: var(--t-raise);
+  }
+  .sp-file-pick {
+    max-width: 100%;
+  }
+  /* All six within the reach of the thumb; the numbers stand in the tabs themselves. */
+  .sp-tab {
+    gap: 4px;
+    padding: 0 5px;
+    font-size: 13.5px;
+  }
+  .sp-tab-row {
+    flex: 1 0 100%;
+    height: 44px;
+    justify-content: space-between;
+    padding: 0 3px;
+  }
+  .sp-sheet {
+    border-radius: 0;
+  }
+}

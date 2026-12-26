@@ -1,12 +1,5 @@
-'use client';
-
-import App from '../../App';
-import ErrorBoundary from '../../components/ErrorBoundary';
+import Gui from '../Gui';
 
 export default function CatchAllPage() {
-  return (
-    <ErrorBoundary>
-      <App />
-    </ErrorBoundary>
-  );
+  return <Gui />;
 }

@@ -1,0 +1,163 @@
+/* TagCombobox and MetadataEditor keep their class names; here they get the tokens. */
+.ed-field :is(.tag-combobox, .metadata-editor) {
+  --accent-orange: var(--t-del);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ed-field .tag-combobox-tags {
+  order: -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ed-field .tag-combobox-tag {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 26px;
+  padding-left: 9px;
+  border-radius: var(--t-r);
+  background: var(--t-raise3);
+  font-size: 13px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.ed-field .tag-combobox-tag-remove {
+  width: 26px;
+  height: 26px;
+  color: var(--t-muted);
+  font-size: 15px;
+  text-align: center;
+}
+.ed-field .tag-combobox-tag-remove:hover {
+  color: var(--t-text);
+}
+.ed-field :is(.tag-combobox-input, .form-input) {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--t-line);
+  border-radius: var(--t-r);
+  background: var(--t-ground);
+  font-size: 13.5px;
+}
+.ed-field :is(.tag-combobox-input, .form-input):hover {
+  border-color: var(--t-faint);
+}
+.ed-field :is(.tag-combobox-input, .form-input):focus {
+  outline: 2px solid var(--t-ink);
+  outline-offset: -1px;
+}
+.ed-field [aria-invalid='true'] {
+  border-color: var(--t-del);
+}
+.ed-field .tag-combobox-dropdown {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  right: 0;
+  left: 0;
+  max-height: 300px;
+  padding: 6px;
+  overflow: auto;
+  border: 1px solid var(--t-line);
+  border-radius: var(--t-r2);
+  background: var(--t-raise);
+  box-shadow: 0 12px 32px var(--t-shade);
+  scrollbar-width: thin;
+}
+.ed-field .tag-combobox-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: var(--t-r);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.ed-field .tag-combobox-option:is(:hover, .active) {
+  background: var(--t-raise3);
+}
+.ed-field .tag-combobox-count {
+  color: var(--t-faint);
+  font-size: 12.5px;
+}
+.ed-field .metadata-entries {
+  display: grid;
+  gap: 6px;
+}
+.ed-field .metadata-entry-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ed-field .metadata-key-input {
+  flex: 0 1 38%;
+  color: var(--t-muted);
+}
+.ed-field .metadata-value-input {
+  flex: 1;
+}
+.ed-field .metadata-value-type {
+  flex: none;
+  color: var(--t-faint);
+  font-size: 12.5px;
+}
+.ed-field .metadata-add-row {
+  position: relative;
+  display: flex;
+  gap: 6px;
+}
+.ed-field .btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--t-r);
+  color: var(--t-muted);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.ed-field .btn:hover {
+  background: var(--t-raise3);
+  color: var(--t-text);
+}
+.ed-field .btn-secondary {
+  border: 1px solid var(--t-line);
+  color: var(--t-text);
+}
+.ed-field .btn-remove {
+  width: 32px;
+  padding: 0;
+}
+.ed-field .metadata-show-more {
+  justify-self: start;
+}
+/* Prism in the text: code within a sentence steps back, else a page of names shouts. */
+.ed-paint .ed-line .token.code-snippet {
+  color: var(--t-muted);
+  font-weight: 400;
+}
+
+@container app (width < 700px) {
+  .ed-field :is(.tag-combobox-input, .form-input) {
+    height: 44px;
+    font-size: 16px;
+  }
+  .ed-field :is(.btn, .tag-combobox-option, .tag-combobox-tag) {
+    min-height: 44px;
+  }
+  .ed-field :is(.btn-remove, .tag-combobox-tag-remove) {
+    width: 44px;
+    height: 44px;
+  }
+}
