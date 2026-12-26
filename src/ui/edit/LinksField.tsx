@@ -52,7 +52,8 @@ export function LinksField({ links, self, onChange }: Props) {
 
   const add = (hit: { id: string; name: string } | undefined) => {
     if (!hit) return;
-    const others = links.filter((it) => !(it.to === hit.id && it.as === kind));
+    // One link leads to a stash: another kind takes the place of the first.
+    const others = links.filter((it) => it.to !== hit.id);
     onChange([...others, { to: hit.id, as: kind, name: hit.name || 'Untitled' }]);
     setText('');
     setFound([]);

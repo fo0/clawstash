@@ -1,0 +1,51 @@
+/* The tab Source: one file as it is stored. */
+.sd-source {
+  flex: 1;
+}
+.sd-source:focus-visible {
+  outline-offset: -2px;
+}
+.sd-text {
+  min-width: 100%;
+  width: max-content;
+  padding: 18px 10px 24px;
+}
+.sd-text:has(.in-wrap),
+.sd-text:not(:has(.in-lines)) {
+  width: auto;
+}
+.sd-text:not(:has(.in-lines)) {
+  padding: 22px 32px;
+}
+/* The box scrolls both ways, so the bar at its lower edge is always in reach. */
+.sd-text .in-lines {
+  overflow: visible;
+}
+.sd-text .in-n {
+  position: sticky;
+  left: 0;
+  margin-right: 0;
+  padding-right: 18px;
+  box-sizing: content-box;
+  background: var(--t-raise);
+  cursor: pointer;
+}
+.sd-text .in-n:hover {
+  color: var(--t-text);
+}
+.sd-text .in-focus > .in-n {
+  background: var(--in-at);
+  color: var(--t-text);
+}
+.sd-facts {
+  padding-left: 22px;
+}
+
+@container app (width < 700px) {
+  .sd-text {
+    padding: 14px 0 24px;
+  }
+  .sd-text:not(:has(.in-lines)) {
+    padding: 16px;
+  }
+}

@@ -1,0 +1,98 @@
+/* === All that belong together === */
+.sd-belongs {
+  flex: 1;
+  padding: 16px 20px;
+}
+.sd-other {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) minmax(0, 5fr) 96px;
+  gap: 24px;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--t-r);
+}
+.sd-belongs > li + li {
+  margin-top: 2px;
+}
+.sd-other:hover {
+  background: var(--t-raise2);
+}
+.sd-other > b {
+  font-size: 15px;
+  font-weight: 700;
+}
+.sd-other > small,
+.sd-says {
+  color: var(--t-muted);
+  font-size: 13.5px;
+}
+.sd-says {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sd-other > em {
+  color: var(--t-faint);
+  font-size: 13px;
+  font-style: normal;
+  text-align: right;
+  white-space: nowrap;
+}
+.sd-other.dim > b {
+  color: var(--t-muted);
+  font-weight: 500;
+}
+.sd-other.dim > :is(small, .sd-says) {
+  color: var(--t-faint);
+}
+/* Changed since "seen until": the white field, as in the band and on the map. */
+.sd-other.hot {
+  background: var(--t-ink);
+  color: var(--t-on-ink);
+}
+.sd-other.hot:hover {
+  background: var(--t-ink2);
+}
+.sd-other.hot > :is(small, em, .sd-says) {
+  color: var(--t-on-ink2);
+}
+
+@container app (width < 700px) {
+  /* A field each: name, reason, and how it stands in two lines. */
+  .sd-belongs {
+    padding: 14px 16px;
+  }
+  .sd-belongs > li + li {
+    margin-top: 6px;
+  }
+  .sd-other {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 12px;
+    padding: 10px 14px;
+    background: var(--t-raise2);
+  }
+  .sd-other > b {
+    font-size: 16px;
+  }
+  .sd-other > em {
+    grid-row: 1;
+    grid-column: 2;
+  }
+  .sd-other > :is(small, .sd-says) {
+    grid-column: 1 / -1;
+  }
+  .sd-other > small {
+    color: var(--t-faint);
+    font-size: 13px;
+  }
+  .sd-says {
+    display: -webkit-box;
+    white-space: normal;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .sd-says:empty {
+    display: none;
+  }
+}

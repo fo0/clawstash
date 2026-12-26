@@ -79,6 +79,9 @@
 }
 
 @container app (width < 700px) {
+  .ed-link > a {
+    line-height: 44px;
+  }
   .ed-link-add select {
     height: 44px;
     font-size: 16px;
