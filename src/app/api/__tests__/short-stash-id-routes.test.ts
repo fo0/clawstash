@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NextRequest } from 'next/server';
 import { getDb } from '@/server/singleton';
 import { DELETE, GET, PATCH } from '@/app/api/stashes/[id]/route';
@@ -201,6 +201,27 @@ describe('short stash IDs on /api/backup', () => {
       expect(res.status).toBe(400);
     }
     expect((await sync('cccccccc')).status).toBe(404);
+    expect(triggerManual).not.toHaveBeenCalled();
+  });
+});
+
+describe('without a token', () => {
+  beforeEach(() => vi.stubEnv('ADMIN_PASSWORD', 'correct horse battery staple'));
+  afterEach(() => vi.stubEnv('ADMIN_PASSWORD', ''));
+
+  it('no route tells whether a stash exists', async () => {
+    const routes: Record<string, (id: string) => Promise<Response>> = {
+      ...STASH_ROUTES,
+      backupSync: (id) => SYNC(req('/backup/sync', 'POST', { stashId: id })),
+      backupStatus: (id) => GET_BACKUP_STATUS(req(`/backup/status?stashId=${id}`)),
+      backupLog: (id) => GET_BACKUP_LOG(req(`/backup/log?stashId=${id}`)),
+    };
+    for (const [name, call] of Object.entries(routes)) {
+      for (const id of [ALONE, 'bbbbbbbb', 'aaaaaaaa', 'cccccccc']) {
+        expect((await call(id)).status, `${name} ${id}`).toBe(401);
+      }
+    }
+    expect(getDb().listStashes().total).toBe(3);
     expect(triggerManual).not.toHaveBeenCalled();
   });
 });

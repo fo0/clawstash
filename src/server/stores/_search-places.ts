@@ -53,7 +53,8 @@ interface Candidate {
  * search, in the order they are shown.
  */
 export class PlaceFinder {
-  private readonly files: Database.Statement;
+  private readonly fileIds: Database.Statement;
+  private readonly file: Database.Statement;
   /** The matching of the snippets, so a place is found by the rules of the index. */
   private readonly builder: SnippetBuilder;
   /** The query without repeated words. */
@@ -64,10 +65,14 @@ export class PlaceFinder {
   private linesLeft = MAX_LINES;
 
   constructor(db: Database.Database, phrases: QueryPhrase[]) {
-    this.files = db.prepare(
-      `SELECT filename, language, content FROM stash_files
-       WHERE stash_id = ? AND encoding IS NOT 'base64' ORDER BY sort_order`,
-    );
+    // The texts apart from their order: sorting would load all of a stash at once.
+    this.fileIds = db
+      .prepare(
+        `SELECT rowid FROM stash_files
+         WHERE stash_id = ? AND encoding IS NOT 'base64' ORDER BY sort_order`,
+      )
+      .pluck();
+    this.file = db.prepare('SELECT filename, language, content FROM stash_files WHERE rowid = ?');
     this.phrases = [...new Map(phrases.map((phrase) => [phrase.match, phrase])).values()];
     this.builder = new SnippetBuilder(this.phrases, MARK_OPEN, MARK_CLOSE);
   }
@@ -90,7 +95,10 @@ export class PlaceFinder {
     let left = Math.min(this.charsLeft, MAX_CHARS_PER_STASH);
     const maxLines = Math.min(this.linesLeft, MAX_LINES_PER_STASH);
     // One file at a time, so that only one text is in memory.
-    for (const file of this.files.iterate(stashId) as IterableIterator<FileRow>) {
+    for (const id of this.fileIds.all(stashId)) {
+      const file = this.file.get(id) as FileRow | undefined;
+      // Gone when another process has changed the stash in between.
+      if (!file) continue;
       const content = wholeLines(file.content, left);
       left -= content.length;
       this.charsLeft -= content.length;
@@ -112,18 +120,25 @@ export class PlaceFinder {
     // of the builder in one go, which the single lines then use.
     if (this.builder.build(text, 1) === undefined) return;
 
-    // A heading is no passage, so its words go to the first text line below it.
-    const above = new Set<string>();
-    for (const { number, text: raw, kind, heading } of readLines(file, text)) {
+    // A heading is no passage, so its words go to the first text line of its
+    // section: `above` holds the headings that line stands under.
+    let above: { level: number; matches: Set<string> }[] = [];
+    for (const { number, text: raw, kind, heading, level = 0 } of readLines(file, text)) {
       if (kind === 'skip') continue;
       const line = html ? raw.replace(/\s+/g, ' ') : raw;
       const marked = line ? this.builder.build(line, line.length + 1) : undefined;
-      const matches = kind === 'heading' ? above : new Set(above);
+      const matches = new Set<string>();
       for (const [, match] of marked?.matchAll(MARKED) ?? []) {
         matches.add(match.slice(0, MAX_LOOKUP_LENGTH));
       }
-      if (kind === 'heading' || matches.size === 0) continue;
-      above.clear();
+      if (kind === 'heading') {
+        above = above.filter((outer) => outer.level < level);
+        above.push({ level, matches });
+        continue;
+      }
+      for (const outer of above) for (const match of outer.matches) matches.add(match);
+      above = [];
+      if (matches.size === 0) continue;
       yield {
         file: file.filename,
         line: number,

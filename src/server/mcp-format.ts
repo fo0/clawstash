@@ -3,8 +3,9 @@
  *
  * Every answer lands in an agent's context window, so it is written without
  * indentation and says only what carries information: no empty field, no field
- * at its default, no echo of what the agent just sent. The REST API keeps its
- * full objects; only this transport is short.
+ * at its default, no echo of what the agent just sent. `files` is the
+ * exception and always there, so a client can walk it unchecked. The REST API
+ * keeps its full objects; only this transport is short.
  *
  * User data is never touched on the way: file content and metadata go out as
  * stored, including empty content and `null` or `false` inside metadata (an
@@ -100,16 +101,18 @@ function fileFields(file: StashFileInfo): Fields {
 
 function listItem(stash: StashListItem, shortIds: ShortIds): Fields {
   const names = stash.files.map((f) => f.filename);
-  return dropEmpty({
-    id: shortIds.get(stash.id) ?? stash.id,
-    name: stash.name,
-    description: shorten(stash.description),
-    tags: stash.tags,
-    archived: stash.archived || undefined,
-    updated: stash.updated_at.slice(0, 10),
+  return {
+    ...dropEmpty({
+      id: shortIds.get(stash.id) ?? stash.id,
+      name: stash.name,
+      description: shorten(stash.description),
+      tags: stash.tags,
+      archived: stash.archived || undefined,
+      updated: stash.updated_at.slice(0, 10),
+    }),
     files: names.slice(0, LIST_FILES_MAX),
-    file_count: names.length > LIST_FILES_MAX ? names.length : undefined,
-  });
+    ...(names.length > LIST_FILES_MAX ? { file_count: names.length } : {}),
+  };
 }
 
 export function formatList(
@@ -135,10 +138,15 @@ function matchFields({ places, snippets }: SearchStashItem): Fields {
   });
 }
 
-export function formatSearch(result: SearchStashesResult, shortIds: ShortIds): Fields {
+/** `filtered`: a tag or archive filter was set, so stashes outside it were not looked at. */
+export function formatSearch(
+  result: SearchStashesResult,
+  shortIds: ShortIds,
+  filtered: boolean,
+): Fields {
   const note =
     result.match === 'any' && result.total > 0
-      ? 'No stash holds all words; these hold at least one.'
+      ? `No stash ${filtered ? 'with this filter ' : ''}holds all words; these hold at least one.`
       : undefined;
   return {
     total: result.total,
@@ -166,20 +174,22 @@ export function formatStash(stash: Stash | StashMeta): Fields {
         }
       : fileFields(f),
   );
-  return dropEmpty({
-    id: stash.id,
-    name: stash.name,
-    description: stash.description,
-    tags: stash.tags,
-    archived: stash.archived || undefined,
-    backup_enabled: stash.backup_enabled ? undefined : false,
-    metadata: stash.metadata,
-    version: stash.version,
-    created_at: stash.created_at,
-    updated_at: stash.updated_at,
-    total_size: files.reduce((sum, f) => sum + (f.size as number), 0),
+  return {
+    ...dropEmpty({
+      id: stash.id,
+      name: stash.name,
+      description: stash.description,
+      tags: stash.tags,
+      archived: stash.archived || undefined,
+      backup_enabled: stash.backup_enabled ? undefined : false,
+      metadata: stash.metadata,
+      version: stash.version,
+      created_at: stash.created_at,
+      updated_at: stash.updated_at,
+      total_size: files.reduce((sum, f) => sum + (f.size as number), 0),
+    }),
     files,
-  });
+  };
 }
 
 /** `read_stash_file`. */
@@ -189,12 +199,10 @@ export function formatFile(file: StashFile): Fields {
 
 /** Answer of `create_stash` and `update_stash`: the full ID, and the names to check. */
 export function formatWrite(stash: Stash): Fields {
-  return dropEmpty({
-    id: stash.id,
-    version: stash.version,
-    name: stash.name,
+  return {
+    ...dropEmpty({ id: stash.id, version: stash.version, name: stash.name }),
     files: stash.files.map((f) => f.filename),
-  });
+  };
 }
 
 /** Answer of `archive_stash`; the flag is the news here, so it is given either way. */

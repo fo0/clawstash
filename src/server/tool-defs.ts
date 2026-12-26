@@ -171,7 +171,7 @@ Tips:
         'Arbitrary key-value metadata (e.g. {"model": "claude", "agent_id": "abc", "purpose": "code review"})',
       ),
     }),
-    returns: '{ id, version, name, files: string[] } — the full ID and the names to check',
+    returns: '{ id, version, name?, files: string[] } — the full ID and the names to check',
   },
   {
     name: 'read_stash',
@@ -282,7 +282,7 @@ Important:
         'New metadata — replaces entire metadata object. Omit to keep current metadata.',
       ),
     }),
-    returns: '{ id, version, name, files: string[] } — the new version and the names to check',
+    returns: '{ id, version, name?, files: string[] } — the new version and the names to check',
   },
   {
     name: 'delete_stash',
@@ -306,7 +306,7 @@ Use this to declutter without deleting stashes permanently:
       id: StashIdSchema,
       archived: z.boolean().describe('true to archive, false to unarchive (restore to active)'),
     }),
-    returns: '{ id, name, archived } — confirmation with new archive status',
+    returns: '{ id, name?, archived } — confirmation with new archive status',
   },
   {
     name: 'search_stashes',

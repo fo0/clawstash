@@ -91,6 +91,38 @@ describe('ClawStashDB searchStashes places', () => {
     });
   });
 
+  it('keeps the words of an empty section out of the next one', () => {
+    expect(inMarkdown(['# Upload', '', '# Backup', 'nightly at two'], 'upload')).toBeUndefined();
+  });
+
+  it('counts the words of every heading a line stands under, and no others', () => {
+    const lines = ['# Upload', '### Quota', '## Limits', '64 MB per file'];
+    db.createStash({ name: 'target', files: [{ filename: 'a.md', content: lines.join('\n') }] });
+    const line = { file: 'a.md', line: 4, heading: 'Limits', text: '64 MB per file' };
+    const places = (query: string) => db.searchStashes(query).stashes[0].places;
+    expect(places('upload')).toEqual([line]);
+    expect(places('limits')).toEqual([line]);
+    expect(places('quota')).toBeUndefined();
+  });
+
+  it('takes no comment in the front matter for a heading', () => {
+    const lines = ['---', '# internal', 'title: upload', '---', 'upload', '# Limits', 'upload'];
+    for (const eol of ['\n', '\r\n']) {
+      db.createStash({ name: 'x', files: [{ filename: 'a.md', content: lines.join(eol) }] });
+    }
+    for (const { places } of db.searchStashes('upload').stashes) {
+      expect(places?.map((p) => [p.line, p.heading])).toEqual([
+        [3, undefined],
+        [5, undefined],
+        [7, 'Limits'],
+      ]);
+    }
+  });
+
+  it('takes a rule in the first line for a rule when no second one follows', () => {
+    expect(inMarkdown(['---', '# Limits', 'upload'], 'upload')?.[0].heading).toBe('Limits');
+  });
+
   it('has no place for a heading without text', () => {
     expect(inMarkdown(['text', '# Upload', ''], 'upload')).toBeUndefined();
   });
@@ -147,14 +179,26 @@ describe('ClawStashDB searchStashes places', () => {
     ]);
   });
 
+  it('hides no text behind custom elements that start like script or style', () => {
+    const content = [
+      '<script-loader src="a.js">upload one</script-loader>',
+      '<style-guide>upload two</style-guide>',
+      '<script>var a = "</script-x> upload";</script >upload three',
+    ].join('\n');
+    expect(placesIn([{ filename: 'page.html', content }], 'upload')?.map((p) => p.text)).toEqual([
+      'upload one',
+      'upload two',
+      'upload three',
+    ]);
+  });
+
   it('has no places in base64 files', () => {
-    const content = Buffer.from('upload').toString('base64');
     const files: Files = [
-      { filename: 'upload.bin', content, encoding: 'base64' },
-      { filename: 'notes.txt', content: 'upload' },
+      // Base64 whose own characters hold the word.
+      { filename: 'image.bin', content: 'upload++', encoding: 'base64' },
+      { filename: 'notes.txt', content: 'the upload' },
     ];
     expect(placesIn(files, 'upload')?.map((p) => p.file)).toEqual(['notes.txt']);
-    expect(db.searchStashes(content).stashes).toEqual([]);
   });
 
   it('shortens a long line around the first match', () => {
@@ -252,11 +296,44 @@ describe('ClawStashDB searchStashes places', () => {
     });
 
     it('does not let one huge file take the places of the next hits', () => {
-      const huge = `needle\n${'needle lorem ipsum\n'.repeat(120_000)}`;
+      // Few matches, so that only the length can stop it.
+      const huge = `needle\n${'lorem ipsum dolor sit amet\n'.repeat(100_000)}`;
       db.createStash({ name: 'needle', files: [{ filename: 'huge.txt', content: huge }] });
-      db.createStash({ name: 'small', files: [{ filename: 'a.txt', content: 'x\nneedle' }] });
+      const small = `${'x\n'.repeat(500)}needle`;
+      db.createStash({ name: 'small', files: [{ filename: 'a.txt', content: small }] });
       const places = db.searchStashes('needle').stashes.map((s) => s.places?.[0].line);
-      expect(places).toEqual([1, 2]);
+      expect(places).toEqual([1, 501]);
+    });
+
+    it('compares a limited number of lines per stash', () => {
+      const lines = (count: number) => `${'aa\n'.repeat(count)}aa bb`;
+      const first = (count: number) =>
+        placesIn([{ filename: 'a.txt', content: lines(count) }], 'aa bb')?.[0].line;
+      expect(first(19_000)).toBe(19_001);
+      db.deleteStash(db.searchStashes('aa bb').stashes[0].id);
+      expect(first(21_000)).toBe(1);
+    });
+
+    it('compares a limited number of lines per search', () => {
+      const content = 'aa\n'.repeat(21_000);
+      for (let i = 0; i < 6; i++) {
+        db.createStash({ name: `stash ${i}`, files: [{ filename: 'a.txt', content }] });
+      }
+      const { stashes } = db.searchStashes('aa');
+      expect(stashes.map((s) => s.places !== undefined)).toEqual([
+        ...Array<boolean>(4).fill(true),
+        ...Array<boolean>(2).fill(false),
+      ]);
+    });
+
+    it('looks up a limited number of different words per search', () => {
+      const lines = (count: number) =>
+        `${Array.from({ length: count }, (_, i) => `aa${i}`).join('\n')}\naax bbx`;
+      const first = (count: number) =>
+        placesIn([{ filename: 'a.txt', content: lines(count) }], 'aa bb')?.[0].line;
+      expect(first(4_000)).toBe(4_001);
+      db.deleteStash(db.searchStashes('aa bb').stashes[0].id);
+      expect(first(6_000)).toBe(1);
     });
   });
 });

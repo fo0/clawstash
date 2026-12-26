@@ -242,7 +242,9 @@ export function createMcpServer(
   /** Ranked search, shared by `search_stashes` and `list_stashes(search=...)`. */
   const search = (query: string, options: Omit<ListStashesOptions, 'search'>): CallToolResult => {
     const result = db.searchStashes(query, options);
-    return jsonResult(formatSearch(result, db.shortStashIds(result.stashes.map((s) => s.id))));
+    const shortIds = db.shortStashIds(result.stashes.map((s) => s.id));
+    const filtered = Boolean(options.tag) || options.archived !== undefined;
+    return jsonResult(formatSearch(result, shortIds, filtered));
   };
 
   // List stashes with optional filtering.

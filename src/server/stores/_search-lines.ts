@@ -10,6 +10,8 @@ export interface FileLine {
   kind: 'text' | 'heading' | 'skip';
   /** The nearest Markdown heading above. */
   heading?: string;
+  /** Of a heading: 1 to 6, the number of its #s. */
+  level?: number;
 }
 
 const MARKDOWN_LANGUAGE = /^(?:markdown|md|mdx)$/i;
@@ -17,9 +19,11 @@ const MARKDOWN_NAME = /\.(?:md|mdx|markdown)$/i;
 const HTML_LANGUAGE = /^x?html$/i;
 const HTML_NAME = /\.(?:html?|xhtml)$/i;
 
-const HEADING = /^ {0,3}#{1,6}(?:[ \t]|$)/;
+const HEADING = /^ {0,3}(#{1,6})(?:[ \t]|$)/;
 /** Fences inside lists are indented, so the depth does not matter. */
 const FENCE = /^[ \t]*(`{3,}|~{3,})/;
+const FRONT_MATTER_START = /^---[ \t]*\r?\n/;
+const FRONT_MATTER_END = /\n---[ \t]*\r?(?:\n|$)/;
 const WORD_CHAR = /[\p{L}\p{N}]/u;
 const MAX_HEADING_LENGTH = 160;
 
@@ -32,6 +36,7 @@ export function* readLines(
   content: string,
 ): Generator<FileLine> {
   const markdown = MARKDOWN_LANGUAGE.test(file.language) || MARKDOWN_NAME.test(file.filename);
+  const frontMatterEnd = markdown ? endOfFrontMatter(content) : 0;
   let heading: string | undefined;
   let fence: string | undefined;
   let number = 0;
@@ -39,28 +44,45 @@ export function* readLines(
     const newline = content.indexOf('\n', start);
     const end = newline < 0 ? content.length : newline;
     const text = content.slice(start, end).trimEnd();
+    const inFrontMatter = frontMatterEnd > 0 && start <= frontMatterEnd;
     start = end + 1;
     number++;
     if (!markdown) {
       yield { number, text, kind: 'text' };
       continue;
     }
+    // Rules and the separator row of a table hold no word.
+    const kind = WORD_CHAR.test(text) ? 'text' : 'skip';
+    if (inFrontMatter) {
+      yield { number, text, kind };
+      continue;
+    }
     const marker = fenceMarker(text);
+    const level = fence === undefined ? HEADING.exec(text)?.[1].length : undefined;
     if (fence === undefined ? marker !== undefined : closesFence(text, marker, fence)) {
       fence = fence === undefined ? marker : undefined;
       yield { number, text, kind: 'skip', heading };
-    } else if (fence === undefined && HEADING.test(text)) {
-      yield { number, text, kind: 'heading', heading };
+    } else if (level !== undefined) {
+      yield { number, text, kind: 'heading', heading, level };
       heading = headingText(text) || undefined;
     } else {
-      // Rules and the separator row of a table hold no word.
-      yield { number, text, kind: WORD_CHAR.test(text) ? 'text' : 'skip', heading };
+      yield { number, text, kind, heading };
     }
   }
 }
 
 export function isHtml(file: { filename: string; language: string }): boolean {
   return HTML_LANGUAGE.test(file.language) || HTML_NAME.test(file.filename);
+}
+
+/**
+ * Where the line that closes YAML front matter starts, 0 without any. A `#` in
+ * front matter is a comment. It takes a first line `---` and a second one below.
+ */
+function endOfFrontMatter(content: string): number {
+  if (!FRONT_MATTER_START.test(content)) return 0;
+  const end = content.slice(3).search(FRONT_MATTER_END);
+  return end < 0 ? 0 : end + 4;
 }
 
 function fenceMarker(line: string): string | undefined {
@@ -111,9 +133,9 @@ function markupEnd(html: string, open: number): number {
   const after = (closing: number, length: number) => (closing < 0 ? html.length : closing + length);
   if (html.startsWith('<!--', open)) return after(html.indexOf('-->', open + 4), 3);
   if (!/[a-z/!?]/i.test(html.charAt(open + 1))) return open;
-  const hidden = /^<(style|script)\b/i.exec(html.slice(open, open + 8))?.[1];
+  const hidden = /^<(style|script)(?=[\s/>])/i.exec(html.slice(open, open + 8))?.[1];
   if (!hidden) return after(html.indexOf('>', open), 1);
-  const closing = new RegExp(`</${hidden}[^>]{0,20}>`, 'gi');
+  const closing = new RegExp(`</${hidden}(?=[\\s/>])[^>]{0,20}>`, 'gi');
   closing.lastIndex = open;
   const match = closing.exec(html);
   return match ? closing.lastIndex : html.length;

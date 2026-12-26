@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ClawStashDB } from '../db';
+import { matchAny, parseQuery } from '../stores/_search-query';
 
 /** Which stash comes first, and what a search does when none holds every word. */
 describe('ClawStashDB searchStashes ranking', () => {
@@ -136,6 +137,14 @@ describe('ClawStashDB searchStashes ranking', () => {
       create('short', '12');
       create('long', '1234567');
       expect(names('12 123 1234 12345 123456 1234567 missing').sort()).toEqual(['long', 'short']);
+    });
+
+    it('looks for at most four words that match at the same place', () => {
+      const sent = (query: string) => matchAny(parseQuery(query), () => 1, 1);
+      expect(sent('12345 1234 123 12 123456 other')).toBe(
+        '"12"* OR "123"* OR "1234"* OR "12345"* OR "other"*',
+      );
+      expect(sent('a '.repeat(50))).toBe('"a" OR "a" OR "a" OR "a"');
     });
 
     it('applies the tag and archived filters to both searches', () => {

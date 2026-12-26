@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type Database from 'better-sqlite3';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ClawStashDB, isAmbiguousStashIdError } from '../db';
@@ -100,15 +101,25 @@ describe('resolveStashId', () => {
     expect(db.resolveStashId('note-1000')).toBeNull();
   });
 
-  it('looks the prefix up in the primary key', () => {
-    const plan = (
-      db as unknown as { db: { prepare(sql: string): { all(...p: unknown[]): unknown[] } } }
-    ).db
-      .prepare(
-        'EXPLAIN QUERY PLAN SELECT id FROM stashes WHERE id > ? AND id < ? AND length(id) = 36 ORDER BY id LIMIT 2',
-      )
-      .all('a', 'b');
-    expect(JSON.stringify(plan)).toMatch(/SEARCH stashes USING COVERING INDEX/);
+  it('looks every step up in the primary key', () => {
+    const inner = (db as unknown as { db: Database.Database }).db;
+    const prepare = vi.spyOn(inner, 'prepare');
+    expect(db.resolveStashId('bbbbbbbb')).toBe(ALONE);
+    const statements = prepare.mock.calls.map(([sql]) => sql);
+    prepare.mockRestore();
+
+    // The statements as they were prepared; only the plan matters, not the values.
+    const plans = statements.map((sql) =>
+      inner
+        .prepare(`EXPLAIN QUERY PLAN ${sql.replace(/\?|@\w+/g, "'x'")}`)
+        .all()
+        .map((row) => (row as { detail: string }).detail)
+        .join('; '),
+    );
+    expect(plans).toEqual([
+      expect.stringMatching(/^SEARCH stashes USING COVERING INDEX \S+ \(id=\?\)$/),
+      expect.stringMatching(/^SEARCH stashes USING COVERING INDEX \S+ \(id>\? AND id<\?\)$/),
+    ]);
   });
 });
 
@@ -225,6 +236,39 @@ describe('short IDs over MCP', () => {
     }
     expect(db.listStashes().total).toBe(3);
     expect(db.getStash(TWIN_A)).toMatchObject({ archived: false, name: `Name ${TWIN_A}` });
+  });
+
+  it('says that no stash matches every word only as far as it looked', async () => {
+    db.updateStash(TWIN_A, {
+      tags: ['x'],
+      files: [{ filename: 'a.md', content: 'caddy keycloak' }],
+    });
+    db.updateStash(ALONE, { tags: ['y'] });
+    const call = await connect(['read', 'mcp']);
+    const note = async (name: string, args: Record<string, unknown>) =>
+      JSON.parse((await call(name, args)).text).note;
+
+    expect(await note('search_stashes', { query: 'caddy keycloak' })).toBeUndefined();
+    const filtered = /^No stash with this filter holds all words/;
+    expect(await note('search_stashes', { query: 'caddy keycloak', tag: 'y' })).toMatch(filtered);
+    expect(await note('list_stashes', { search: 'caddy keycloak', tag: 'y' })).toMatch(filtered);
+    db.archiveStash(TWIN_A, true);
+    expect(await note('search_stashes', { query: 'caddy keycloak', archived: false })).toMatch(
+      filtered,
+    );
+    expect(await note('search_stashes', { query: 'caddy nowhere' })).toMatch(
+      /^No stash holds all words/,
+    );
+  });
+
+  it('answers with an empty files list once the last file is gone', async () => {
+    const call = await connect(['read', 'write', 'mcp']);
+    const updated = await call('update_stash', { id: 'bbbbbbbb', name: '', files: [] });
+    expect(JSON.parse(updated.text)).toEqual({ id: ALONE, version: 2, files: [] });
+    for (const include_content of [false, true]) {
+      const read = await call('read_stash', { id: 'bbbbbbbb', include_content });
+      expect(JSON.parse(read.text).files).toEqual([]);
+    }
   });
 
   it('checks the scope before it looks at the ID', async () => {

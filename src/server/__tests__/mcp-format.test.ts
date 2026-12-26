@@ -153,10 +153,11 @@ describe('formatList', () => {
 });
 
 describe('formatSearch', () => {
-  const search = (hit: Partial<SearchStashItem>, match?: 'all' | 'any') =>
+  const search = (hit: Partial<SearchStashItem>, match?: 'all' | 'any', filtered = false) =>
     formatSearch(
       { stashes: [{ ...item(), relevance: 4.2, ...hit }], total: 1, query: 'q', match },
       SHORT,
+      filtered,
     );
   const first = (hit: Partial<SearchStashItem>) =>
     (search(hit).stashes as Record<string, unknown>[])[0];
@@ -188,12 +189,15 @@ describe('formatSearch', () => {
   });
 
   it('says so when no stash holds every word', () => {
-    expect(search({}, 'any').note).toMatch(/No stash holds all words/);
+    expect(search({}, 'any').note).toMatch(/^No stash holds all words/);
+    expect(search({}, 'any', true).note).toMatch(/^No stash with this filter holds all words/);
     expect(search({}, 'all')).not.toHaveProperty('note');
-    expect(formatSearch({ stashes: [], total: 0, query: 'q', match: 'any' }, SHORT)).toEqual({
-      total: 0,
-      stashes: [],
-    });
+    expect(formatSearch({ stashes: [], total: 0, query: 'q', match: 'any' }, SHORT, false)).toEqual(
+      {
+        total: 0,
+        stashes: [],
+      },
+    );
   });
 });
 
@@ -256,6 +260,17 @@ describe('formatStash', () => {
       },
     ]);
     expect(result.total_size).toBe(15);
+  });
+});
+
+describe('a stash without files', () => {
+  it('still answers with a files list everywhere', () => {
+    const none = { name: '', files: [] };
+    expect(formatWrite(stash(none))).toEqual({ id: ID, version: 3, files: [] });
+    expect(formatStash(stash(none))).toMatchObject({ total_size: 0, files: [] });
+    expect(formatList({ stashes: [item(none)], total: 1 }, SHORT).stashes).toEqual([
+      expect.objectContaining({ files: [] }),
+    ]);
   });
 });
 
