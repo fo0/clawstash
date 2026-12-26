@@ -1,0 +1,142 @@
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react';
+
+/**
+ * Loads what a screen shows and keeps the last 30 answers, so Back shows the
+ * page at once and refreshes it behind the scenes.
+ *
+ *     const { data, error, reload } = useLoad(`stash/${id}`, () => api.getStash(id));
+ *     if (!data) return error ? <…/> : null;
+ *
+ * The key names the answer: everything the call depends on belongs into it, and
+ * two places with the same key share one answer. `null` as key loads nothing.
+ * Refreshed when the key is used again, when the window gets the focus back, by
+ * `reload()`, and by `refresh('stash/')` for all keys that start with it.
+ * After a write: `put(key, answer)` if the server returned it, else `refresh`.
+ */
+interface Answer {
+  data?: unknown;
+  error?: Error;
+  busy: boolean;
+  /** Goes up with each start: an older request never overwrites a newer one. */
+  turn: number;
+  at: number;
+}
+export interface Loaded<T> {
+  /** The last good answer; stays while a refresh runs and when it fails. */
+  data: T | undefined;
+  /** Why the last try failed, until one works. */
+  error: Error | undefined;
+  busy: boolean;
+  reload: () => void;
+  put: (data: T) => void;
+}
+
+const KEEP = 30;
+/** Focus events come in bursts; an answer this young is not asked for again. */
+const FRESH_MS = 2000;
+const NONE: Answer = { busy: false, turn: 0, at: 0 };
+
+const answers = new Map<string, Answer>();
+const listeners = new Set<() => void>();
+const active = new Map<string, Set<() => void>>();
+let onError: ((error: Error) => void) | null = null;
+
+const tell = () => listeners.forEach((listener) => listener());
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};
+
+function set(key: string, answer: Answer): void {
+  // The newest use is last; what is on the screen is never dropped.
+  answers.delete(key);
+  answers.set(key, answer);
+  for (const old of answers.keys()) {
+    if (answers.size <= KEEP) break;
+    if (!active.has(old)) answers.delete(old);
+  }
+  tell();
+}
+
+function load(key: string, fetcher: () => Promise<unknown>): void {
+  const before = answers.get(key) ?? NONE;
+  const turn = before.turn + 1;
+  set(key, { ...before, busy: true, turn });
+  const done = (more: Partial<Answer>) => {
+    const now = answers.get(key);
+    if (now?.turn === turn) set(key, { ...now, busy: false, at: Date.now(), ...more });
+  };
+  fetcher().then(
+    (data) => done({ data, error: undefined }),
+    (reason: unknown) => {
+      const error = reason instanceof Error ? reason : new Error(String(reason));
+      done({ error });
+      onError?.(error);
+    },
+  );
+}
+
+/** Puts an answer in without asking, for data that came with another one. */
+export function put(key: string, data: unknown): void {
+  const turn = (answers.get(key)?.turn ?? 0) + 1;
+  set(key, { data, busy: false, turn, at: Date.now() });
+}
+
+/** Asks again for all keys with this start that are on the screen, forgets the others. */
+export function refresh(prefix = ''): void {
+  for (const key of [...answers.keys()]) {
+    if (!key.startsWith(prefix)) continue;
+    const loaders = active.get(key);
+    if (loaders) [...loaders][0]?.();
+    else answers.delete(key);
+  }
+}
+
+/** For the shell: told of every failed load (a session that ended). */
+export function onLoadError(listener: ((error: Error) => void) | null): void {
+  onError = listener;
+}
+/** Signed out: nothing of the last reader stays. */
+export function forgetAll(): void {
+  answers.clear();
+  tell();
+}
+
+export function useLoad<T>(key: string | null, fetcher: () => Promise<T>): Loaded<T> {
+  const latest = useRef(fetcher);
+  useEffect(() => {
+    latest.current = fetcher;
+  });
+  const get = () => (key === null ? NONE : (answers.get(key) ?? NONE));
+  const answer = useSyncExternalStore(subscribe, get, get);
+  const reload = useCallback(() => {
+    if (key !== null) load(key, () => latest.current());
+  }, [key]);
+
+  useEffect(() => {
+    if (key === null) return;
+    const loaders = active.get(key) ?? new Set();
+    active.set(key, loaders.add(reload));
+    const ask = () => {
+      const { busy, error, at } = answers.get(key) ?? NONE;
+      if (!busy && (error || Date.now() - at > FRESH_MS)) reload();
+    };
+    // Shown at once from the last time, and asked for again.
+    ask();
+    window.addEventListener('focus', ask);
+    return () => {
+      window.removeEventListener('focus', ask);
+      loaders.delete(reload);
+      if (loaders.size === 0) active.delete(key);
+    };
+  }, [key, reload]);
+
+  return {
+    data: answer.data as T | undefined,
+    error: answer.error,
+    // Before the first effect ran nothing is on its way yet, but it will be.
+    busy: answer.busy || (key !== null && answer.turn === 0),
+    reload,
+    put: useCallback((data: T) => key !== null && put(key, data), [key]),
+  };
+}

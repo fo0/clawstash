@@ -1,0 +1,143 @@
+/* What changed, and small marks: old and new value, +12 −3, a diff, a found
+   word. In the layer of theme.css: a rule of a screen always wins. */
+@layer base {
+  /* Old and new value (shared/Values.tsx). */
+  .t-values {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 0 12px;
+    min-width: 0;
+  }
+  .t-value {
+    display: inline-flex;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .t-value-of {
+    color: var(--t-muted);
+  }
+  .t-value > s {
+    color: var(--t-del);
+    font-weight: 500;
+    text-decoration-thickness: 1px;
+  }
+  .t-value > b {
+    color: var(--t-add);
+    font-weight: 700;
+  }
+  /* +12 −3 */
+  .t-pm {
+    display: inline-flex;
+    gap: 6px;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .t-pm > b {
+    font-weight: 600;
+  }
+  .t-pm > .t-plus {
+    color: var(--t-add);
+  }
+  .t-pm > .t-less {
+    color: var(--t-del);
+  }
+  /* A diff: t-lines > t-dl (t-add, t-del, t-gap) > t-no, t-sg, t-tx > t-w */
+  .t-lines {
+    overflow-x: auto;
+    font: 400 13px/21px var(--t-mono);
+    tab-size: 2;
+    scrollbar-width: thin;
+  }
+  .t-dl {
+    display: flex;
+    min-width: max-content;
+    color: var(--t-muted);
+  }
+  .t-no {
+    flex: none;
+    width: 40px;
+    padding-right: 12px;
+    color: var(--t-faint);
+    text-align: right;
+    user-select: none;
+  }
+  .t-sg {
+    flex: none;
+    width: 16px;
+    user-select: none;
+  }
+  .t-tx {
+    padding-right: 24px;
+    white-space: pre;
+  }
+  .t-dl:is(.t-add, .t-del) {
+    background: var(--t-add-bg);
+    color: var(--t-text);
+  }
+  .t-dl.t-del {
+    background: var(--t-del-bg);
+  }
+  .t-dl.t-add > :is(.t-no, .t-sg) {
+    color: var(--t-add);
+  }
+  .t-dl.t-del > :is(.t-no, .t-sg) {
+    color: var(--t-del);
+  }
+  .t-w {
+    margin: 0 -1px;
+    padding: 1px;
+    border-radius: 2px;
+    font-weight: 500;
+  }
+  .t-dl.t-add .t-w {
+    background: var(--t-add-word);
+    color: var(--t-on-word);
+  }
+  .t-dl.t-del .t-w {
+    background: var(--t-del-word);
+    color: var(--t-on-word);
+  }
+  .t-dl.t-gap {
+    color: var(--t-faint);
+    font-family: var(--t-body);
+    font-size: 12.5px;
+  }
+  .t-dl.t-gap > .t-tx {
+    white-space: normal;
+  }
+  .t-lines.t-wrap > .t-dl {
+    min-width: 0;
+  }
+  .t-lines.t-wrap .t-tx {
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  /* === Marks === */
+  /* A found word. */
+  .t-hit {
+    margin: 0 -1px;
+    padding: 1px;
+    border-radius: 1px;
+    background: var(--t-ink);
+    color: var(--t-on-ink);
+  }
+  .t-dot {
+    display: inline-block;
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--t-ink);
+  }
+  .t-dot.t-live {
+    background: var(--t-live);
+    animation: t-live 1.6s ease-in-out infinite;
+  }
+  @keyframes t-live {
+    50% {
+      opacity: 0.35;
+    }
+  }
+}

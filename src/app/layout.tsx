@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
-import '../styles/app.css';
-import '../styles/editor-attachments.css';
+import { fontClasses } from '../fonts/fonts';
+import { bootScript } from '../ui/app/boot';
 
 // Do NOT set `maximumScale` or `userScalable: false` — disabling pinch-zoom
 // fails WCAG 1.4.4 (Resize text) and harms low-vision users on mobile. The
@@ -21,7 +21,11 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    // The boot script changes class and style of <html> before React starts.
+    <html lang="en" className={fontClasses} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: bootScript }} />
+      </head>
       <body>{children}</body>
     </html>
   );

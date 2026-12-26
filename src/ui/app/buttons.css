@@ -1,0 +1,174 @@
+/* Buttons. State words stand beside the class: `t-btn on`, `t-btn main`,
+   `t-btn ghost`, `t-btn sure`. In the layer of theme.css: a rule of a screen always wins. */
+@layer base {
+  .t-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 32px;
+    padding: 0 12px;
+    border: 1px solid var(--t-line);
+    border-radius: var(--t-r);
+    font-size: 13.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background 0.12s,
+      border-color 0.12s;
+  }
+  .t-btn:hover:not(:disabled) {
+    background: var(--t-raise2);
+    border-color: var(--t-faint);
+  }
+  .t-btn:active:not(:disabled) {
+    background: var(--t-line);
+  }
+  .t-btn.on {
+    background: var(--t-raise3);
+    border-color: var(--t-faint);
+    font-weight: 600;
+  }
+  .t-btn.ghost {
+    border-color: transparent;
+    color: var(--t-muted);
+  }
+  .t-btn.ghost:hover:not(:disabled) {
+    border-color: transparent;
+  }
+  .t-btn.ghost:is(:hover, .on):not(:disabled) {
+    color: var(--t-text);
+  }
+  /* The one main action of a screen. */
+  .t-btn.main {
+    background: var(--t-ink);
+    border-color: var(--t-ink);
+    color: var(--t-on-ink);
+    font-weight: 600;
+  }
+  .t-btn.main:hover:not(:disabled) {
+    background: var(--t-ink2);
+    border-color: var(--t-ink2);
+  }
+  .t-btn:disabled {
+    background: none;
+    border-color: var(--t-line2);
+    color: var(--t-faint);
+  }
+  .t-btn.ghost:disabled {
+    border-color: transparent;
+  }
+  /* The second click confirms, in place. */
+  .t-btn.sure,
+  .t-ib.sure,
+  .t-mi.sure {
+    background: var(--t-ink) !important;
+    color: var(--t-on-ink) !important;
+  }
+
+  /* An icon alone; it has a name and a tooltip. */
+  .t-ib {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 30px;
+    height: 30px;
+    border-radius: var(--t-r);
+    color: var(--t-muted);
+    transition:
+      background 0.12s,
+      color 0.12s;
+  }
+  .t-ib[aria-expanded='true'] {
+    background: var(--t-raise3);
+    color: var(--t-text);
+  }
+  /* A finger leaves the hover behind on the button it tapped. */
+  @media (hover: hover) {
+    .t-ib:hover:not(:disabled) {
+      background: var(--t-raise3);
+      color: var(--t-text);
+    }
+  }
+  .t-ib.on {
+    color: var(--t-text);
+  }
+  .t-ib:disabled {
+    color: var(--t-line);
+  }
+  .t-ib.t-line {
+    border: 1px solid var(--t-line);
+  }
+  .t-ib.t-line:hover {
+    border-color: var(--t-faint);
+  }
+
+  /* A button and the menu with its variants: Copy ⌄ */
+  .t-split {
+    display: flex;
+    height: 32px;
+    border: 1px solid var(--t-line);
+    border-radius: var(--t-r);
+    transition: border-color 0.12s;
+  }
+  .t-split:hover {
+    border-color: var(--t-faint);
+  }
+  .t-split > button {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 0 10px 0 12px;
+    font-size: 13.5px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .t-split > button:last-of-type {
+    justify-content: center;
+    width: 28px;
+    padding: 0;
+    border-left: 1px solid var(--t-line);
+  }
+  .t-split > button:hover {
+    background: var(--t-raise2);
+  }
+  .t-split.main {
+    background: var(--t-ink);
+    border-color: var(--t-ink);
+    color: var(--t-on-ink);
+  }
+  .t-split.main > button {
+    font-weight: 600;
+  }
+  .t-split.main > button:last-of-type {
+    border-left-color: var(--t-ink3);
+  }
+  .t-split.main > button:hover {
+    background: var(--t-ink2);
+  }
+  .t-acts {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .t-icons {
+    display: flex;
+    align-items: center;
+  }
+
+  /* On the phone 44 px to touch. */
+  @container app (width < 700px) {
+    .t-btn,
+    .t-split {
+      height: 44px;
+    }
+    .t-ib {
+      width: 44px;
+      height: 44px;
+    }
+    .t-split > button:last-of-type {
+      width: 40px;
+    }
+  }
+}

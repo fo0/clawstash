@@ -1,0 +1,283 @@
+/* The look every screen shares: colours, type, the reset. Monochrome; the two
+   hues mark what changed and nothing else. Controls: buttons.css, fields.css,
+   layers.css, changes.css.
+
+   These files lie in a layer, so a rule of a screen always wins, whatever chunk
+   comes first. A screen uses the tokens and never a colour of
+   its own; `css-rules.test.ts` checks that.
+
+   Dark is the default. `t-light` and `t-sys` stand on <html> (boot.ts). */
+@layer base {
+  :root {
+    --t-ground: #181715;
+    --t-raise: #21201e;
+    --t-raise2: #2c2b29;
+    --t-raise3: #383734;
+    --t-line: #3e3d3a;
+    --t-line2: #2c2b29;
+    --t-text: #f4f3f0;
+    --t-muted: #b0afab;
+    --t-faint: #959490;
+    /* changed: blue is new, orange is old */
+    --t-add: #7cc7fb;
+    --t-add-bg: #19344c;
+    --t-add-bg2: #2a5478;
+    --t-del: #f6b070;
+    --t-del-bg: #462e18;
+    --t-del-bg2: #70481f;
+    /* words within an added or removed line */
+    --t-add-word: var(--t-add);
+    --t-del-word: var(--t-del);
+    --t-on-word: #141413;
+    --t-ink: #f4f3f0;
+    --t-on-ink: #141413;
+    --t-ink2: #fff;
+    --t-ink3: #c9c7c1;
+    --t-on-ink2: #55534e;
+    --t-shade: rgb(0 0 0 / 0.5);
+    --t-live: #4ad07d;
+
+    --t-body: var(--f-sans), var(--f-sans-ext), system-ui, sans-serif;
+    --t-mono: var(--f-mono), var(--f-mono-ext), ui-monospace, monospace;
+    --t-r: 3px;
+    --t-r2: 5px;
+
+    /* rendered content (src/ui/content) */
+    --in-body: var(--t-body);
+    --in-head: var(--t-body);
+    --in-head-weight: 700;
+    --in-mono: var(--t-mono);
+    --in-fg: var(--t-text);
+    --in-muted: var(--t-muted);
+    --in-faint: var(--t-faint);
+    --in-line: var(--t-line);
+    --in-line2: var(--t-faint);
+    --in-code: var(--t-raise2);
+    --in-focus: #383734;
+    --in-accent: var(--t-ink);
+    --in-on-accent: var(--t-on-ink);
+    --in-hit: var(--t-ink);
+    --in-hit-fg: var(--t-on-ink);
+    --in-add-bg: var(--t-add-bg);
+    --in-ins: var(--t-add);
+    --in-ins-fg: #141413;
+    --in-del: var(--t-del);
+    --in-del-bg: var(--t-del-bg);
+    --in-soft: var(--t-text);
+    --in-tk-key: var(--t-text);
+    --in-tk-str: var(--t-muted);
+    --in-tk-num: var(--t-text);
+    --in-tk-com: var(--t-faint);
+    --in-tk-fn: var(--t-text);
+    --in-measure: 74ch;
+    --in-h1: 26px;
+    --in-h2: 18px;
+
+    color-scheme: dark;
+    background: var(--t-ground);
+  }
+
+  /* The same block twice: CSS cannot share it between a class and a media query. */
+  :root.t-light {
+    --t-ground: #e9e7e2;
+    --t-raise: #fff;
+    --t-raise2: #f1efeb;
+    --t-raise3: #e2dfd9;
+    --t-line: #c9c6bf;
+    --t-line2: #dedbd5;
+    --t-text: #141413;
+    --t-muted: #52504b;
+    --t-faint: #66645e;
+    --t-add: #0b5c95;
+    --t-add-bg: #dcecf8;
+    --t-add-bg2: #b5d6ef;
+    --t-del: #8a4508;
+    --t-del-bg: #fbe8d6;
+    --t-del-bg2: #f3cba6;
+    --t-add-word: var(--t-add-bg2);
+    --t-del-word: var(--t-del-bg2);
+    --t-ink: #141413;
+    --t-on-ink: #fff;
+    --t-ink2: #33322f;
+    --t-ink3: #55534e;
+    --t-on-ink2: #c9c7c1;
+    --t-shade: rgb(40 36 28 / 0.18);
+    --t-live: #2f9e58;
+    --in-ins: var(--t-add-bg2);
+    --in-focus: #e6e3dc;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: light) {
+    :root.t-sys {
+      --t-ground: #e9e7e2;
+      --t-raise: #fff;
+      --t-raise2: #f1efeb;
+      --t-raise3: #e2dfd9;
+      --t-line: #c9c6bf;
+      --t-line2: #dedbd5;
+      --t-text: #141413;
+      --t-muted: #52504b;
+      --t-faint: #66645e;
+      --t-add: #0b5c95;
+      --t-add-bg: #dcecf8;
+      --t-add-bg2: #b5d6ef;
+      --t-del: #8a4508;
+      --t-del-bg: #fbe8d6;
+      --t-del-bg2: #f3cba6;
+      --t-add-word: var(--t-add-bg2);
+      --t-del-word: var(--t-del-bg2);
+      --t-ink: #141413;
+      --t-on-ink: #fff;
+      --t-ink2: #33322f;
+      --t-ink3: #55534e;
+      --t-on-ink2: #c9c7c1;
+      --t-shade: rgb(40 36 28 / 0.18);
+      --t-live: #2f9e58;
+      --in-ins: var(--t-add-bg2);
+      --in-focus: #e6e3dc;
+      color-scheme: light;
+    }
+  }
+
+  body {
+    margin: 0;
+  }
+  /* `app` is what every @container rule of the GUI asks: phone below 700 px,
+     narrow below 1100. */
+  .t-root {
+    container: app / inline-size;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--t-ground);
+    color: var(--t-text);
+    font: 400 14px/1.4 var(--t-body);
+    -webkit-font-smoothing: antialiased;
+  }
+  :root.t-light .t-root {
+    -webkit-font-smoothing: auto;
+  }
+
+  /* === Reset === */
+  .t-root *,
+  .t-root *::before,
+  .t-root *::after {
+    box-sizing: border-box;
+  }
+  :where(.t-root) :where(h1, h2, h3, h4, p, dl, dd, ul, ol, figure) {
+    margin: 0;
+  }
+  :where(.t-root) :where(ul, ol) {
+    padding: 0;
+    list-style: none;
+  }
+  :where(.t-root) :where(button, input, select, textarea) {
+    font: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+  }
+  :where(.t-root) :where(button) {
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: left;
+    cursor: pointer;
+  }
+  :where(.t-root) :where(button:disabled, [aria-disabled='true']) {
+    cursor: default;
+  }
+  :where(.t-root) :where(a) {
+    color: inherit;
+    text-decoration: none;
+  }
+  :where(.t-root) :where(svg) {
+    display: block;
+    flex: none;
+  }
+  .t-root :focus-visible {
+    outline: 2px solid var(--t-ink);
+    outline-offset: 2px;
+    border-radius: var(--t-r);
+  }
+  .t-root :is(input, textarea)::placeholder {
+    color: var(--t-faint);
+    opacity: 1;
+  }
+
+  /* === Type === */
+  .t-mono {
+    font-family: var(--t-mono);
+    font-size: 0.93em;
+  }
+  .t-quiet {
+    color: var(--t-faint);
+    font-size: 13px;
+    font-weight: 400;
+  }
+  .t-cut {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .t-h3 {
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: -0.012em;
+  }
+  .t-brand {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 17px;
+    font-weight: 800;
+    letter-spacing: -0.025em;
+    white-space: nowrap;
+  }
+  /* Only for screen readers. */
+  .t-hide {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* === Boxes === */
+  /* Every box that scrolls: slim bar. */
+  .t-scroll {
+    min-height: 0;
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--t-line) transparent;
+  }
+  /* The last ones of a row, on the right. */
+  .t-end {
+    margin-left: auto;
+  }
+  /* Nothing here, in the middle of the place where it would be. */
+  .t-none {
+    flex: 1;
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 14px;
+    padding: 24px;
+    color: var(--t-muted);
+    text-align: center;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .t-root *,
+    .t-root *::before,
+    .t-root *::after {
+      transition: none !important;
+      animation: none !important;
+    }
+  }
+}
