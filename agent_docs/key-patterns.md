@@ -133,11 +133,11 @@ Why it exists and why without a language model: `docs/adr/0003-knowledge-index-a
 - **`src/components/api/api-data.ts`**: Contains only frontend-specific helpers (scope labels, config builders, `getRestConfigText()` which derives endpoints from OpenAPI JSON). No hardcoded tool or endpoint lists -- those come from the server.
 - **Data flow**: tool-defs.ts -> mcp-server.ts (registration) + mcp-spec.ts (JSON Schema) + /api/mcp-tools (summaries) -> frontend
 
-## OpenAPI Schema (src/server/openapi.ts, src/server/openapi-knowledge.ts)
+## OpenAPI Schema (src/server/openapi*.ts)
 
 - Dynamic base URL from request headers
-- `openapi-knowledge.ts` holds the parts for lists, state, links, overview, activity, versions, export and import; `openapi.ts` puts them together
-- Still missing: `/api/stashes/graph/stashes` and `/api/admin/{auth,logout,session}` (issue #456)
+- `openapi.ts` puts it together; `openapi-knowledge.ts` holds lists, state, links, overview, activity and versions, `openapi-admin.ts` the admin routes, `openapi-parts.ts` what they are built from
+- Every operation goes through `needs(scope, …)`, `open(…)` or `tokenOptional(…)`: they add `security`, the scope in the description, 401 and 403. `openapi.test.ts` reads every `route.ts` and fails when a method, its scope or its `security` differs from the document
 - Uses shared purpose text from `shared-text.ts`
 - Served at `/api/openapi`
 

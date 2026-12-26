@@ -176,7 +176,9 @@ clawstash/
 │   │   ├── mcp-spec.ts         # MCP spec generator (z.toJSONSchema + OpenAPI data types)
 │   │   ├── mcp.ts              # MCP server stdio transport entry point
 │   │   ├── openapi.ts          # OpenAPI 3.0 schema generator
-│   │   ├── openapi-knowledge.ts # Its parts for lists, state, links, overview, versions, export
+│   │   ├── openapi-knowledge.ts # Its parts for lists, state, links, overview, versions
+│   │   ├── openapi-admin.ts    # Its admin routes: login, session, export, import
+│   │   ├── openapi-parts.ts    # Builders of the document; `needs(scope, …)` adds security, 401, 403
 │   │   ├── answer-rows.ts      # Table rows that answer a search, for REST and MCP
 │   │   ├── import-knowledge.ts # Checks links and map places of an import ZIP
 │   │   ├── validation.ts       # Zod schemas for API input validation + size limits

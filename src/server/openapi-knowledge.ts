@@ -2,51 +2,27 @@
  * The parts of the OpenAPI spec that came with #860: state, links, ties,
  * changes, overview, and the version routes. `openapi.ts` merges them in.
  */
+import {
+  answer,
+  count,
+  date,
+  error,
+  flag,
+  FLAG_PARAM,
+  list,
+  needs,
+  object,
+  orNull,
+  query,
+  ref,
+  STASH_ERRORS,
+  text,
+} from './openapi-parts';
+import type { Paths, Schema } from './openapi-parts';
 import { LINK_KINDS, MAX_LINKS } from './knowledge/link-store';
 import { LIST_SORTS, MAX_FOUND_PAGE } from './stores/list-query';
 import { MAX_STATE_LENGTH } from './validation';
 
-type Schema = Record<string, unknown>;
-
-const ref = (name: string): Schema => ({ $ref: `#/components/schemas/${name}` });
-const list = (items: Schema, description?: string): Schema => ({
-  type: 'array',
-  items,
-  ...(description && { description }),
-});
-const text = (description?: string): Schema => ({
-  type: 'string',
-  ...(description && { description }),
-});
-const date = (description?: string): Schema => ({ ...text(description), format: 'date-time' });
-const count = (description?: string): Schema => ({
-  type: 'integer',
-  ...(description && { description }),
-});
-const flag = (description?: string): Schema => ({
-  type: 'boolean',
-  ...(description && { description }),
-});
-const orNull = (schema: Schema): Schema =>
-  '$ref' in schema ? { nullable: true, allOf: [schema] } : { ...schema, nullable: true };
-const object = (properties: Record<string, Schema>, description?: string): Schema => ({
-  type: 'object',
-  ...(description && { description }),
-  properties,
-});
-
-const query = (name: string, schema: Schema, description: string) => ({
-  name,
-  in: 'query',
-  schema,
-  description,
-});
-const answer = (description: string, schema: Schema) => ({
-  description,
-  content: { 'application/json': { schema } },
-});
-
-const FLAG_PARAM = { type: 'string', enum: ['true', 'false'] };
 const SIGN = 'Short name: what differs from the other names in the store';
 const SINCE = 'ISO 8601 date, or `seen` for what the store was last marked as seen until';
 
@@ -59,11 +35,6 @@ export const STASH_ID_PARAM = {
   description:
     'Stash ID, or its first characters (at least 8) when only one stash starts with them',
 };
-export const AMBIGUOUS_ID = answer(
-  'Several stashes start with this ID: use more characters',
-  ref('Error'),
-);
-export const STASH_NOT_FOUND = answer('Not found', ref('Error'));
 
 export const STATE_INPUT = {
   type: 'string',
@@ -344,50 +315,33 @@ export const knowledgeSchemas: Record<string, Schema> = {
       }),
     ),
   }),
-  ImportResult: object({
-    success: flag(),
-    message: text(),
-    imported: object({
-      stashes: count(),
-      files: count(),
-      versions: count(),
-      versionFiles: count(),
-      links: count(),
-      places: count('Places on the map'),
-      skipped: object(
-        { links: count(), places: count() },
-        'Rows that could not be kept, such as a link to a stash that is not in the file',
-      ),
-    }),
-  }),
 };
 
-const stashErrors = { 400: AMBIGUOUS_ID, 404: STASH_NOT_FOUND };
 const versionParam = { name: 'version', in: 'path', required: true, schema: { type: 'integer' } };
 
-export const knowledgePaths: Record<string, unknown> = {
+export const knowledgePaths: Paths = {
   '/api/overview': {
-    get: {
+    get: needs('read', {
       tags: ['Stashes'],
       summary: 'Get the overview: main stashes, their ties, what changed',
       parameters: [query('since', text(), `${SINCE} (default)`)],
       responses: {
         200: answer('Overview', ref('Overview')),
-        400: answer('Not a date', ref('Error')),
+        400: error('Not a date'),
       },
-    },
+    }),
   },
   '/api/seen': {
-    get: {
+    get: needs('read', {
       tags: ['Stashes'],
       summary: 'Get the date up to which changes have been seen',
       description: 'One value for the whole store.',
       responses: { 200: answer('Seen until', ref('Seen')) },
-    },
-    put: {
+    }),
+    put: needs('write', {
       tags: ['Stashes'],
       summary: 'Mark changes as seen',
-      description: 'Requires write scope. Send `as_of` of the overview that was looked at.',
+      description: 'Send `as_of` of the overview that was looked at.',
       requestBody: {
         required: true,
         content: {
@@ -400,30 +354,30 @@ export const knowledgePaths: Record<string, unknown> = {
         200: answer('The new date and the one before, which undoes it', {
           allOf: [ref('Seen'), object({ previous: orNull(date()) })],
         }),
-        400: answer('Not a date, or one in the future', ref('Error')),
+        400: error('Not a date, or one in the future'),
       },
-    },
+    }),
   },
   '/api/stashes/activity': {
-    get: {
+    get: needs('read', {
       tags: ['Stashes'],
       summary: 'Reads and writes by day, caller and stash',
       parameters: [
         query('days', { type: 'integer', default: 30, maximum: 90 }, 'Days back, today included'),
       ],
       responses: { 200: answer('Activity', ref('Activity')) },
-    },
+    }),
   },
   '/api/stashes/{id}/related': {
-    get: {
+    get: needs('read', {
       tags: ['Stashes'],
       summary: 'What belongs to a stash and why',
       parameters: [STASH_ID_PARAM],
-      responses: { 200: answer('Related stashes', ref('StashContext')), ...stashErrors },
-    },
+      responses: { 200: answer('Related stashes', ref('StashContext')), ...STASH_ERRORS },
+    }),
   },
   '/api/stashes/{id}/versions': {
-    get: {
+    get: needs('read', {
       tags: ['Stashes'],
       summary: 'List the versions of a stash, newest first',
       parameters: [
@@ -431,19 +385,19 @@ export const knowledgePaths: Record<string, unknown> = {
         query('limit', { type: 'integer' }, 'Omitted: all'),
         query('offset', { type: 'integer', default: 0 }, 'Versions to skip'),
       ],
-      responses: { 200: answer('Versions', list(ref('StashVersionListItem'))), ...stashErrors },
-    },
+      responses: { 200: answer('Versions', list(ref('StashVersionListItem'))), ...STASH_ERRORS },
+    }),
   },
   '/api/stashes/{id}/versions/{version}': {
-    get: {
+    get: needs('read', {
       tags: ['Stashes'],
       summary: 'Get one version with its files',
       parameters: [STASH_ID_PARAM, versionParam],
-      responses: { 200: answer('Version', ref('StashVersion')), ...stashErrors },
-    },
+      responses: { 200: answer('Version', ref('StashVersion')), ...STASH_ERRORS },
+    }),
   },
   '/api/stashes/{id}/versions/diff': {
-    get: {
+    get: needs('read', {
       tags: ['Stashes'],
       summary: 'Get two versions to compare',
       parameters: [
@@ -453,54 +407,17 @@ export const knowledgePaths: Record<string, unknown> = {
       ],
       responses: {
         200: answer('Both versions', object({ v1: ref('StashVersion'), v2: ref('StashVersion') })),
-        ...stashErrors,
+        ...STASH_ERRORS,
       },
-    },
+    }),
   },
   '/api/stashes/{id}/versions/{version}/restore': {
-    post: {
+    post: needs('write', {
       tags: ['Stashes'],
       summary: 'Restore a version',
-      description: 'Requires write scope. Writes a new version with the old content.',
+      description: 'Writes a new version with the old content.',
       parameters: [STASH_ID_PARAM, versionParam],
-      responses: { 200: answer('The stash as it is now', ref('Stash')), ...stashErrors },
-    },
-  },
-  '/api/admin/export': {
-    get: {
-      tags: ['System'],
-      summary: 'Export all data as ZIP',
-      description: 'Requires admin access.',
-      security: [{ bearerAuth: [] }],
-      responses: {
-        200: {
-          description: 'ZIP file',
-          content: { 'application/zip': { schema: { type: 'string', format: 'binary' } } },
-        },
-      },
-    },
-  },
-  '/api/admin/import': {
-    post: {
-      tags: ['System'],
-      summary: 'Replace all data with an exported ZIP',
-      description: 'Requires admin access. All stashes in the store are replaced.',
-      security: [{ bearerAuth: [] }],
-      requestBody: {
-        required: true,
-        content: {
-          'multipart/form-data': {
-            schema: {
-              ...object({ file: { type: 'string', format: 'binary' } }),
-              required: ['file'],
-            },
-          },
-        },
-      },
-      responses: {
-        200: answer('What was imported', ref('ImportResult')),
-        400: answer('Not a valid export', ref('Error')),
-      },
-    },
+      responses: { 200: answer('The stash as it is now', ref('Stash')), ...STASH_ERRORS },
+    }),
   },
 };
