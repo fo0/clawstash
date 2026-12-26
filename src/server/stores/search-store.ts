@@ -8,6 +8,7 @@ import type {
 } from '../db-types';
 import { safeParseTags, clampPagination, rowToStashListItem } from './_parsers';
 import { fileInfoColumnsSql, indexableContent, rowToFileInfo } from '../file-encoding';
+import { FTS_MATCHES } from '../knowledge/fts';
 import type { QueryPhrase } from './_fts-query';
 import { PlaceFinder } from './_search-places';
 import { matchAll, matchAny, parseQuery } from './_search-query';
@@ -59,6 +60,13 @@ export type StashLister = (options: ListStashesOptions) => {
   total: number;
 };
 
+interface RankedRow {
+  rowid: number;
+  stash_id: string;
+  rank: number;
+  total: number;
+}
+
 export class SearchStore {
   constructor(
     private readonly db: Database.Database,
@@ -70,7 +78,7 @@ export class SearchStore {
   // stashes_fts virtual table stays in step with the stashes table.
 
   syncIndex(stashId: string): void {
-    this.db.prepare('DELETE FROM stashes_fts WHERE stash_id = ?').run(stashId);
+    this.removeIndex(stashId);
 
     const stash = this.db
       .prepare('SELECT name, description, tags FROM stashes WHERE id = ?')
@@ -110,7 +118,12 @@ export class SearchStore {
   }
 
   removeIndex(stashId: string): void {
-    this.db.prepare('DELETE FROM stashes_fts WHERE stash_id = ?').run(stashId);
+    // By row number: `WHERE stash_id = ?` reads the texts of all stashes.
+    this.db
+      .prepare(
+        'DELETE FROM stashes_fts WHERE rowid IN (SELECT id FROM stashes_fts_content WHERE c0 = ?)',
+      )
+      .run(stashId);
   }
 
   rebuildIndex(): void {
@@ -303,36 +316,33 @@ export class SearchStore {
     offset: number,
   ): SearchPage {
     const from = `
-      FROM stashes_fts f
-      JOIN stashes s ON s.id = f.stash_id
+      FROM ${FTS_MATCHES} CROSS JOIN stashes s ON s.id = c.c0
       WHERE stashes_fts MATCH ?${filter.sql}
     `;
-    const count = this.db.prepare(`SELECT COUNT(*) AS count ${from}`);
-    const countOf = (ftsQuery: string) =>
-      (count.get(ftsQuery, ...filter.params) as { count: number }).count;
+    // Counted in the same pass: another one takes half as long again. The texts
+    // are read below, one row at a time: a sorted result would hold those of the
+    // whole page in memory.
+    const ranked = this.db.prepare(
+      `SELECT f.rowid, c.c0 AS stash_id, f.rank, COUNT(*) OVER () AS total
+       ${from} AND f.rank MATCH '${RANK}'
+       ORDER BY f.rank, s.updated_at DESC, f.rowid DESC LIMIT ? OFFSET ?`,
+    );
+    const count = this.db.prepare(`SELECT COUNT(*) ${from}`).pluck();
+    const pageOf = (ftsQuery: string) => {
+      const rows = ranked.all(ftsQuery, ...filter.params, limit, offset) as RankedRow[];
+      // A page behind the last one has no row to say it.
+      const total = rows[0]?.total ?? (count.get(ftsQuery, ...filter.params) as number);
+      return { rows, total };
+    };
 
     let match: SearchPage['match'] = 'all';
-    let ftsQuery: string | undefined = matchAll(phrases);
-    let total = countOf(ftsQuery);
+    let { rows, total } = pageOf(matchAll(phrases));
     if (total === 0 && phrases.length > 1) {
       match = 'any';
-      ftsQuery = this.anyWordQuery(phrases);
-      total = ftsQuery === undefined ? 0 : countOf(ftsQuery);
+      const ftsQuery = this.anyWordQuery(phrases);
+      if (ftsQuery !== undefined) ({ rows, total } = pageOf(ftsQuery));
     }
     if (total === 0) return { hits: [], total, match };
-
-    // The texts are read below, one row at a time: a sorted result would hold
-    // those of the whole page in memory.
-    const rows = this.db
-      .prepare(
-        `SELECT f.rowid, f.stash_id, f.rank ${from} AND f.rank MATCH '${RANK}'
-         ORDER BY f.rank, s.updated_at DESC, f.rowid DESC LIMIT ? OFFSET ?`,
-      )
-      .all(ftsQuery, ...filter.params, limit, offset) as {
-      rowid: number;
-      stash_id: string;
-      rank: number;
-    }[];
 
     const texts = this.db.prepare(
       `SELECT ${SNIPPET_COLUMN_NAMES.join(', ')} FROM stashes_fts WHERE rowid = ?`,

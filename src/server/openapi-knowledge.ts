@@ -204,6 +204,9 @@ export const knowledgeSchemas: Record<string, Schema> = {
     'A row of a Markdown table that answers a search',
   ),
   StashContext: object({
+    ready: flag(
+      'False while the index is being built; then `related` and `belongs` may lack something, and an empty list does not mean that nothing belongs to the stash',
+    ),
     related: list(ref('Tie'), 'At most 18, running ones first'),
     total: count('Number of ties before `related` was cut'),
     belongs: orNull(ref('BelongsTo')),

@@ -3,7 +3,7 @@ import { changedAtSql } from './changed-at';
 import { endedSql } from './ended';
 import type { Knowledge } from './index';
 import { LINE_WEIGHT } from './map-rank';
-import { hasTies, type MainRow } from './map-store';
+import type { MainRow } from './map-store';
 
 /** Changed stashes listed; `changed_total` counts all. */
 const MAX_CHANGED = 60;
@@ -26,7 +26,7 @@ export function buildOverview(knowledge: Knowledge, since: string): Overview {
   // One transaction, so that a write of another process cannot fall between two counts.
   return knowledge.db.transaction((): Overview => {
     const as_of = new Date().toISOString();
-    const { db, map, changes } = knowledge;
+    const { db, map, changes, readiness } = knowledge;
     const running = runningIds(knowledge);
     const total = db.prepare('SELECT COUNT(*) FROM stashes').pluck().get() as number;
     const changed = changes.since(since, MAX_CHANGED);
@@ -39,8 +39,7 @@ export function buildOverview(knowledge: Knowledge, since: string): Overview {
       changed_total: changed.total,
       tags: topTags(knowledge),
     };
-    // Stashes but no main stash: the map has not been laid out yet.
-    if (!hasTies(db) || (running.length > 0 && !map.isLaidOut())) {
+    if (!readiness.ofStore()) {
       return { ready: false, ...answer, mains: [], lines: [], loose: { items: [], more: 0 } };
     }
 

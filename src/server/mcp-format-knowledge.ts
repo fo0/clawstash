@@ -32,6 +32,8 @@ export const CHECK_HINT =
   'A hint, sometimes wrong: these may still say an older version. Look before you change anything.';
 const BUILDING_NOTE =
   'The index is still being built, so the main stashes are missing. Use search_stashes, or call again in a minute.';
+const PARTLY_BUILT_NOTE =
+  'The index is still being built, so belongs and related may be incomplete. Call again in a minute.';
 
 const shortId = (ids: ShortIds, id: string) => ids.get(id) ?? id;
 const day = (iso: string) => iso.slice(0, 10);
@@ -53,7 +55,7 @@ const tieFields = (ids: ShortIds) => (tie: Pick<Tie, 'id' | 'name' | 'why'>) =>
  * stash once: `related` leaves out what `links` and `belongs` name.
  */
 export function contextFields(
-  { related, belongs }: StashContext,
+  { ready, related, belongs }: StashContext,
   links: readonly StashLink[],
   ids: ShortIds,
 ): Fields {
@@ -66,6 +68,7 @@ export function contextFields(
       .filter(({ id }) => !linked.has(id) && id !== home?.id)
       .slice(0, MAX_RELATED)
       .map(tieFields(ids)),
+    note: ready === false ? PARTLY_BUILT_NOTE : undefined,
   });
 }
 

@@ -123,7 +123,7 @@ Create and update take two fields that say what the content alone does not:
 
 #### What belongs together, what changed
 
-- **`GET /api/stashes/:id/related`** answers `{ related, total, belongs, changed }`. `related` holds up to 18 stashes, running ones first, each with `why`, `weight` (0 to 1) and `by` (`agent` for a link, else `text`). It does not count as a read.
+- **`GET /api/stashes/:id/related`** answers `{ ready, related, total, belongs, changed }`. `related` holds up to 18 stashes, running ones first, each with `why`, `weight` (0 to 1) and `by` (`agent` for a link, else `text`). While the index is being built, `ready` is `false` as in the overview: links are there, ties read from the text may be missing, so an empty `related` does not mean that nothing belongs to the stash. It does not count as a read.
 - **`GET /api/overview`** answers with up to 20 main stashes (`mains`) and what hangs on them, the ties between them (`lines`), what hangs on none (`loose`), and what changed since a date. While the index is being built, after an upgrade of the server or an import, `ready` is `false` and only totals, changes and tags are filled.
 - **`GET /api/seen`** answers `{ until, since }`. `until` is `null` until it is set; "changed" then counts from seven days ago, which `since` shows.
 - **`PUT /api/seen`** takes `{ "until": "<date>" }`, or `null` to remove it, and answers with `previous`, which undoes it. Send `as_of` of the overview that was looked at, so that a change made meanwhile stays unseen. A date in the future is a `400`. A stored one (the clock of the server ran ahead) counts as now. There is one value for the whole store.

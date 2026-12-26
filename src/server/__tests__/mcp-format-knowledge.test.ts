@@ -120,7 +120,7 @@ describe('changeFields', () => {
 
 describe('contextFields', () => {
   const context = (overrides: Partial<StashContext>): StashContext => ({
-    ...{ related: [], total: 0, belongs: null, changed: null },
+    ...{ ready: true, related: [], total: 0, belongs: null, changed: null },
     ...overrides,
   });
 
@@ -141,6 +141,11 @@ describe('contextFields', () => {
     const links = [{ to: 'hub', as: 'part_of' as const, name: 'Hub' }];
     expect(contextFields(context({ belongs }), links, NONE)).toEqual({ links });
     expect(contextFields(context({}), [], NONE)).toEqual({});
+  });
+
+  it('says when something may be missing', () => {
+    const { note } = contextFields(context({ ready: false }), [], NONE);
+    expect(note).toMatch(/still being built/);
   });
 });
 

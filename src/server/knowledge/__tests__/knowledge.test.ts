@@ -208,6 +208,7 @@ describe('context', () => {
     // Longer ago than "since" reaches back.
     vi.setSystemTime(new Date('2026-05-20T08:00:00.000Z'));
     expect(db.knowledge.context(id)).toEqual({
+      ready: false,
       related: ties.slice(0, 18),
       total: 25,
       belongs,

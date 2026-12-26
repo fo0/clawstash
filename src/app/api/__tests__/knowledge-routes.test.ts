@@ -9,6 +9,7 @@ import { GET as ACCESS_LOG } from '@/app/api/stashes/[id]/access-log/route';
 import { GET as ACTIVITY } from '@/app/api/stashes/activity/route';
 import { GET as STATS } from '@/app/api/stashes/stats/route';
 import { POST as VALIDATE } from '@/app/api/tokens/validate/route';
+import { runBuilderToEnd } from '@/server/knowledge/builder';
 import { getDb } from '@/server/singleton';
 
 vi.mock('@/server/singleton', async () => {
@@ -111,6 +112,10 @@ describe('GET /api/stashes/:id/related', () => {
       related: [{ id: part.id, why: 'has as part' }],
       belongs: null,
     });
+    getDb().knowledge.reset();
+    expect(await related(id)).toMatchObject({ ready: false });
+    runBuilderToEnd(getDb());
+    expect(await related(id)).toMatchObject({ ready: true });
     expect(getDb().getAccessLog(id)).toEqual([]);
     expect((await RELATED(req('/stashes/ffffffff/related'), at('ffffffff'))).status).toBe(404);
   });

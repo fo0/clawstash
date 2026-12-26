@@ -143,7 +143,8 @@ replaces this one, directly or through others: all of them would count as ended.
 
 `belongs` (the main stash) and `related` in an answer come with the reason in `why`. Links count
 first; the rest the server derives from names, hosts and other shared terms. Setting only `state` or
-`links` makes no new version and does not move the date.
+`links` makes no new version and does not move the date. After an upgrade of the server or an import,
+`read_stash` says in `note` while the index is being built: until then both may be incomplete.
 
 ### `check` is a hint, not a finding
 

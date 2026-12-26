@@ -17,6 +17,7 @@ import { IndexStore } from './index-store';
 import { LinkStore } from './link-store';
 import { MapStore } from './map-store';
 import { buildOverview } from './overview';
+import { Readiness } from './readiness';
 import { countReads } from './reads';
 import { defaultSince, takeSeenBack } from './seen';
 import { ShortNames } from './short-names';
@@ -54,6 +55,7 @@ export class Knowledge {
   readonly ties: TieStore;
   readonly map: MapStore;
   readonly changes: ChangeStore;
+  readonly readiness: Readiness;
   private kickBuilder: (() => void) | null = null;
 
   constructor(
@@ -68,6 +70,7 @@ export class Knowledge {
     this.ties = new TieStore(db, this.cards);
     this.map = new MapStore(db, this.names, this.ties);
     this.changes = new ChangeStore(db, this.cards, this.map);
+    this.readiness = new Readiness(db, this.map);
   }
 
   /** The builder registers here; `null` takes it out again. */
@@ -103,6 +106,7 @@ export class Knowledge {
   /** After an import: nothing derived is left of the old store, and its reads are gone. Never throws. */
   reset(): void {
     this.names.clear();
+    this.readiness.expire();
     this.attempt('reset', undefined, () => this.index.clear());
     this.attempt('pause of the map', undefined, () => this.map.pause());
     this.kick();
@@ -147,6 +151,7 @@ export class Knowledge {
   context(id: string): StashContext {
     const ties = this.ties.shown(id, Infinity);
     return {
+      ready: this.readiness.ofStash(id),
       related: ties.slice(0, MAX_RELATED),
       total: ties.length,
       belongs: this.map.belongs([id]).get(id) ?? null,

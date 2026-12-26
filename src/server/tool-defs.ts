@@ -204,7 +204,7 @@ Then read what you need with read_stash_file. include_content=true gives all tex
       include_content: z.boolean().optional(),
     }),
     returns:
-      '{ id, name?, state?, description?, tags?, archived?, backup_enabled?, metadata?, version, created_at, updated_at, total_size, links?: [{ to, as, name }], belongs?: { id, name, why }, related?: [{ id, name, why }], files: [{ filename, language?, size, attachment?, encoding?, updated_at, content? }] } — an absent field is empty or at its default (archived false, backup_enabled true, attachment false, encoding "utf8"); sizes are characters for text, bytes for base64; state is metadata.state; related: at most 5, without those in links and belongs',
+      '{ id, name?, state?, description?, tags?, archived?, backup_enabled?, metadata?, version, created_at, updated_at, total_size, links?: [{ to, as, name }], belongs?: { id, name, why }, related?: [{ id, name, why }], note?, files: [{ filename, language?, size, attachment?, encoding?, updated_at, content? }] } — an absent field is empty or at its default (archived false, backup_enabled true, attachment false, encoding "utf8"); sizes are characters for text, bytes for base64; state is metadata.state; related: at most 5, without those in links and belongs; note: the index is still being built, belongs and related may be incomplete',
   },
   {
     name: 'read_stash_file',

@@ -233,6 +233,12 @@ describe('read_stash', () => {
     expect(back.related).toEqual([{ id: short(id), name: 'Certificates', why: 'has as part' }]);
     expect(back).not.toHaveProperty('state');
     expect(back).not.toHaveProperty('links');
+    expect(back).not.toHaveProperty('note');
+
+    db.knowledge.reset();
+    const early = await agent.json('read_stash', { id: hub.id });
+    expect(early.related).toEqual(back.related);
+    expect(early.note).toMatch(/still being built/);
   });
 });
 
