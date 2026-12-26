@@ -9,7 +9,11 @@ export interface Digest {
   /** Head of the name (`splitName`), normalized like `text`. */
   head: string;
   series: Series | null;
-  /** Different words of the name, lower case. */
+  /**
+   * Different words of the name, lower case, that may be its subject: those of
+   * the head, and of the rest those the text says too. What stands there alone
+   * is a label ("Hub", "Backlog"), and no word of the stash.
+   */
   nameWords: string[];
   /** Different tags, lower case. */
   tags: string[];
@@ -35,16 +39,15 @@ export function digest(stash: DigestInput): Digest {
   const name = stash.name.normalize('NFC');
   const description = stash.description.normalize('NFC');
   const text = stashText(stash.files).normalize('NFC');
+  const [head, rest] = splitName(name);
+  const said = countWords(`${description}\n${text}`);
+  const nameWords = [...words(head), ...words(rest).filter((word) => said.has(word))];
   return {
-    head: normalize(splitName(name)[0]),
+    head: normalize(head),
     series: seriesOf(name),
-    nameWords: [...new Set(words(name))],
+    nameWords: [...new Set(nameWords)],
     tags: [...new Set(stash.tags.map((tag) => tag.normalize('NFC').toLowerCase()))],
-    terms: countTerms([
-      [name, NAME_WEIGHT],
-      [description, 1],
-      [text, 1],
-    ]),
+    terms: mostFrequent(countWords(nameWords.join(' '), NAME_WEIGHT), said),
     addresses: addressesIn(text),
     text: normalize(`${description}\n${text}`),
   };
@@ -84,11 +87,15 @@ function normalize(text: string): string {
     .replace(/\s+/g, ' ');
 }
 
-function countTerms(sources: [text: string, weight: number][]): [string, number][] {
+function countWords(text: string, weight = 1): Map<string, number> {
   const counts = new Map<string, number>();
-  for (const [text, weight] of sources) {
-    for (const word of words(text)) counts.set(word, (counts.get(word) ?? 0) + weight);
-  }
+  for (const word of words(text)) counts.set(word, (counts.get(word) ?? 0) + weight);
+  return counts;
+}
+
+function mostFrequent(name: Map<string, number>, text: Map<string, number>): [string, number][] {
+  const counts = new Map(name);
+  for (const [word, count] of text) counts.set(word, (counts.get(word) ?? 0) + count);
   // Stable: words with the same count stay in the order of the text.
   return [...counts].sort((a, b) => b[1] - a[1]).slice(0, CAPS.terms);
 }

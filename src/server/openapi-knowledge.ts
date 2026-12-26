@@ -182,7 +182,7 @@ export const knowledgeSchemas: Record<string, Schema> = {
       description: 'Written by an agent, or the first sentence of the page',
     },
     changed_at: date('Newest change of one of its files'),
-    reads: count(),
+    reads: count('Reads by agents, through REST or MCP; those of the web GUI do not count'),
     ended: flag('Archived, replaced by another stash, or named so'),
     belongs: orNull(ref('BelongsTo')),
     change: ref('ChangedStash'),

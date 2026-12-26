@@ -62,6 +62,22 @@ describe('the first map', () => {
     expect(mains().map(({ size }) => size)).toEqual([3, 3, 3, 3, 3, 2, 2, 2, 2, 2, 2, 2, 1]);
   });
 
+  it('has the stash that ties others together as a sign, and them as its leaves', () => {
+    const ids = store.addMany(26);
+    const [hub, ...parts] = ids.slice(0, 6);
+    parts.forEach((a, i) => {
+      store.tie(hub, a, 0.5);
+      for (const b of parts.slice(i + 1)) store.tie(a, b, 0.4);
+    });
+    for (const id of ids) store.read(id, 3);
+    store.refresh();
+    const signs = mains();
+    expect(signs).toHaveLength(20);
+    expect(parts.filter(isMain)).toEqual([]);
+    const leaves = store.db.knowledge.map.leaves(signs).get(hub)!;
+    expect(leaves.map(({ id }) => id).sort()).toEqual([...parts].sort());
+  });
+
   it('draws no line behind a sign where that is possible', () => {
     const ids = store.addMany(12);
     for (const id of ids.slice(1, 5)) store.tie(ids[0], id, 0.5);
@@ -116,6 +132,25 @@ describe('a place', () => {
       const { came, left } = compare(before, after);
       expect([came.length, left.length]).toEqual([i < 20 ? 1 : 0, 0]);
       before = after;
+    }
+  });
+
+  it('stays day after day while nothing is written or read', () => {
+    const random = randomNumbers(5);
+    const ids = store.addMany(80);
+    for (const [i, id] of ids.entries()) {
+      store.read(id, Math.floor(random() * 6));
+      for (let k = 0; k < 3; k++) {
+        const other = ids[Math.floor(random() * ids.length)];
+        if (other !== ids[i]) store.tie(id, other, 0.2 + random() * 0.8);
+      }
+    }
+    store.refresh();
+    const before = store.places();
+    for (let day = 0; day < 5; day++) {
+      pass(DAY);
+      store.refresh();
+      expect(store.places()).toEqual(before);
     }
   });
 

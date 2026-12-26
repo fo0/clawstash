@@ -111,6 +111,7 @@ describe('why two stashes belong together', () => {
     addOthers();
     const a = create('Harbour lights', '', { tags: ['harbour'] });
     const b = create('Old harbour');
+    settle();
     expect(why(a)).toEqual([['Old harbour', 'both on harbour']]);
     expect(why(b)).toEqual([['Harbour lights', 'both on harbour']]);
   });
@@ -170,6 +171,31 @@ describe('no tie', () => {
     const a = create('Trip north', 'wombat', { tags: ['holiday'] });
     create('Walk south', 'numbat', { tags: ['holiday'] });
     expect(shown(a)).toEqual([]);
+  });
+
+  it('from a word of both names when the texts are not alike', () => {
+    addOthers();
+    const text = (word: string) => `${word}s ${word}land ${word}fish ${word}moss `.repeat(20);
+    const a = create('Wombat gateway', text('wombat'), { tags: ['gateway'] });
+    create('Quokka gateway', text('quokka'));
+    // The words of a text count when another stash has them too.
+    create('Wombats', text('wombat'));
+    create('Quokkas', text('quokka'));
+    settle();
+    expect(why(a).map(([name]) => name)).toEqual(['Wombats']);
+  });
+
+  it('from a label, a word that stands in the rest of the name alone', () => {
+    addOthers();
+    const a = create('Harbour — log', WORDS, { tags: ['log'] });
+    const b = create('Meadow — log', WORDS);
+    settle();
+    expect(why(a)).toEqual([['Meadow — log', 'similar text']]);
+    // Where the text speaks of it, it is a subject.
+    const files = [{ filename: 'README.md', content: `This log: ${WORDS}` }];
+    for (const id of [a, b]) db.updateStash(id, { files });
+    settle();
+    expect(why(a)).toEqual([['Meadow — log', 'both on log']]);
   });
 
   it('from a word in many names and a tag that all have', () => {

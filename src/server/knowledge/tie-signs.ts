@@ -6,7 +6,10 @@ import { splitName } from './rules/names';
 const SERIES = 0.6;
 /** Neighbours in a series by date, on each side. */
 const SERIES_REACH = 3;
-/** A word in few names that is also a tag. It counts less the more names have it. */
+/**
+ * A word in few names that is also a tag, between texts that are alike. It
+ * counts less the more names have it.
+ */
 const SUBJECT = { most: 0.3, share: 0.45, maxNames: 8, maxTags: 10 };
 const TAG = { weight: 0.12, maxStashes: 4 };
 const ADDRESS = { weight: 0.08, maxStashes: 3 };
@@ -67,6 +70,8 @@ class SignReader {
     this.readSeries();
     this.readShared();
     this.readWords();
+    // Two names may share a word by chance, as two kinds of gateway do.
+    for (const signs of this.found.values()) if (!signs.alike) delete signs.subject;
   }
 
   private at(n: number): Signs {

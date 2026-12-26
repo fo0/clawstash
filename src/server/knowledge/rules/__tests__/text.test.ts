@@ -34,6 +34,19 @@ describe('digest', () => {
     ]);
   });
 
+  it('takes a label in the rest of the name for no word of the stash', () => {
+    const result = digest(
+      stash({ name: 'Harbour: tide backlog [archived]', files: page('Every tide counts.') }),
+    );
+    expect(result.nameWords).toEqual(['harbour', 'tide']);
+    expect(result.terms).toEqual([
+      ['tide', 4],
+      ['harbour', 3],
+      ['every', 1],
+      ['counts', 1],
+    ]);
+  });
+
   it.each([
     ['decomposed accents', 'Cafe\u0301 cafe\u0301', 'café'],
     ['vowel signs', 'हिन्दी हिन्दी', 'हिन्दी'],

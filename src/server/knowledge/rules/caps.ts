@@ -2,7 +2,7 @@
  * Raise when an extraction or tie rule changes: every stash whose index was
  * written with another number is read again in the background.
  */
-export const RULES = 1;
+export const RULES = 2;
 
 /** How much of a stash the rules read. Characters, unless the name says otherwise. */
 export const CAPS = {

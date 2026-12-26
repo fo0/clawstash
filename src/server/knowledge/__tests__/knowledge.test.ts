@@ -138,6 +138,8 @@ describe('describe', () => {
     for (const action of ['create', 'read', 'read', 'read_file:a.md', 'read_versions', 'update']) {
       db.logAccess(log, 'mcp', action);
     }
+    // The web GUI reads what it previews.
+    db.logAccess(page, 'ui', 'read');
     vi.setSystemTime(new Date('2026-05-11T08:00:00.000Z'));
     db.updateStash(page, { files: [{ filename: 'README.md', content: '# Memory\n\nAll of it.' }] });
     db.updateStash(log, { name: 'Report — disks 2', state: 'Full again.' });

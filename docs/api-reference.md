@@ -88,7 +88,7 @@ A date is ISO 8601: a day (`2026-03-01`, from midnight UTC) or a moment with its
 | `state`            | What is true now, in one sentence                                                                                                                                          |
 | `state_by`         | `agent`: written by an agent. `page`: the first sentence of the page                                                                                                       |
 | `changed_at`       | Newest change of one of its files                                                                                                                                          |
-| `reads`            | How often it was read                                                                                                                                                      |
+| `reads`            | How often agents read it, through REST or MCP; reads in the web GUI do not count                                                                                           |
 | `ended`            | See above                                                                                                                                                                  |
 | `belongs`          | The stash it hangs on: `{ id, sign, why }` or `null`                                                                                                                       |
 | `change`           | With `since` or `changed`, when it changed: `{ kind, at, from, to, values, more, state, main, file, line, … }`. `values` names up to three values as `{ label, old, now }` |

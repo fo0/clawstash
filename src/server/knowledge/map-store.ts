@@ -65,8 +65,8 @@ export function hasTies(db: Database.Database): boolean {
  * The main stashes, their places on the map and what hangs on them.
  *
  * The map is a place people remember, so a sign never changes its cell. A main
- * stash leaves only when it is deleted or ended, or when another one ranks far
- * above it at the daily pass; the next one takes the cell that is free then.
+ * stash leaves only when it is deleted or ended, or when another one adds clearly
+ * more at the daily pass; the next one takes the cell that is free then.
  */
 export class MapStore {
   /** Ended main stashes that still hold a cell, with the moment that was noticed. */

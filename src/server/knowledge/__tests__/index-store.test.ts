@@ -181,7 +181,7 @@ it('nothing is left after a clear or of a deleted stash', () => {
     );
   const table = '| Host | Port |\n|---|---|\n| proxy | 443 |';
   const a = create('Caddy — setup', table, { tags: ['caddy'] });
-  const b = create('Caddy — notes', table, { tags: ['caddy'] });
+  const b = create('Caddy — notes', `As in Caddy — setup.\n\n${table}`, { tags: ['caddy'] });
   expect(count()).not.toContain(0);
   db.deleteStash(a);
   db.deleteStash(b);
