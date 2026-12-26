@@ -7,7 +7,7 @@ clawstash/
 ├── package.json                # Dependencies and scripts
 ├── package-lock.json           # npm lockfile -- always committed; CI/Docker install with `npm ci`
 ├── tsconfig.json               # TypeScript config (strict, ES2022, Next.js plugin, @/* path alias)
-├── next.config.ts              # Next.js config (standalone output, better-sqlite3 external)
+├── next.config.ts              # Next.js config (standalone output, better-sqlite3 external, headers of requests with a body; development-notes.md)
 ├── vitest.config.ts            # Vitest config (node env, @/* alias, src/**/*.{test,spec}.{ts,tsx})
 ├── vitest.setup.ts             # Vitest setup file: in-memory Storage where Node's own shadows jsdom's (development-notes.md)
 ├── eslint.config.js            # ESLint 9 flat config -- correctness rules only, never formatting (development-notes.md -> Linter scope)
@@ -85,15 +85,14 @@ clawstash/
 │   └── verify-html-preview-copy.mjs  # Opt-in browser acceptance of the HTML preview's copy buttons (README.md)
 ├── public/                     # Next.js static assets
 ├── src/
-│   ├── middleware.ts            # Next.js middleware (CORS, security headers)
+│   ├── middleware.ts            # Next.js middleware (CORS, security headers) for requests without a body
 │   ├── instrumentation.ts       # Next.js boot hook: starts the GitHub backup scheduler and the knowledge builder (nodejs runtime only)
 │   ├── app/                    # Next.js App Router
-│   │   ├── layout.tsx          # Root layout with metadata + global CSS
-│   │   ├── page.tsx            # Renders <Gate />
-│   │   ├── Gate.tsx            # Chooses the GUI: `?ui=new` the new one for this tab, else the old one
-│   │   ├── OldApp.tsx          # Loads the old GUI (src/App.tsx, src/components) with its styles
+│   │   ├── layout.tsx          # Root layout: metadata, icon, fonts, boot script (theme before the first paint)
+│   │   ├── page.tsx            # Renders <Gui />
+│   │   ├── Gui.tsx             # Loads the web GUI (src/ui/) in the browser only
 │   │   ├── [...slug]/
-│   │   │   └── page.tsx        # Catch-all route for client-side routing
+│   │   │   └── page.tsx        # The same for every other address of the GUI
 │   │   ├── mcp/
 │   │   │   └── route.ts        # MCP Streamable HTTP endpoint (POST/GET/DELETE)
 │   │   ├── llms.txt/
@@ -161,6 +160,8 @@ clawstash/
 │   │   ├── db-access-check.ts  # Fail-fast guard: actionable error when the SQLite path is not writable
 │   │   ├── singleton.ts        # DB singleton with globalThis for HMR protection
 │   │   ├── auth.ts             # Auth utility (token extraction, validation, scope checking)
+│   │   ├── request-body.ts     # Reads a request body within its limit (JSON, import, MCP)
+│   │   ├── response-headers.ts # Headers of every answer, for middleware.ts and next.config.ts
 │   │   ├── auth-rate-limit.ts  # In-memory per-IP rate limiter (login, token-validate, session)
 │   │   ├── log-sanitize.ts     # Strip control/bidi chars from request-derived values (IP, UA) before logging
 │   │   ├── detect-language.ts  # Filename → language tag (server persistence)
@@ -202,14 +203,14 @@ clawstash/
 │   │   │   └── __tests__/      # Store unit tests (vitest)
 │   │   ├── knowledge/          # Links, ties, facts, changes, map (key-patterns.md -> Knowledge Index)
 │   │   │   ├── index.ts            # `Knowledge`, the only door: `db.knowledge`
-│   │   │   ├── builder.ts          # Background work, one stash per slice
-│   │   │   ├── index-store.ts      # What a text holds: words, names, addresses (+ stash-reader.ts)
-│   │   │   ├── mentions.ts         # Which stash names which other (+ name-index.ts)
+│   │   │   ├── builder.ts          # Background work, one stash per slice (+ slices.ts, readiness.ts)
+│   │   │   ├── index-store.ts      # What a text holds: words, names, addresses (+ stash-reader.ts, fts.ts)
+│   │   │   ├── mentions.ts         # Which stash names which other (+ name-index.ts, name-watch.ts)
 │   │   │   ├── tie-store.ts        # Ties between stashes and their reasons (+ tie-signs.ts)
 │   │   │   ├── fact-store.ts       # Rows of Markdown tables
 │   │   │   ├── fact-answer.ts      # Rows that answer a search
 │   │   │   ├── fact-check.ts       # Other stashes that name a lower version (+ fact-statements.ts)
-│   │   │   ├── change-store.ts     # What changed since a date, with values (+ change-files.ts)
+│   │   │   ├── change-store.ts     # What changed since a date, with values (+ change-files.ts, changed-at.ts)
 │   │   │   ├── map-store.ts        # Places on the map (+ map-rank.ts)
 │   │   │   ├── overview.ts         # Answer of the overview
 │   │   │   ├── activity.ts         # Reads and writes from the access log (+ reads.ts)
@@ -229,130 +230,89 @@ clawstash/
 │   │   │   ├── github-client.ts    # GitHubClient: REST calls (repos, branches, Git Data API)
 │   │   │   └── __tests__/          # Backup unit tests (vitest)
 │   │   └── __tests__/          # Server unit tests (vitest); `fixtures/` holds a store of schema 14
-│   ├── ui/                     # New web GUI, behind `?ui=new`
-│   ├── fonts/                  # Its two fonts (woff2, with licences) and `fonts.ts`
+│   ├── ui/                     # Web GUI, one folder per screen (key-patterns.md -> Web GUI)
+│   │   ├── app/                # The shell
+│   │   │   ├── entry.ts            # Start of the chunk: asks ahead (ahead.ts), then App.tsx
+│   │   │   ├── App.tsx             # Screen of the address, crash guard, login
+│   │   │   ├── parts.ts            # Which screen lies in which chunk
+│   │   │   ├── route.ts, nav.ts    # Addresses; history with scroll places and focus (+ Link, Screen, useRoute)
+│   │   │   ├── useLoad.ts, useSession.ts, store.tsx  # Answers of the server, login, what all screens share
+│   │   │   ├── layers.ts, useKeys.ts, keepFocus.ts   # Esc, keys, focus (+ fieldKeys.ts)
+│   │   │   ├── toast.ts, useUnsaved.ts # Notices with Undo, drafts on the way out
+│   │   │   ├── boot.ts, theme.ts, shown.ts # Before the first paint, light and dark, after the first screen
+│   │   │   ├── TopBar, SearchField, PlusMenu, Help, Login, Lost, Toasts (.tsx) # What is drawn around a screen
+│   │   │   └── theme.css           # Colour tokens; buttons, fields, layers, changes (.css) for all screens
+│   │   ├── map/                # Start page: main stashes and what hangs on them
+│   │   │   ├── layout.ts, model.ts, look.ts, plan.ts # Places, data, what a sign says, all together; pure
+│   │   │   └── Plane.tsx, List.tsx # Large window, phone
+│   │   ├── table/              # All stashes: Grid.tsx, PhoneRows.tsx, Filter.tsx, SelectionBar.tsx
+│   │   ├── search/             # Results.tsx: AnswerRows, HitList, Reader (the place beside the list)
+│   │   ├── stash/              # One stash: Head, Tabs and one file per tab (*Tab.tsx)
+│   │   │   ├── parts.ts, measure.ts, pack.ts, layout.ts, place.ts # The page as columns that turn
+│   │   │   └── comparison.ts, inPage.ts, page{Merge,Words,Fold,Parts}.ts # Changes, inside the finished page
+│   │   ├── edit/               # Editor: useEditor.ts, form.ts, draft.ts, merge.ts, history.ts, TextEditor.tsx
+│   │   ├── settings/           # Board of areas: Tokens, Backup*, Agents, Storage*, Mcp, Rest, General, About
+│   │   ├── content/            # Content.tsx: draws a file as page or source (Markdown, HTML, Mermaid, code)
+│   │   ├── diff/               # Changed lines of two texts
+│   │   ├── shared/             # Menu, Seg, Sure, Dialog, Bars, icons, dates, words of a search, chunks (part.ts)
+│   │   ├── */kept.css          # Look of the components from src/components/ in that folder
+│   │   └── __tests__/          # Rules for style sheets, contrast of the colours; each folder has its own tests
+│   ├── fonts/                  # Two fonts (woff2, with licences) and `fonts.ts`
 │   ├── knowledge-types.ts      # Shapes of the knowledge answers, shared by server and GUI
-│   ├── App.tsx                 # Main component of the old GUI, state management
 │   ├── api.ts                  # API client (fetch wrapper)
 │   ├── types.ts                # Shared TypeScript interfaces
 │   ├── languages.ts            # PrismJS language detection, mapping, highlighting
 │   ├── hooks/
-│   │   ├── useClipboard.ts     # useClipboard + useClipboardWithKey hooks
-│   │   ├── useClickOutside.ts  # Click-outside detection hook (used by Sidebar, TagCombobox, MetadataEditor)
-│   │   ├── useBodyScrollLock.ts # Lock background scrolling while a modal/overlay is open
+│   │   ├── useClickOutside.ts  # Click-outside detection hook (used by TagCombobox, MetadataEditor)
 │   │   ├── useCodeBlockCopy.ts # Delegated click handler + copy state for Markdown code-block copy buttons
 │   │   ├── useFocusTrap.ts     # Keep Tab focus inside an open dialog and restore it on close
-│   │   ├── useMaximizedFile.ts # Viewer file maximized to the viewport, focus restored to the trigger on restore
-│   │   ├── usePngExport.ts     # "Save canvas as PNG" button state, shared by the two graph views
-│   │   ├── useQuickSearchHint.ts # Platform-aware quick-search shortcut label (Ctrl+K / ⌘K), resolved after mount
-│   │   ├── useScrollMemory.ts  # Per-view scroll offset of the shared <main> (dashboard keeps its place, keyed on the list)
+│   │   ├── useQuickSearchHint.ts # Label of the search shortcut (Ctrl+K / ⌘K), resolved after mount
 │   │   └── __tests__/          # Hook unit tests (vitest + @testing-library/react)
 │   ├── utils/
-│   │   ├── access-log-csv.ts  # CSV export (formula-guarded cells) of the Access Log entries on screen
-│   │   ├── access-log-filter.ts  # Client-side source filtering (api / mcp / ui chips) for the Access Log tab
-│   │   ├── array-move.ts       # Move one array item; keeps the editor's files and row ids in step
-│   │   ├── archived.ts         # localStorage persistence for the "show archived" dashboard toggle
-│   │   ├── attachment.ts       # Viewer rules for attachment / base64 files (card instead of rendering)
-│   │   ├── auto-collapse.ts    # Per-browser "auto-collapse long files" threshold for the viewer
+│   │   ├── access-log-csv.ts   # CSV export (formula-guarded cells) of the access log entries on screen
+│   │   ├── access-log-filter.ts # Source filter (api / mcp / ui) of the access log
+│   │   ├── array-move.ts       # Move one array item
+│   │   ├── attachment.ts       # Rules for attachment / base64 files (card instead of rendering)
 │   │   ├── binary.ts           # Base64 decode / size / download helpers, text-vs-binary decision on upload
 │   │   ├── clipboard.ts        # Copy-to-clipboard with fallback for non-HTTPS
 │   │   ├── code-copy.ts        # Copy-button markup emitted into the Markdown blob + shared click-target resolver
-│   │   ├── code-lines.ts       # Line numbers for the raw code view (splits the highlighted blob per line)
+│   │   ├── code-lines.ts       # Splits highlighted code per line, tags closed and opened again
 │   │   ├── constants.ts        # Shared client/server constants
-│   │   ├── contrast.ts         # Pick a readable label colour for text drawn onto canvas node shapes
 │   │   ├── download.ts         # Client-side text-file download via a temporary object URL (no server round-trip)
-│   │   ├── dpr.ts              # Watch `devicePixelRatio` changes so canvas bitmaps stay crisp
-│   │   ├── editor-draft.ts     # Crash-recovery draft of the stash editor in localStorage, offered back on reopen
+│   │   ├── editor-draft.ts     # Drafts of the editor in localStorage: shape, size limit, age
 │   │   ├── favorites.ts        # Favorite-stash localStorage helpers
 │   │   ├── file-import.ts      # Drop/pick file reading for the editor: filename sanitization, caps, rejection reasons
-│   │   ├── format.ts           # Date formatting (formatDate, formatDateTime, formatRelativeTime)
-│   │   ├── graph-nav.ts        # Pure decision for leaving the graph view -- origin stash vs. dashboard
-│   │   ├── highlight.ts        # Split text into matched/unmatched segments to <mark> search terms
-│   │   ├── html.ts             # HTML sanitization helpers
+│   │   ├── format.ts           # Bytes, build version, plural
+│   │   ├── html.ts             # HTML escaping
 │   │   ├── html-preview.ts     # Builds the `srcDoc` document of an HTML file's preview iframe
-│   │   ├── link-click.ts       # `isModifiedClick()` -- let the browser handle Ctrl/Cmd/Shift/middle-click on SPA `<a href>` rows
-│   │   ├── markdown.ts         # Markdown rendering for descriptions (Marked + sanitization)
+│   │   ├── link-click.ts       # `isModifiedClick()` -- let the browser handle Ctrl/Cmd/Shift/middle-click on links
+│   │   ├── markdown.ts         # `sanitizeHtml()`: the sanitiser for HTML out of a stash
 │   │   ├── markdown-classes.ts # Class allowlist for sanitized Markdown HTML (renderer-emitted classes only)
 │   │   ├── mermaid.ts          # Lazy-loaded Mermaid renderer (shared util for .mmd files + inline ```mermaid blocks)
 │   │   ├── mermaid-hydrate.ts  # Hydrate inline ```mermaid placeholders inside rendered Markdown HTML
 │   │   ├── mermaid-zoom.ts     # Per-diagram zoom persistence in localStorage (LRU-capped)
-│   │   ├── nav-guard.ts        # Pure popstate decision for the dirty-editor back-navigation guard
 │   │   ├── nested-modal.ts     # Tell an app-opened modal apart from user-authored dialog markup in content
-│   │   ├── platform.ts         # SSR-safe platform detection for keyboard-shortcut labels
-│   │   ├── quick-search-gate.ts # Whether Ctrl/Cmd/Alt+K may toggle the quick-search overlay right now
-│   │   ├── recent-searches.ts  # Recent quick-search queries MRU list (localStorage) for the search overlay
-│   │   ├── recent-views.ts     # Recently-viewed stashes MRU list (localStorage) for the search overlay
-│   │   ├── settings-route.ts   # Settings section <-> `/settings/...` path (deep links)
-│   │   ├── sidebar-width.ts    # Persisted sidebar width (localStorage) + clamp/bounds helpers
-│   │   ├── sort.ts             # Dashboard sort-order state + pure sort helper
-│   │   ├── stash-bundle.ts     # One stash as one text blob: "Copy All" text + bundle download filename
-│   │   ├── stash-neighbors.ts  # Previous / next stash in the list order, for the viewer's step buttons and `k` / `j`
+│   │   ├── platform.ts         # Platform detection for keyboard-shortcut labels
+│   │   ├── recent-searches.ts  # Recent searches (localStorage)
+│   │   ├── recent-views.ts     # Recently read stashes (localStorage)
+│   │   ├── stash-bundle.ts     # One stash as one text: copy and download of the whole stash
 │   │   ├── stash-url.ts        # Build a shareable deep-link URL for a stash
 │   │   ├── svg-sanitize.ts     # Defense-in-depth sanitizer for rendered Mermaid SVG before innerHTML
-│   │   ├── user-agent.ts       # Short client label (browser + major version, or first product token) for Access Log rows
+│   │   ├── user-agent.ts       # Short client label (browser + major version, or first product token) for access log rows
 │   │   └── __tests__/          # Util unit tests (vitest)
-│   ├── components/
-│   │   ├── ErrorBoundary.tsx   # Top-level crash guard around the SPA: retry / reload / back-to-dashboard fallback
-│   │   ├── Sidebar.tsx         # Left sidebar with search, tag filter, stash list, settings nav
-│   │   ├── SidebarResizer.tsx  # Drag + keyboard resize handle on the sidebar edge (utils/sidebar-width.ts)
-│   │   ├── Footer.tsx          # App footer with version (fetched from /api/version), build info toggle
-│   │   ├── Dashboard.tsx       # Home view with grid/list of stash cards
-│   │   ├── GraphViewer.tsx     # Force-directed tag graph visualization (canvas-based)
-│   │   ├── graph/graph-utils.ts # GraphViewer's pure helpers: clusters, initial layout, physics step
-│   │   ├── KeyboardShortcutsHelp.tsx  # Modal overlay listing all keyboard shortcuts
-│   │   ├── MarkdownBody.tsx    # Memoised renderer for pre-sanitised Markdown HTML
-│   │   ├── StashCard.tsx       # Individual stash card component
-│   │   ├── StashBackupControls.tsx  # Per-stash backup opt-out toggle + last-synced status
-│   │   ├── StashViewer.tsx     # Stash detail view with file display, TOC, access log, version history
-│   │   ├── viewer/             # StashViewer sub-components
-│   │   │   ├── AttachmentCard.tsx # File card shown in place of an attachment's content
-│   │   │   ├── FileUpdatedAt.tsx # "updated 3d ago" next to a file name
-│   │   │   ├── HtmlPreview.tsx # Sandboxed iframe preview of an HTML file (no allow-scripts)
-│   │   │   ├── html-preview-copy.ts # App-owned copy behavior bound to the preview document's `data-clawstash-copy` buttons
-│   │   │   └── __tests__/      # Viewer sub-component unit tests (vitest)
-│   │   ├── StashGraphCanvas.tsx # Stash graph canvas component
-│   │   ├── VersionHistory.tsx  # Version history list, Confluence-style inline comparison radios, restore button
-│   │   ├── VersionDiff.tsx     # GitHub-style diff view (green/red) using jsdiff
-│   │   ├── version-diff-utils.ts # Pure diff utilities extracted from VersionDiff (unit-tested)
-│   │   ├── __tests__/          # Component unit tests (vitest: version-diff-utils, MarkdownBody, StashCard, SearchOverlay, StashViewer)
-│   │   ├── SearchOverlay.tsx   # Ctrl/Cmd+K (also Alt+K) quick search overlay with keyboard navigation
-│   │   ├── LoginScreen.tsx     # Password login gate
-│   │   ├── MermaidDiagram.tsx  # React wrapper around renderMermaid() for .mmd files
-│   │   ├── Settings.tsx        # Settings/admin area (general, API, storage, about)
-│   │   ├── shared/
-│   │   │   ├── icons.tsx       # Shared Octicon-style icons
-│   │   │   ├── CommitLink.tsx  # Short-SHA link to a backup commit on GitHub
-│   │   │   ├── RelativeTime.tsx # Human-readable relative-time display (e.g. "3 minutes ago")
-│   │   │   └── Spinner.tsx     # Loading spinner animation
-│   │   ├── settings/           # Settings sub-components (GitHub backup, viewer preference)
-│   │   │   ├── AutoCollapseCard.tsx # Auto-collapse threshold for long files (utils/auto-collapse.ts)
-│   │   │   ├── BackupSection.tsx # Settings → GitHub Backup: tab container (Connection / Target & Schedule / Activity / Sync Log)
-│   │   │   ├── BackupConnectCard.tsx # GitHub connection (OAuth device flow + PAT fallback)
-│   │   │   ├── BackupTargetCard.tsx # Target repo/branch, schedule, delete mode, commit author form
-│   │   │   ├── BackupActivityCard.tsx # Health summary, "Back up all now", per-stash sync states
-│   │   │   └── BackupLogCard.tsx # Recent sync log table
-│   │   ├── api/                # API management sub-components
-│   │   │   ├── ApiManager.tsx  # Tab container: Tokens/REST/MCP tabs
-│   │   │   ├── TokensTab.tsx   # Token CRUD + Quick Access spec copy
-│   │   │   ├── RestTab.tsx     # REST API docs, Swagger explorer, examples
-│   │   │   ├── McpTab.tsx      # MCP Server config, tools, examples
-│   │   │   ├── SwaggerViewer.tsx # Swagger UI lazy-loader
-│   │   │   ├── CodeExample.tsx # Titled code snippet with a one-click copy button
-│   │   │   ├── SpecPreview.tsx # Spec text preview with spinner + fetch-failure state
-│   │   │   ├── api-data.ts    # Static data: endpoints, tools, scope labels, spec generators
-│   │   │   ├── icons.tsx       # API-specific icons
-│   │   │   ├── useCopyToast.ts # Copy toast hook
-│   │   │   └── __tests__/      # API sub-component unit tests (vitest: api-data)
-│   │   └── editor/             # Stash editor sub-components
-│   │       ├── StashEditor.tsx # Main create/edit form with file management
-│   │       ├── AttachmentCard.tsx # Card in place of the code editor for a binary file
-│   │       ├── FileCodeEditor.tsx # PrismJS code editor wrapper
-│   │       ├── TagCombobox.tsx # Tag input with autocomplete dropdown
-│   │       ├── MetadataEditor.tsx # Key-value editor with suggestions
-│   │       └── __tests__/      # Editor unit tests (vitest: FileCodeEditor, StashEditor.duplicate, metadata-entries)
-│   └── styles/
-│       ├── app.css             # Global styles (CSS custom properties)
-│       └── editor-attachments.css # Editor attachment switch + binary file card
+│   └── components/             # Parts the GUI builds on; their look is in src/ui/*/kept.css
+│       ├── ErrorBoundary.tsx   # Crash guard: retry / reload / start page
+│       ├── MarkdownBody.tsx    # Memoised renderer for pre-sanitised Markdown HTML
+│       ├── MermaidDiagram.tsx  # React wrapper around renderMermaid() for .mmd files: zoom, full screen
+│       ├── version-diff-utils.ts # Pure line and word diff (jsdiff)
+│       ├── viewer/
+│       │   ├── HtmlPreview.tsx # Sandboxed iframe preview of an HTML file (no allow-scripts)
+│       │   └── html-preview-copy.ts # App-owned copy behavior bound to the preview document's `data-clawstash-copy` buttons
+│       ├── editor/
+│       │   ├── TagCombobox.tsx # Tag input with autocomplete dropdown
+│       │   └── MetadataEditor.tsx # Key-value editor with suggestions
+│       ├── shared/             # CommitLink.tsx (short SHA to GitHub), icons.tsx
+│       └── api/api-data.ts     # MCP configs, onboarding prompt, REST reference as text
 └── data/                       # SQLite database directory (gitignored)
 ````
 

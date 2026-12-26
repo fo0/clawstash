@@ -8,24 +8,30 @@ Built for agents like [OpenClaw](https://github.com/openclaw/openclaw) that need
 
 AI agents lose context between sessions. ClawStash gives them a persistent memory:
 
-- **Store anything** — code snippets, configs, notes, multi-file projects, and binary attachments (images, PDFs, archives as base64) shown as plain files instead of rendered
+- **Store anything** — code snippets, configs, notes, multi-file projects, and binary attachments (images, PDFs, archives as base64)
 - **Organize with tags & metadata** — structured key-value metadata and tags for easy retrieval
-- **Full-text search** — find stashes by content, name, description, or tags
-- **Token-efficient** — MCP tools return summaries first, full content only on demand
+- **Full-text search** — ranked hits with file, line and heading, and table rows that answer the search
+- **Knows what belongs together** — read from the texts, with the reason and what changed; agents add a `state` in one sentence and links
+- **Token-efficient** — short MCP answers; content only on demand, down to a section or a range of lines
 - **Version history** — every change is tracked, diffable, and restorable; the last 200 snapshots per stash are kept (`STASH_VERSION_LIMIT`, `0` = keep everything — [what gets deleted, and when](docs/deployment.md#stash_version_limit--the-one-variable-that-deletes-data))
-- **Duplicate a stash** — open any stash as a pre-filled new one and use it as a template
-- **Import files from disk** — drop text files onto the editor (or pick them) to add them as file rows, instead of copy-pasting each one
 - **GitHub backup** — mirror all stashes into a GitHub repo (scheduled, on change, or manual) with "Sign in with GitHub" or a PAT — see [docs/backup.md](docs/backup.md)
-- **Mermaid diagrams** — `.mmd` files and inline ` ```mermaid ` blocks in Markdown render as diagrams (lazy-loaded, no bundle bloat)
-- **One-click code copy** — every fenced code block in rendered Markdown gets a copy button (keyboard reachable, always visible on touch)
-- **HTML preview copy buttons** — [opt-in controls](#html-preview-copy-buttons) copy plain text from the report without enabling scripts
-- **Maximize a file** — blow any one file of a stash (HTML preview, Mermaid diagram, Markdown, code) up to fill the screen; the Restore button or a backdrop click restores it, Esc too once focus is outside the HTML preview
-- **Web GUI included** — dark-themed dashboard to browse, search, and manage stashes manually, with a resizable sidebar that remembers its width
-- **Update notice** — the footer says when a newer commit is on `main` and links to the commits since your build
+
+## Web GUI
+
+For people who want a quick look. Light and dark, on a phone too, and it loads nothing from other hosts itself.
+
+- **Map** — up to 20 main stashes with what belongs to them, how they stand and what changed
+- **Table** — all stashes, to filter, sort and change several at once
+- **Search** — the answer first, then the hits with the place in the text beside them (`/` or `Ctrl+K`)
+- **Stash** — its text in columns, source, changes, versions with restore, details
+- **Edit** — the finished page beside the text; drafts survive a crash, and what others saved meanwhile can be merged
+- **Settings** — tokens, GitHub backup, activity of agents, export and import, MCP and REST access, theme, updates
+
+It draws Markdown, HTML, SVG, Mermaid (also ` ```mermaid ` blocks) and code. HTML files run no scripts, but can offer [copy buttons](#html-preview-copy-buttons). `?` lists the keys.
 
 ## HTML preview copy buttons
 
-Save the report as an HTML **text** file and open its rendered preview. To offer direct copy with a manual fallback, use ordinary HTML:
+Save the report as an HTML **text** file and open its stash on the tab **Page**. To offer direct copy with a manual fallback, use ordinary HTML:
 
 ```html
 <button type="button" data-clawstash-copy="pré:note.1" disabled>
@@ -87,7 +93,7 @@ Open http://localhost:3000 — done. Database persists in `./data/`.
 > Change port mapping (e.g. `"8080:3000"`) for a different port. Uncomment `ADMIN_PASSWORD` to protect the instance.
 > If login fails and the logs show `SQLITE_READONLY` (data directory created by an older version), run `sudo chown -R 1000:1000 ./data` once and restart — details in [Deployment → Bind mounts & file permissions](docs/deployment.md#bind-mounts--file-permissions).
 
-After starting, hand your AI agent the onboarding prompt from **Settings → API & Tokens → MCP API** ("Copy onboarding prompt for your agent" — the token banner offers the same prompt with a freshly created token filled in). Or point the agent at the server's own guides:
+After starting, hand your AI agent the onboarding prompt from **Settings → MCP** (**Copy prompt for agent**; the box with a new token has the same button and puts the token in). Or point the agent at the server's own guides:
 
 ```
 GET http://<HOST_OR_IP>:<PORT>/api/agent-skill      # SKILL.md — when to store, workflow, conventions, limits, errors, maintenance
@@ -113,7 +119,7 @@ Add to your MCP client config (OpenClaw, Claude Code, Cursor, etc.):
 }
 ```
 
-Create API tokens in the web GUI under **Settings > API & Tokens** (scopes: `read`, `write`, `mcp`).
+Create API tokens in the web GUI under **Settings → Tokens** (scopes: `read`, `write`, `mcp`).
 
 > **Breaking change — MCP tokens need `read` / `write`.** The `mcp` scope is a transport
 > gate: it lets a token connect to `/mcp`, and nothing more. Each MCP tool is authorized
@@ -134,24 +140,25 @@ Create API tokens in the web GUI under **Settings > API & Tokens** (scopes: `rea
 
 ## MCP Tools
 
-| Tool                | What it does                                       |
-| ------------------- | -------------------------------------------------- |
-| `create_stash`      | Store new content with files, tags, metadata       |
-| `read_stash`        | Get stash metadata + file list (content on demand) |
-| `read_stash_file`   | Read a single file — most token-efficient          |
-| `list_stashes`      | Browse all stashes with summaries                  |
-| `search_stashes`    | Full-text search with ranked results               |
-| `update_stash`      | Update existing stash content                      |
-| `delete_stash`      | Remove a stash                                     |
-| `archive_stash`     | Archive/unarchive a stash without deleting         |
-| `list_tags`         | List all tags with usage counts                    |
-| `get_tag_graph`     | Explore tag relationships                          |
-| `get_stats`         | Storage statistics                                 |
-| `get_rest_api_spec` | Fetch the OpenAPI 3.0 schema (JSON)                |
-| `get_mcp_spec`      | Fetch the full MCP specification (markdown)        |
-| `refresh_tools`     | Get latest tool specs (for connected agents)       |
-| `check_version`     | Check for updates (with upgrade instructions)      |
-| `get_server_info`   | Orient: scopes, callable tools, limits, endpoints  |
+| Tool                | What it does                                      |
+| ------------------- | ------------------------------------------------- |
+| `get_overview`      | Main stashes, how they stand, what changed        |
+| `create_stash`      | Store new content with files, tags, metadata      |
+| `read_stash`        | One stash without its text: state, links, files   |
+| `read_stash_file`   | Read a file, or only a section or lines of it     |
+| `list_stashes`      | Browse all stashes, or what changed since a date  |
+| `search_stashes`    | Full-text search with ranked results              |
+| `update_stash`      | Update existing stash content                     |
+| `delete_stash`      | Remove a stash                                    |
+| `archive_stash`     | Archive/unarchive a stash without deleting        |
+| `list_tags`         | List all tags with usage counts                   |
+| `get_tag_graph`     | Explore tag relationships                         |
+| `get_stats`         | Storage statistics                                |
+| `get_rest_api_spec` | Fetch the OpenAPI 3.0 schema (JSON)               |
+| `get_mcp_spec`      | Fetch the full MCP specification (markdown)       |
+| `refresh_tools`     | Get latest tool specs (for connected agents)      |
+| `check_version`     | Check for updates (with upgrade instructions)     |
+| `get_server_info`   | Orient: scopes, callable tools, limits, endpoints |
 
 ## Documentation
 

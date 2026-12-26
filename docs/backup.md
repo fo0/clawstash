@@ -6,12 +6,10 @@ ClawStash can mirror all stashes into a GitHub repository — on a schedule, sho
 
 ## Quick start
 
-The settings page is split into four tabs — **Connection**, **Target & Schedule**, **Activity**, and **Sync Log** — and opens on the first step that still needs attention.
-
-1. Open **Settings → GitHub Backup** (admin login required when `ADMIN_PASSWORD` is set).
-2. **Connection** tab: connect a GitHub account — pick one of the two paths below.
-3. **Target & Schedule** tab: choose the target repository and branch, set a sync interval, click **Save settings**.
-4. **Activity** tab: click **Back up all now** for the first full mirror.
+1. Open **Settings → GitHub backup** (admin login required when `ADMIN_PASSWORD` is set).
+2. **Connection**: connect a GitHub account — pick one of the two paths below.
+3. The form under it appears once an account is connected: enter the repository as `owner/name` (**Test** asks GitHub whether it can be written) and the branch, set **Automatic** to **On** and choose **Also every**, click **Save**.
+4. **Back up now**, beside **Last runs**, starts the first full mirror.
 
 ### Path A — Sign in with GitHub (recommended)
 
@@ -19,11 +17,11 @@ Uses the GitHub OAuth **device flow**: no client secret, no callback URL, works 
 
 One-time setup:
 
-1. On GitHub: **Settings → Developer settings → OAuth Apps → New OAuth App** — or click **create a GitHub OAuth app** in ClawStash's connect card, which opens the form pre-filled.
+1. On GitHub: **Settings → Developer settings → OAuth Apps → New OAuth App** — or click **Create an app** in ClawStash, which opens the form pre-filled.
    - Name: anything (e.g. `ClawStash Backup`), Homepage: anything.
    - Authorization callback URL: any placeholder (not used by the device flow; the pre-filled form uses `http://localhost`).
 2. Tick **"Enable Device Flow"** (on the creation form, or later in the app settings) and copy the **Client ID**.
-3. In ClawStash: paste the Client ID, click **Sign in with GitHub**, open the shown link, and enter the one-time code.
+3. In ClawStash: paste it into **Client ID**, click **Sign in**, then **Open GitHub**, and enter the one-time code there.
 
 The resulting token has the `repo` scope (GitHub OAuth apps have no narrower repo-level scope). If you want tighter scoping, use a fine-grained PAT instead.
 
@@ -31,10 +29,10 @@ The resulting token has the `repo` scope (GitHub OAuth apps have no narrower rep
 
 Best minimal-scope option and ideal for headless setups:
 
-1. On GitHub: **Settings → Developer settings → Fine-grained tokens → Generate new token** — or click **create one on GitHub** in ClawStash's connect card, which opens the form pre-filled with name, description, and the `Contents` permission.
+1. On GitHub: **Settings → Developer settings → Fine-grained tokens → Generate new token** — or click **Create a token** in ClawStash, which opens the form pre-filled with name, description, and the `Contents` permission.
 2. Repository access: **Only select repositories** → your backup repo (cannot be pre-filled — always set this manually).
 3. Permissions: **Contents → Read and write**. Nothing else (GitHub automatically adds the mandatory **Metadata → Read**).
-4. Paste the token into **connect with a personal access token** in ClawStash.
+4. Paste it into **Or a token** in ClawStash and click **Connect**.
 
 Classic PATs (`ghp_…`, scope `repo`) also work.
 
@@ -62,11 +60,11 @@ Commits are one per logical change with messages like `stash: create My Notes`, 
 
 ## Triggers
 
-| Trigger       | Behaviour                                                                                                       |
-| ------------- | --------------------------------------------------------------------------------------------------------------- |
-| **Scheduled** | Runs at the configured interval (off / 5 min / 15 min / 1 h / 6 h / 24 h). No-op when nothing changed.          |
-| **On change** | A debounced sync runs ~10 seconds after the last create / update / delete, so bursts coalesce into one run.     |
-| **Manual**    | "Back up all now" in Settings, "Back up now" per stash in the viewer, or `POST /api/backup/sync` (write scope). |
+| Trigger       | Behaviour                                                                                                          |
+| ------------- | ------------------------------------------------------------------------------------------------------------------ |
+| **Scheduled** | Runs at the configured interval (off / 5 min / 15 min / 1 h / 6 h / 24 h). No-op when nothing changed.             |
+| **On change** | A debounced sync runs ~10 seconds after the last create / update / delete, so bursts coalesce into one run.        |
+| **Manual**    | **Back up now** in Settings (all) or in the menu **…** of a stash (one), or `POST /api/backup/sync` (write scope). |
 
 Change detection is a SHA-256 content hash per stash — a sync with no changes performs **zero** GitHub API calls. A no-op update (same content, bumped version) does not produce a commit. Flipping a file's `attachment` flag or `encoding` counts as a change; per-file `updated_at` does not. Plain text files hash exactly as before those fields existed, so an upgrade does not re-push every stash. The same holds for links: they count as a change, but a stash without any hashes as it always did.
 
@@ -76,17 +74,17 @@ Change detection is a SHA-256 content hash per stash — a sync with no changes 
 
 - **Last writer wins.** ClawStash is the source of truth for the mirrored paths. If the branch moved (e.g. you pushed to it manually), the sync re-reads the head and re-applies its commits on top — your unrelated files survive, but manual edits _inside_ the mirrored stash directories are overwritten on the next sync of that stash. Use a dedicated branch (or repo) for backups if you also work in the repo manually.
 - **Deletions** are configurable: `remove` (default) commits the file removal — git history still retains the content — or `keep` leaves the mirrored files in place and only stops tracking them.
-- **Per-stash opt-out:** every stash is included by default; the viewer's **Exclude** button (or `PATCH /api/stashes/:id` with `{"backup_enabled": false}`) removes it from the mirror on the next sync.
+- **Per-stash opt-out:** every stash is included by default; **Exclude from backup** in the menu **…** of a stash (or `PATCH /api/stashes/:id` with `{"backup_enabled": false}`) removes it from the mirror on the next sync.
 
 ## Observability
 
-- Per-stash status (idle / pending / syncing / error, last sync time, last commit SHA) in the **Activity** tab of **Settings → GitHub Backup** and as a status bar in the stash viewer.
-- A bounded sync log (last 500 entries) records every run — including skipped no-change runs — with trigger, result, and commit SHA: the **Sync Log** tab, or `GET /api/backup/log`.
-- A health indicator marks the backup unhealthy after 3 consecutive failed runs and as a red dot on the **Activity** tab.
+- **Settings → GitHub backup** lists the stashes that are not backed up yet and why (**Show all** adds the others) with the time and commit of the last sync; a stash shows its own state in the menu **…** and under **Details**.
+- A bounded sync log (last 500 entries) records every run — including skipped no-change runs — with trigger, result, and commit SHA: **Last runs**, or `GET /api/backup/log`.
+- A failed run is shown at the top of the area with GitHub's reason. After 3 failed runs in a row the backup counts as unhealthy, and a dot marks **Settings** in the top bar.
 
 ## ZIP export and import
 
-The other way to keep a copy: **Settings → Storage** downloads the whole store as a ZIP (`GET /api/admin/export`) and reads one back (`POST /api/admin/import`). Unlike the GitHub mirror it holds every version and can be restored.
+The other way to keep a copy: **Settings → Storage**. **Export** downloads the whole store as a ZIP (`GET /api/admin/export`), **Import** reads one back in place of everything stored (`POST /api/admin/import`). Unlike the GitHub mirror it holds every version and can be restored.
 
 | File                       | Holds                                                        |
 | -------------------------- | ------------------------------------------------------------ |

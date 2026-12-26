@@ -48,7 +48,7 @@ values, hand the same ones to the stdio process through the client's `env` block
 `"env": { "DATABASE_PATH": "/path/to/clawstash.db", "STASH_VERSION_LIMIT": "200", "PORT": "3000" }`
 next to `cwd` — every value a string.
 
-> **Note:** Create an API token with the scopes `read`, `write` and `mcp` in the web GUI under **Settings > API & Tokens**. When `ADMIN_PASSWORD` is not set, no token is needed.
+> **Note:** Create an API token with the scopes `read`, `write` and `mcp` in the web GUI under **Settings → Tokens**. When `ADMIN_PASSWORD` is not set, no token is needed.
 
 ## Scopes
 
@@ -72,25 +72,25 @@ Details: [docs/authentication.md → Token Scopes](authentication.md#token-scope
 The cost of an answer is in tokens (o200k), measured on a store of 89 stashes; it is paid on
 every call. The tool list itself costs about 2,900 tokens per session, the instructions 370.
 
-| Tool                | Scope   | What it does                                                                                        | An answer costs                                    |
-| ------------------- | ------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| `get_overview`      | `read`  | The store at a glance: main stashes and how each one stands, what changed. **Best first call.**     | 1,600                                              |
-| `search_stashes`    | `read`  | Ranked full-text search: table rows that answer, then stashes with the matching lines.              | 60 – 1,100                                         |
-| `list_stashes`      | `read`  | All stashes, last updated first; with `since` only what changed, with old and new values.           | 80 per stash (50 of them: 4,100)                   |
-| `read_stash`        | `read`  | One stash without its text: state, links, what belongs to it, files with sizes.                     | 160 – 440                                          |
-| `read_stash_file`   | `read`  | One file, or only a `section` or `lines` of it.                                                     | the text; a section often 100 – 200                |
-| `create_stash`      | `write` | Store a stash. Answers with related stashes and pages that may be outdated.                         | 40 – 250                                           |
-| `update_stash`      | `write` | Change a stash. Answers the same way.                                                               | 40 – 300                                           |
-| `archive_stash`     | `write` | Archive a stash or bring it back. Hidden in the GUI; MCP and REST list it unless `archived: false`. | 40                                                 |
-| `delete_stash`      | `write` | Delete a stash and its history.                                                                     | 30                                                 |
-| `list_tags`         | `read`  | All tags with their counts.                                                                         | 2,100                                              |
-| `get_tag_graph`     | `read`  | Which tags occur together. Rarely useful: links and `related` say more.                             | 24,200 without `tag`, 2,100 – 9,100 around one tag |
-| `get_stats`         | `read`  | Counts and languages.                                                                               | 90                                                 |
-| `get_server_info`   | —       | Your scopes, callable tools, size limits, endpoints. After a refused call, not routinely.           | 460                                                |
-| `check_version`     | `read`  | Running version and whether an update is available; `upgrade` carries the steps.                    | 320; more with an update to report                 |
-| `refresh_tools`     | —       | Current tool specification, after an upgrade or a failed call.                                      | 7,100                                              |
-| `get_mcp_spec`      | —       | Full MCP specification (Markdown with tool schemas).                                                | 6,900                                              |
-| `get_rest_api_spec` | —       | OpenAPI specification of the REST API (JSON).                                                       | 16,200                                             |
+| Tool                | Scope   | What it does                                                                                                         | An answer costs                                    |
+| ------------------- | ------- | -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
+| `get_overview`      | `read`  | The store at a glance: main stashes and how each one stands, what changed. **Best first call.**                      | 1,600                                              |
+| `search_stashes`    | `read`  | Ranked full-text search: table rows that answer, then stashes with the matching lines.                               | 60 – 1,100                                         |
+| `list_stashes`      | `read`  | All stashes, last updated first; with `since` only what changed, with old and new values.                            | 80 per stash (50 of them: 4,100)                   |
+| `read_stash`        | `read`  | One stash without its text: state, links, what belongs to it, files with sizes.                                      | 160 – 440                                          |
+| `read_stash_file`   | `read`  | One file, or only a `section` or `lines` of it.                                                                      | the text; a section often 100 – 200                |
+| `create_stash`      | `write` | Store a stash. Answers with related stashes and pages that may be outdated.                                          | 40 – 250                                           |
+| `update_stash`      | `write` | Change a stash. Answers the same way.                                                                                | 40 – 300                                           |
+| `archive_stash`     | `write` | Archive a stash or bring it back. In the GUI only under **Archived**; MCP and REST list it unless `archived: false`. | 40                                                 |
+| `delete_stash`      | `write` | Delete a stash and its history.                                                                                      | 30                                                 |
+| `list_tags`         | `read`  | All tags with their counts.                                                                                          | 2,100                                              |
+| `get_tag_graph`     | `read`  | Which tags occur together. Rarely useful: links and `related` say more.                                              | 24,200 without `tag`, 2,100 – 9,100 around one tag |
+| `get_stats`         | `read`  | Counts and languages.                                                                                                | 90                                                 |
+| `get_server_info`   | —       | Your scopes, callable tools, size limits, endpoints. After a refused call, not routinely.                            | 460                                                |
+| `check_version`     | `read`  | Running version and whether an update is available; `upgrade` carries the steps.                                     | 320; more with an update to report                 |
+| `refresh_tools`     | —       | Current tool specification, after an upgrade or a failed call.                                                       | 7,100                                              |
+| `get_mcp_spec`      | —       | Full MCP specification (Markdown with tool schemas).                                                                 | 6,900                                              |
+| `get_rest_api_spec` | —       | OpenAPI specification of the REST API (JSON).                                                                        | 16,200                                             |
 
 Tools marked — need no scope beyond `mcp`: they describe the server itself and touch no
 stash data, matching their unauthenticated REST twins (`/api/openapi`, `/api/mcp-spec`,
@@ -191,8 +191,8 @@ truth (`src/server/agent-guide.ts`), so the three ways in never disagree:
 | `GET /api/mcp-onboarding`               | Operational guide first, full specification second. Unauthenticated.                                                                                                                                    |
 | `GET /llms.txt`                         | Discovery index ([llms.txt](https://llmstxt.org)): purpose, endpoints, links to the guides. Fetch it when you only know the host.                                                                       |
 
-The web GUI (**Settings → API & Tokens → MCP API**) offers a ready-to-paste onboarding prompt
-that names the instance, the token placeholder and these URLs; the banner shown once after
+The web GUI (**Settings → MCP**, **Copy prompt for agent**) offers a ready-to-paste onboarding
+prompt that names the instance, the token placeholder and these URLs; the box shown once after
 creating a token offers the same prompt with the token filled in.
 
 ### Keeping up to date

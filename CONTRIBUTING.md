@@ -35,7 +35,8 @@ This starts the Next.js development server on port 3000 with both the frontend a
 
 - `src/app/` — Next.js App Router (pages, layouts, API route handlers)
 - `src/server/` — Server-side logic (database, auth, MCP, OpenAPI)
-- `src/components/` — React components organized by feature
+- `src/ui/` — Web GUI, one folder per screen
+- `src/components/` — React components the GUI builds on (Markdown, Mermaid, HTML preview, tag and metadata fields)
 - `src/utils/` — Shared utility functions
 - `src/hooks/` — Shared React hooks
 
@@ -48,7 +49,7 @@ See `CLAUDE.md` for detailed architecture documentation.
 - Correctness linted by ESLint 9 flat config (`eslint.config.js`) — no formatting rules there, so it never fights Prettier
 - 2-space indentation, single quotes
 - Functional React components with TypeScript interfaces for props
-- Global CSS with CSS custom properties (no CSS-in-JS)
+- Plain CSS with custom properties (no CSS-in-JS): classes with the prefix of their screen, colours only from the tokens in `src/ui/app/theme.css`
 - Named imports, `@/*` path aliases for server-side imports
 
 ## Reporting Issues

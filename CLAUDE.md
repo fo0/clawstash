@@ -85,9 +85,9 @@ TypeScript 6 · Next.js 16 + React 19 · SQLite (better-sqlite3) · Zod · MCP S
 
 ```
 src/app/         # App Router: pages, /api handlers, /mcp endpoint
-src/components/  # React UI
+src/ui/          # Web GUI by screen (+ src/components/)
 src/server/      # DB, auth, validation, MCP, OpenAPI
-src/{hooks,utils,styles}/ · docs/ (+ adr/) · agent_docs/ · .claude/ · scripts/ · public/
+src/{hooks,utils,fonts}/ · docs/ (+ adr/) · agent_docs/ · .claude/ · scripts/ · public/
 ```
 
 Full tree: `agent_docs/project-structure.md`.

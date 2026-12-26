@@ -29,11 +29,13 @@ API tokens authenticate REST API and MCP requests. Create them in the web GUI.
 ### Create a Token
 
 1. Log in as admin
-2. Go to **Settings > API & Tokens**
-3. Enter a label and select scopes
-4. Optionally pick a lifetime under **Expires** (7, 30, 90 days or 1 year) — the default is **Never**
-5. Click **Create Token**
-6. **Copy the token immediately** — it is only shown once
+2. Go to **Settings → Tokens** and click **New token**
+3. Enter a label and select scopes (`read` and `mcp` are preselected)
+4. Pick a lifetime under **Ends after**: 7, 30, 90 days (preselected), 1 year or **No end**
+5. Click **Create**
+6. **Copy the token immediately** — it is only shown once. **Copy prompt for agent** copies it together with the addresses and the first steps
+
+From 14 days before its end the top bar names a token. **Renew** creates a new one with the same label, scopes and term; the old one keeps working until you revoke it or it ends.
 
 ### Token Scopes
 
@@ -144,7 +146,7 @@ Anyone with `read` sees the labels, in the access log of a stash and in `/api/st
 - Tokens are hashed (SHA-256) before storage — they cannot be retrieved
 - Admin sessions expire based on `ADMIN_SESSION_HOURS`
 - API tokens never expire unless they were created with a lifetime (see [Token Expiry](#token-expiry)) — give tokens for temporary or third-party access one, and delete tokens that are no longer needed
-- An admin session is bound to the password it was issued under: after a change of `ADMIN_PASSWORD` it is rejected, including sessions without an expiry (`ADMIN_SESSION_HOURS=0`). Rotate the password to sign out every admin session at once. API tokens are not affected — delete those under **Settings → API & Tokens**
+- An admin session is bound to the password it was issued under: after a change of `ADMIN_PASSWORD` it is rejected, including sessions without an expiry (`ADMIN_SESSION_HOURS=0`). Rotate the password to sign out every admin session at once. API tokens are not affected — revoke those under **Settings → Tokens**
 - Without `ADMIN_PASSWORD`, the instance is fully open — suitable for local development only
 - Use HTTPS in production to protect tokens in transit
 - The `admin` scope implies all other scopes

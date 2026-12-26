@@ -421,9 +421,9 @@ curl -X PATCH http://localhost:3000/api/stashes/STASH_ID \
   -d '{"archived": true, "name": "Archived: My Stash"}'
 ```
 
-## OpenAPI / Swagger
+## OpenAPI
 
-The full OpenAPI 3.0 schema is available at `/api/openapi`. Import it into tools like Postman or use the built-in Swagger UI explorer in the web GUI under **Settings > API & Tokens**, tab **REST API**.
+The full OpenAPI 3.0 schema is available at `/api/openapi`. Import it into tools like Postman. The web GUI lists every call under **Settings → REST**; a click on one copies its cURL command.
 
 ## Language-Specific Examples
 

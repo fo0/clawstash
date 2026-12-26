@@ -15,6 +15,8 @@ Framework, run command and layout live in `CLAUDE.md` -> _Testing_. This file ca
 - The knowledge builder does not run in tests. A suite that needs ties, facts or map places writes its stashes and calls `runBuilderToEnd(db)` (`src/server/knowledge/builder.ts`).
 - Migrations are tested on a store as an older version left it: `src/server/__tests__/fixtures/schema-14.sql`, filled by `store-14.ts`. A migration that changes existing tables gets such a test.
 - `src/app/api/__tests__/fixtures/list-answers.json` and `src/server/__tests__/fixtures/graph-14.json` hold answers older clients rely on. A difference there is a break of the interface, not a fixture to renew.
+- Tests of the GUI (`src/ui/*/__tests__/`) draw a screen with a mocked `api` and go through it as a reader does: roles and names first, a class only where nothing else names the element. What only a browser can say (layout, focus after a real click, history, colours) belongs to the `verify` skill.
+- `src/ui/__tests__/css-rules.test.ts` reads every style sheet of the GUI (prefix, tokens instead of colours, no class of another screen), `theme.test.ts` the contrast of both themes. A new style sheet needs a line in `css-check.ts`.
 - React component tests use `@testing-library/react` + `jsdom`; DOM assertions go through `@testing-library/dom`.
 
 ## Constraints
