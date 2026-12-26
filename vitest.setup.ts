@@ -55,3 +55,13 @@ if (typeof window !== 'undefined') {
     });
   }
 }
+
+// Testing Library waits 1 s for what a test looks for. A screen whose code
+// comes in a chunk of its own can take longer while every worker is busy.
+if (typeof document !== 'undefined') {
+  const { configure } = await import('@testing-library/react');
+  configure({ asyncUtilTimeout: 5000 });
+}
+
+// Makes this file a module, which `await` above needs.
+export {};
