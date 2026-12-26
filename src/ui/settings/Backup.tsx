@@ -1,13 +1,13 @@
 import { to } from '../app/route';
 import { Link } from '../app/Link';
 import { useApp } from '../app/store';
+import { Bars } from '../shared/Bars';
 import { ago, day, useMinute } from '../shared/when';
 import { rhythm, runBars, whyOf } from './backupWords';
 import { BackupConnect } from './BackupConnect';
 import { BackupForm } from './BackupForm';
 import { BackupRuns } from './BackupRuns';
 import { BackupStashes } from './BackupStashes';
-import { Bars } from './Bars';
 import { type PageProps } from './names';
 import { RunButton } from './RunButton';
 import { Missing, Tile } from './Tile';

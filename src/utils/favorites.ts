@@ -8,7 +8,7 @@
 // Pure helpers live here (no React) so they can be unit-tested directly and
 // reused by tests + components.
 
-const STORAGE_KEY = 'clawstash_favorite_stashes';
+export const FAVORITES_KEY = 'clawstash_favorite_stashes';
 
 /**
  * Read favorite stash ids from localStorage. Safe to call during SSR
@@ -20,7 +20,7 @@ export function loadFavoriteIds(): Set<string> {
     return new Set();
   }
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(FAVORITES_KEY);
     if (!raw) return new Set();
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return new Set();
@@ -38,7 +38,7 @@ export function loadFavoriteIds(): Set<string> {
 export function saveFavoriteIds(ids: ReadonlySet<string>): void {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify([...ids]));
+    localStorage.setItem(FAVORITES_KEY, JSON.stringify([...ids]));
   } catch {
     // Quota exceeded / private mode — favorites stay in memory only.
   }

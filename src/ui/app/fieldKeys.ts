@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
 /**
  * The search field stands in the top bar, its hits in the search screen. Arrows,
@@ -13,10 +13,10 @@ let handler: Handler | null = null;
 
 export function useFieldKeys(handle: Handler): void {
   const latest = useRef(handle);
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = handle;
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     const mine: Handler = (event) => latest.current(event);
     handler = mine;
     return () => {

@@ -3,6 +3,6 @@
  * comes right after the first screen, which has to be there soon.
  */
 export { chosenOf } from './chosen';
-export { Drop } from './Drop';
+export { Drop } from '../shared/Drop';
 export { ReasonRow, Reasons } from './Reasons';
 export { nextSpot, spotsOf } from './spots';

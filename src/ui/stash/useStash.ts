@@ -88,8 +88,8 @@ export function showStash(stash: Stash): void {
 }
 
 /**
- * Saves some fields and shows the answer. Throws what went wrong. State,
- * links and metadata write no new version:
+ * Saves some fields and shows the answer. Throws what went wrong. State and
+ * links alone write no new version, everything else does, metadata too:
  *
  *     const { check } = await saveStash(stash.id, { state: 'Runs 2.1' });
  */

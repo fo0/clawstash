@@ -17,6 +17,7 @@ import { StorageLine, StoragePage, StorageTile } from './Storage';
 import { TokenDesk, useTokenDesk } from './TokenDesk';
 import { TokensLine, TokensPage, TokensTile } from './Tokens';
 import './board.css';
+import './parts.css';
 import './settings.css';
 import './pages.css';
 import './charts.css';

@@ -27,10 +27,16 @@ const EXACT: HTMLAttributes<HTMLInputElement> & { autoCorrect: string } = {
   spellCheck: false,
 };
 
-const saving = job(async (settings: BackupSettings) => {
+/** What was typed while the answer was on its way is newer than what was sent. */
+const withoutSent = (now: Partial<Draft>, sent: Partial<Draft>): Partial<Draft> =>
+  Object.fromEntries(
+    Object.entries(now).filter(([name, value]) => value !== sent[name as keyof Draft]),
+  );
+
+const saving = job(async (settings: BackupSettings, sent: Partial<Draft>) => {
   try {
     const saved = await api.saveBackupSettings(settings);
-    kept.set({});
+    kept.set(withoutSent(kept.get(), sent));
     put('backup', saved);
     refresh('backup/');
   } catch (error) {
@@ -114,7 +120,7 @@ export function BackupForm({ response }: { response: BackupSettingsResponse }) {
   };
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (dirty && !fault) void saving.start(settingsOf(draft, saved));
+    if (dirty && !fault) void saving.start(settingsOf(draft, saved), edits);
   };
   const text = (name: 'branch' | 'pathPrefix' | 'commitAuthorName' | 'commitAuthorEmail') => ({
     className: 't-in',

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { forgetAll, onLoadError, put, refresh, useLoad } from '../useLoad';
+import { askAhead, forgetAll, onLoadError, put, refresh, useLoad } from '../useLoad';
 
 /** A call that is answered by hand. */
 function calls() {
@@ -38,6 +38,36 @@ describe('useLoad', () => {
     const again = load('a', fetcher);
     expect(again.result.current).toMatchObject({ data: 'one', busy: true });
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it('takes an answer asked for ahead, and asks itself when that one failed', async () => {
+    const { fetcher, answers } = calls();
+    const told = vi.fn();
+    onLoadError(told);
+    askAhead('a', fetcher);
+    askAhead('b', fetcher);
+    const first = load('a', fetcher);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      answers[0]!.give('early');
+      answers[1]!.break(new Error('gone'));
+    });
+    expect(first.result.current.data).toBe('early');
+    expect(told).not.toHaveBeenCalled();
+    const second = load('b', fetcher);
+    expect(second.result.current).toMatchObject({ busy: true, error: undefined });
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
+  it('never shows an answer that was asked for before the sign-out', async () => {
+    const { fetcher, answers } = calls();
+    load('a', fetcher);
+    cleanup();
+    forgetAll();
+    const { result } = load('a', fetcher);
+    await act(async () => answers[1]!.give('mine'));
+    await act(async () => answers[0]!.give('of somebody else'));
+    expect(result.current.data).toBe('mine');
   });
 
   it('never lets an older answer overwrite a newer one', async () => {

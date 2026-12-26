@@ -6,6 +6,8 @@ import type { ChangedValue } from '../../knowledge-types';
  *
  *     <Values values={changed.values} />                label and both values
  *     <Values values={changed.values} max={2} bare />   without labels, "+3" at the end
+ *
+ * Each part keeps its own direction and none turns the line around.
  */
 interface Props {
   values: readonly ChangedValue[];
@@ -19,17 +21,17 @@ export function Values({ values, max = values.length, bare }: Props) {
     <span className="t-values">
       {values.slice(0, max).map(({ label, old, now }, at) => (
         <span key={`${at} ${label}`} className="t-value">
-          {!bare && label && <span className="t-value-of">{label}</span>}
+          {!bare && label && <bdi className="t-value-of">{label}</bdi>}
           {old && (
             <s>
               <span className="t-hide">was </span>
-              {old}
+              <bdi>{old}</bdi>
             </s>
           )}
           {now && (
             <b>
               <span className="t-hide">now </span>
-              {now}
+              <bdi>{now}</bdi>
             </b>
           )}
         </span>

@@ -12,13 +12,13 @@ import { fileOf, lineNumbers, wrapLines, type TabProps } from './useStash';
 import './source.css';
 
 /** One file as it is stored, with its line numbers. */
-export function SourceTab({ stash, route }: TabProps) {
+export function SourceTab({ stash, route, wish }: TabProps) {
   const { width } = useApp();
   const phone = width === 'phone';
   const wrap = wrapLines.use() === 'true';
   const numbers = lineNumbers.use() === 'true';
   const file = fileOf(stash, route);
-  const { box, onClick } = useLinePlace(route, file?.filename ?? '');
+  const { box, onClick } = useLinePlace(route, file?.filename ?? '', wish);
   const facts = useMemo(
     () => file && `${file.language || languageOf(file)}, ${formatBytes(fileDataSize(file))}`,
     [file],

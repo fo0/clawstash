@@ -4,7 +4,7 @@ import { Icon } from '../shared/icons';
 import { sendFieldKey } from './fieldKeys';
 import { back, getHere, go, notedElement, searchFor } from './nav';
 import { to } from './route';
-import { SEARCH_FIELD } from './Screen';
+import { enterField, SEARCH_FIELD } from './Screen';
 import { useLoad } from './useLoad';
 import { useHere } from './useRoute';
 
@@ -74,6 +74,7 @@ export function SearchField({ field, onLeave }: Props) {
           setText(event.target.value);
           searchFor(event.target.value);
         }}
+        onFocus={enterField}
         onClick={openEmpty}
         onKeyDown={onKeyDown}
       />

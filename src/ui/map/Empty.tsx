@@ -1,7 +1,7 @@
 import type { Overview } from '../../knowledge-types';
 import { Link } from '../app/Link';
 import { to } from '../app/route';
-import { Drop } from './Drop';
+import { Drop } from '../shared/Drop';
 
 /** Nothing to put on a map. */
 export function Empty({ overview: { total, ended } }: { overview: Overview }) {
@@ -17,7 +17,7 @@ export function Empty({ overview: { total, ended } }: { overview: Overview }) {
           {ended} ended
         </Link>
       )}
-      <Drop />
+      <Drop className="mp-drop" />
     </div>
   );
 }

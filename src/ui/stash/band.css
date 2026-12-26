@@ -1,0 +1,84 @@
+/* The band below the sheet: what belongs to the stash. */
+.sp-band {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  height: 62px;
+  margin-top: 8px;
+}
+.sp-band-label {
+  flex: none;
+  align-self: center;
+  width: 82px;
+  padding-left: 12px;
+  color: var(--t-faint);
+  font-size: 13px;
+  line-height: 17px;
+}
+.sp-tie {
+  display: grid;
+  flex: 1 1 0;
+  align-content: center;
+  gap: 1px;
+  min-width: 0;
+  max-width: 360px;
+  padding: 0 14px;
+  border-radius: 3px;
+  background: var(--t-raise);
+}
+.sp-tie:hover {
+  background: var(--t-raise2);
+}
+.sp-tie > b {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.012em;
+}
+.sp-tie > small {
+  color: var(--t-muted);
+  font-size: 13px;
+}
+.sp-tie.dim > b {
+  color: var(--t-muted);
+  font-weight: 500;
+}
+.sp-tie.dim > small {
+  color: var(--t-faint);
+}
+/* Changed since "seen until": the white field, as on the map. */
+.sp-tie.hot {
+  background: var(--t-ink);
+  color: var(--t-on-ink);
+}
+.sp-tie.hot:hover {
+  background: var(--t-ink2);
+}
+.sp-tie.hot > small {
+  color: var(--t-on-ink2);
+}
+.sp-tie.sp-more {
+  flex: none;
+  width: 56px;
+  padding: 0;
+  color: var(--t-muted);
+  font-weight: 600;
+  text-align: center;
+}
+
+@media (height < 740px) {
+  .sp-band {
+    height: 46px;
+    margin-top: 6px;
+  }
+  .sp-tie {
+    gap: 0;
+    line-height: 1.25;
+  }
+}
+
+/* A window so low that the text needs every line; the band becomes a tab. */
+@media (height < 480px) {
+  .sp-band {
+    display: none;
+  }
+}

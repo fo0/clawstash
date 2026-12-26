@@ -5,7 +5,7 @@ export function Reasons({ chosen: { tags, plate } }: { chosen: Chosen }) {
   return (
     <>
       {tags.map(({ id, why, x, y, w, h }) => (
-        <p key={id} className="mp-tag" style={{ left: x, top: y, width: w, height: h }}>
+        <p key={id} className="mp-tag" dir="auto" style={{ left: x, top: y, width: w, height: h }}>
           {why}
         </p>
       ))}
@@ -13,7 +13,7 @@ export function Reasons({ chosen: { tags, plate } }: { chosen: Chosen }) {
         <div className="mp-plate" style={{ left: plate.x, top: plate.y, width: plate.w }}>
           {plate.lines.map(({ names, why }, line) => (
             <p key={line}>
-              {names && <b>{names}</b>} {why}
+              {names && <b dir="auto">{names}</b>} {why}
             </p>
           ))}
         </div>
@@ -32,7 +32,7 @@ export function ReasonRow({ chosen: { row } }: { chosen: Chosen }) {
     >
       {row.map(({ names, why }) => (
         <span key={why}>
-          <b>{names.join(', ')}</b> <span>{why}</span>{' '}
+          <b dir="auto">{names.join(', ')}</b> <span>{why}</span>{' '}
         </span>
       ))}
     </p>

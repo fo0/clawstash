@@ -17,7 +17,7 @@ interface Answer {
   data?: unknown;
   error?: Error;
   busy: boolean;
-  /** Goes up with each start: an older request never overwrites a newer one. */
+  /** One number for each start, 0 before: only the last request for a key answers. */
   turn: number;
   at: number;
 }
@@ -39,6 +39,8 @@ const NONE: Answer = { busy: false, turn: 0, at: 0 };
 const answers = new Map<string, Answer>();
 const listeners = new Set<() => void>();
 const active = new Map<string, Set<() => void>>();
+/** Over all keys and sign-outs: what was asked for the last reader never answers this one. */
+let turns = 0;
 let onError: ((error: Error) => void) | null = null;
 
 const tell = () => listeners.forEach((listener) => listener());
@@ -58,9 +60,10 @@ function set(key: string, answer: Answer): void {
   tell();
 }
 
-function load(key: string, fetcher: () => Promise<unknown>): void {
+/** `quiet`: nobody is told of a failure as long as nobody shows the answer. */
+function load(key: string, fetcher: () => Promise<unknown>, quiet = false): void {
   const before = answers.get(key) ?? NONE;
-  const turn = before.turn + 1;
+  const turn = ++turns;
   set(key, { ...before, busy: true, turn });
   const done = (more: Partial<Answer>) => {
     const now = answers.get(key);
@@ -69,6 +72,10 @@ function load(key: string, fetcher: () => Promise<unknown>): void {
   fetcher().then(
     (data) => done({ data, error: undefined }),
     (reason: unknown) => {
+      if (quiet && !active.has(key)) {
+        if (answers.get(key)?.turn === turn) answers.delete(key);
+        return;
+      }
       const error = reason instanceof Error ? reason : new Error(String(reason));
       done({ error });
       onError?.(error);
@@ -78,8 +85,15 @@ function load(key: string, fetcher: () => Promise<unknown>): void {
 
 /** Puts an answer in without asking, for data that came with another one. */
 export function put(key: string, data: unknown): void {
-  const turn = (answers.get(key)?.turn ?? 0) + 1;
-  set(key, { data, busy: false, turn, at: Date.now() });
+  set(key, { data, busy: false, turn: ++turns, at: Date.now() });
+}
+
+/**
+ * Asks before the screen that shows the answer is there, so code and data come
+ * side by side. After a failure the screen asks for itself.
+ */
+export function askAhead(key: string, fetcher: () => Promise<unknown>): void {
+  if (!answers.has(key)) load(key, fetcher, true);
 }
 
 /** Asks again for all keys with this start that are on the screen, forgets the others. */

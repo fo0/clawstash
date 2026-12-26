@@ -38,11 +38,12 @@ export function topLine(scroller: HTMLElement): number {
  * a long text is drawn where one looks, so its height changes. The place is the
  * one the tab Page uses: Back, a reload and the way between the two tabs lead
  * to the same line. Without one the line of the address comes into view.
+ * `wish` counts the clicks on names of files: also the one shown starts anew.
  */
-export function useLinePlace(route: StashRoute, file: string) {
+export function useLinePlace(route: StashRoute, file: string, wish: number) {
   const box = useRef<HTMLDivElement | null>(null);
   const { visit } = useHere();
-  const goalOf = (line: number) => `${visit} ${line} ${file}`;
+  const goalOf = (line: number) => `${visit} ${wish} ${line} ${file}`;
   const goal = goalOf(route.line);
   /** The line was chosen here by a click, so it is in view. */
   const chosen = useRef('');

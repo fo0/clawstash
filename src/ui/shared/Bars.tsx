@@ -1,12 +1,11 @@
 import { useState, type KeyboardEvent } from 'react';
-import { Link } from '../app/Link';
-import type { Route } from '../app/route';
-import { count } from './names';
+import './bars.css';
 
 /**
  * Thin bars, one per day or run, in one colour. The words of a bar stand below
  * them while the pointer or the arrow keys are on it; a screen reader gets the
- * whole as one sentence and each bar with the arrows.
+ * whole as one sentence and each bar with the arrows. `className` sets the size
+ * by `--bc-height` and `--bc-gap`.
  *
  *     <Bars label="Reads per day" bars={…} from="4 Dec" to="today" numbers />
  */
@@ -58,9 +57,9 @@ export function Bars({ label, bars, from, to, numbers, className = '' }: Props) 
     setAt(Math.min(last, Math.max(0, next)));
   };
   return (
-    <div className={`se-chart ${className}`}>
+    <div className={`bc-chart ${className}`}>
       <div
-        className="se-bars"
+        className="bc-bars"
         role="slider"
         tabIndex={0}
         aria-label={`${label}, ${from} to ${to}${top ? `. Most: ${top.says}` : ''}`}
@@ -77,49 +76,19 @@ export function Bars({ label, bars, from, to, numbers, className = '' }: Props) 
         {bars.map(({ key, value, bad }, index) => (
           <span
             key={key}
-            className={`se-bar ${bad ? 'hot' : value ? '' : 'off'} ${index === on ? 'on' : ''}`}
+            className={`bc-bar ${bad ? 'hot' : value ? '' : 'off'} ${index === on ? 'on' : ''}`}
             onPointerEnter={() => setAt(index)}
           >
-            {numbers && value > 0 && <b>{count(value)}</b>}
+            {numbers && value > 0 && <b>{value.toLocaleString('en-US')}</b>}
             <i style={{ height: bad ? '100%' : height(value) }} />
           </span>
         ))}
       </div>
-      <p className="se-axis" aria-hidden="true">
+      <p className="bc-axis" aria-hidden="true">
         <span>{from}</span>
         {on === null ? <span>{label}</span> : <b>{now.says}</b>}
         <span>{to}</span>
       </p>
     </div>
-  );
-}
-
-/** Names with a thin bar and their number, the largest first. */
-export interface Rank {
-  key: string;
-  name: string;
-  /** A few faint words behind the name. */
-  more?: string;
-  value: number;
-  to?: Route;
-}
-
-export function Ranks({ label, ranks }: { label: string; ranks: readonly Rank[] }) {
-  const most = Math.max(1, ...ranks.map(({ value }) => value));
-  return (
-    <ul className="se-ranks" aria-label={label}>
-      {ranks.map(({ key, name, more, value, to }) => (
-        <li key={key} className="se-rank">
-          <span className="se-rank-name" title={name}>
-            {to ? <Link to={to}>{name}</Link> : name}
-            {more && <small>{more}</small>}
-          </span>
-          <span className="se-rank-bar" aria-hidden="true">
-            {value > 0 && <i style={{ width: `${(value / most) * 100}%` }} />}
-          </span>
-          <b>{count(value)}</b>
-        </li>
-      ))}
-    </ul>
   );
 }

@@ -94,13 +94,17 @@ a.mp-note:hover {
   gap: 10px;
 }
 .mp-item-name > b {
+  display: -webkit-box;
   min-width: 0;
+  overflow: hidden;
   color: var(--mp-n);
   font-size: 16.5px;
   font-weight: 750;
   letter-spacing: -0.022em;
   line-height: 1.2;
   overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 .mp-item-name > span {
   margin-left: auto;

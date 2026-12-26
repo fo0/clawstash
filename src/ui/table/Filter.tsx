@@ -82,7 +82,9 @@ export function Filter({ route, total, since, onChoose }: Props) {
         className="tb-menu"
         button={(props) => (
           <button {...props} className="tb-lead" title={word || 'Filter'}>
-            <b className="t-cut">{word || 'All'}</b>
+            <b className="t-cut" dir="auto">
+              {word || 'All'}
+            </b>
             <span className="tb-total">{total}</span>
             <Icon name="down" size={13} />
           </button>

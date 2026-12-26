@@ -2,7 +2,8 @@
  * The words of a search and where they stand in a text, by the rules of the
  * server: a word is found at the start of a word, whatever stands between its
  * parts ("ai.example.com" finds "ai-example-com"); quotes and other signs count
- * for nothing. Everything typed is escaped, no text ever becomes HTML.
+ * for nothing. Everything typed is escaped, no text ever becomes HTML. Used by
+ * the search and by the marks in a text (`content/marks.ts`).
  */
 export interface Segment {
   text: string;
@@ -13,8 +14,8 @@ const RUNS = /[\p{L}\p{M}\p{N}\p{Co}]+/gu;
 const EDGES = /^[^\p{L}\p{M}\p{N}\p{Co}]+|[^\p{L}\p{M}\p{N}\p{Co}]+$/gu;
 const START = '(?<![\\p{L}\\p{N}])';
 const END = '(?![\\p{L}\\p{N}])';
-/** What may stand between two parts, within one line. */
-const GAP = '[^\\p{L}\\p{N}\\n]{1,20}';
+/** What may stand between two parts: within one line, or over the end of one. */
+const GAP = { line: '[^\\p{L}\\p{N}\\n]{1,20}', text: '[^\\p{L}\\p{N}]{1,20}' } as const;
 
 /** One space between words: the same search is the same question. */
 export const tidy = (query: string): string => query.trim().replace(/\s+/g, ' ');
@@ -54,23 +55,27 @@ const bare = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{M
 /** One letter alone must be a whole word, as on the server. */
 const endOf = (last: string) => (/^(?:.|\[[^\]]+\])$/u.test(last) ? END : '');
 
-let last: { query: string; patterns: RegExp[] } = { query: '', patterns: [] };
+let last: { query: string; within: keyof typeof GAP; patterns: RegExp[] } | undefined;
 
-/** What to look for, in order: all words side by side, then each of them. */
-export function patternsOf(query: string): RegExp[] {
-  if (last.query === query) return last.patterns;
+/**
+ * What to look for, in order: all words side by side, then each of them.
+ * `within: 'text'` where the end of a line is only a space.
+ */
+export function patternsOf(query: string, within: keyof typeof GAP = 'line'): RegExp[] {
+  if (last?.query === query && last.within === within) return last.patterns;
+  const gap = GAP[within];
   const words = wordsOf(query).map((word) => (word.match(RUNS) ?? []).map(loosely));
   const patterns: RegExp[] = [];
   if (words.length > 0) {
     const all = words.flat();
-    patterns.push(new RegExp(START + all.join(GAP) + endOf(all.at(-1)!), 'giu'));
+    patterns.push(new RegExp(START + all.join(gap) + endOf(all.at(-1)!), 'giu'));
   }
   if (words.length > 1) {
-    const each = [...new Set(words.map((runs) => runs.join(GAP) + endOf(runs.at(-1)!)))];
+    const each = [...new Set(words.map((runs) => runs.join(gap) + endOf(runs.at(-1)!)))];
     each.sort((a, b) => b.length - a.length);
     patterns.push(new RegExp(`${START}(?:${each.join('|')})`, 'giu'));
   }
-  last = { query, patterns };
+  last = { query, within, patterns };
   return patterns;
 }
 

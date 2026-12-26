@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { escapeHtml } from '../../../utils/html';
 import { HIGHLIGHT_LIMIT, kindOf, languageOf } from '../kind';
-import { markLine, patternsOf } from '../marks';
+import { patternsOf } from '../../shared/words';
+import { markLine } from '../marks';
 import { cutPieces, highlightLines, LINE_LIMIT, pieceHtml } from '../pieces';
 
 describe('cutPieces', () => {
@@ -50,15 +51,15 @@ describe('markLine', () => {
     markLine(html, text, patternsOf(words)[0]);
 
   it('closes and opens a hit at every tag', () => {
-    expect(mark('<span class="token">ab</span>cd', 'abcd', 'bc')).toBe(
-      '<span class="token">a<span class="in-hit">b</span></span><span class="in-hit">c</span>d',
+    expect(mark('<span class="token">ab</span>cd', 'abcd', 'abc')).toBe(
+      '<span class="token"><span class="in-hit">ab</span></span><span class="in-hit">c</span>d',
     );
   });
 
   it('counts an entity as one character', () => {
     const text = 'a < b && c';
-    expect(mark(escapeHtml(text), text, '< b')).toBe(
-      'a <span class="in-hit">&lt; b</span> &amp;&amp; c',
+    expect(mark(escapeHtml(text), text, 'a b')).toBe(
+      '<span class="in-hit">a &lt; b</span> &amp;&amp; c',
     );
   });
 });

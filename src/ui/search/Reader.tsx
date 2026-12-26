@@ -1,8 +1,8 @@
-import dynamic from 'next/dynamic';
 import { useMemo } from 'react';
 import { api } from '../../api';
 import type { Stash } from '../../types';
 import { Link } from '../app/Link';
+import { Content } from '../app/parts';
 import { useApp } from '../app/store';
 import { useLoad } from '../app/useLoad';
 import { to } from '../app/useRoute';
@@ -18,12 +18,8 @@ import { ReaderFiles } from './ReaderFiles';
 import type { Spot } from './spots';
 import { useAim } from './useAim';
 import type { Reading } from './useReading';
-import { wordsOf } from './words';
+import { wordsOf } from '../shared/words';
 import './reader.css';
-
-const Content = dynamic(() => import('../content/Content').then((it) => it.Content), {
-  ssr: false,
-});
 
 const TIES = 5;
 

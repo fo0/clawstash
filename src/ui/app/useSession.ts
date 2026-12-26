@@ -24,37 +24,68 @@ function keepToken(token: string): void {
   }
 }
 
-/** Who is signed in. `undefined` until the server has answered once. */
+/** The first question, asked while the code of the GUI is still on its way (`ahead.ts`). */
+let early: Promise<AdminSessionInfo> | null = null;
+export function beginSession(): void {
+  setAuthToken(readToken());
+  early = api.adminCheckSession();
+  early.catch(() => {});
+}
+
+/**
+ * Who is signed in. `session` is undefined until the server has answered once;
+ * `lost`: it does not, so nobody can know whether a password is needed.
+ */
 export function useSession() {
   const [session, setSession] = useState<AdminSessionInfo>();
+  const [lost, setLost] = useState(false);
   const turn = useRef(0);
 
-  /** `sure`: a server that does not answer counts as signed out (first load only). */
-  const check = useCallback(async (sure: boolean) => {
+  /** False when there was no answer. */
+  const check = useCallback(async (): Promise<boolean> => {
     const mine = ++turn.current;
+    const asking = early ?? api.adminCheckSession();
+    early = null;
     try {
-      const answer = await api.adminCheckSession();
-      if (mine === turn.current) setSession(answer);
+      const answer = await asking;
+      if (mine === turn.current) {
+        setSession(answer);
+        setLost(false);
+      }
+      return true;
     } catch {
-      if (mine === turn.current && sure) setSession(NOBODY);
+      if (mine === turn.current) setLost(true);
+      return false;
     }
   }, []);
 
   useEffect(() => {
     setAuthToken(readToken());
-    void check(true);
+    void check();
     // An ended session answers 401, or 403 as long as its token is sent.
     onLoadError((error) => {
-      if (error instanceof ApiHttpError && [401, 403].includes(error.status)) void check(false);
+      if (error instanceof ApiHttpError && [401, 403].includes(error.status)) void check();
     });
     return () => onLoadError(null);
   }, [check]);
+
+  const unknown = lost && !session;
+  useEffect(() => {
+    if (!unknown) return;
+    const again = () => void check();
+    window.addEventListener('focus', again);
+    window.addEventListener('online', again);
+    return () => {
+      window.removeEventListener('focus', again);
+      window.removeEventListener('online', again);
+    };
+  }, [unknown, check]);
 
   const signIn = useCallback(
     async (password: string) => {
       const { token } = await api.adminLogin(password);
       keepToken(token);
-      await check(true);
+      if (!(await check())) throw new Error('The server does not answer');
     },
     [check],
   );
@@ -70,5 +101,5 @@ export function useSession() {
     setSession(NOBODY);
   }, []);
 
-  return { session, signIn, signOut };
+  return { session, lost: unknown, check, signIn, signOut };
 }

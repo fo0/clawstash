@@ -3,6 +3,7 @@ import { Link } from '../app/Link';
 import { to } from '../app/route';
 import { ago, day, full, useMinute } from '../shared/when';
 import { whatOf, whyOf, type Run } from './backupWords';
+import { count } from './names';
 import { RunButton } from './RunButton';
 import { Missing } from './Tile';
 import { useRuns, useStanding, useStatus } from './useBackup';
@@ -53,9 +54,18 @@ function Row({ run, now, repo }: { run: Run; now: number; repo?: string | null }
         <ul className="se-in-run">
           {stashes.map(({ id, name, removed }) => (
             <li key={id}>
-              {removed ? <s title="Removed">{name}</s> : <Link to={to.stash(id)}>{name}</Link>}
+              {removed ? (
+                <s dir="auto" title="Removed">
+                  {name}
+                </s>
+              ) : (
+                <Link to={to.stash(id)} dir="auto">
+                  {name}
+                </Link>
+              )}
             </li>
           ))}
+          {run.count > stashes.length && <li>+{count(run.count - stashes.length)}</li>}
         </ul>
       )}
     </li>

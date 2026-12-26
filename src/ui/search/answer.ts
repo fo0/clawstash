@@ -1,5 +1,5 @@
 import type { AnswerRow } from '../../knowledge-types';
-import { wordsOf } from './words';
+import { wordsOf } from '../shared/words';
 
 /** What a table row says, the most telling cell first. */
 export interface AnswerCell {

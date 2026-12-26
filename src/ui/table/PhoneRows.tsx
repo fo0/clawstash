@@ -16,11 +16,11 @@ const PhoneRow = memo(function PhoneRow(props: RowProps & { on: ListProps['on'] 
     <li className={row.change ? 'tb-item new' : 'tb-item'} data-row={row.id}>
       <Link to={pageOf(row)} data-key={row.id} data-cell="name" tabIndex={tab ? 0 : -1}>
         <span className="tb-item-top">
-          <b>{row.sign}</b>
+          <b dir="auto">{row.sign}</b>
           <Marks row={row} unsaved={unsaved} />
           {favorite && <Icon name="star-on" size={12} />}
         </span>
-        <span className={isQuiet(row) ? 'tb-item-says tb-quiet' : 'tb-item-says'}>
+        <span className={isQuiet(row) ? 'tb-item-says tb-quiet' : 'tb-item-says'} dir="auto">
           <Says row={row} />
         </span>
       </Link>

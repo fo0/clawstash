@@ -1,3 +1,4 @@
+import { POP } from './boot';
 import { format, parse, screenKey, to, type Route } from './route';
 
 /**
@@ -9,10 +10,12 @@ import { format, parse, screenKey, to, type Route } from './route';
  * `Screen` puts both back once its data is there.
  *
  * Next.js has its own router on the same history. Our entries carry its mark
- * (`__NA`), so it takes them for its own and stays quiet, and `popstate` ends
- * here; otherwise it writes the first address of the page over ours. Its route
- * tree is left out: it belongs to the address the page was loaded with, and
- * Next would load the page a second time when it finds a foreign one.
+ * (`__NA`), so it leaves our writes alone. Its route tree is left out: it
+ * belongs to the address the page was loaded with. Its `popstate` listener
+ * stands before ours and would write that tree into the entry one comes to; with
+ * the tree of an earlier load it asks the server for the page once more and
+ * builds everything anew. So the script in `<head>` (`boot.ts`) takes the event
+ * before Next does and hands it on as `POP`.
  */
 export interface Place {
   scroll: Record<string, number>;
@@ -185,12 +188,11 @@ export function searchFor(text: string): void {
   });
 }
 
-function onPop(event: PopStateEvent): void {
-  event.stopImmediatePropagation();
+function onPop(): void {
   clearTimeout(writeTimer);
   writeTimer = 0;
   const route = parse(location.pathname, location.search);
-  const known = (event.state as { cs?: Entry } | null)?.cs;
+  const known = (history.state as { cs?: Entry } | null)?.cs;
   if (known) {
     // The left screen still stands: its place can be read.
     if (known.id !== entry.id) {
@@ -219,7 +221,9 @@ export function start(): () => void {
   write('replaceState', address(route), entry);
   const restoration = history.scrollRestoration;
   history.scrollRestoration = 'manual';
-  window.addEventListener('popstate', onPop, true);
+  window.addEventListener(POP, onPop);
+  // Without the script of the page: a test.
+  window.addEventListener('popstate', onPop);
   window.addEventListener('pagehide', onHide);
   document.addEventListener('focusin', onFocus);
   tell();
@@ -229,7 +233,8 @@ export function start(): () => void {
     writeTimer = 0;
     queue = null;
     history.scrollRestoration = restoration;
-    window.removeEventListener('popstate', onPop, true);
+    window.removeEventListener(POP, onPop);
+    window.removeEventListener('popstate', onPop);
     window.removeEventListener('pagehide', onHide);
     document.removeEventListener('focusin', onFocus);
   };

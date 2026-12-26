@@ -45,7 +45,7 @@ export function Says({ row }: { row: StashRow }) {
   }
   return (
     <>
-      {change?.kind === 'new' && <b className="tb-fresh">New</b>}
+      {change?.kind === 'new' && <bdi className="tb-fresh">New</bdi>}
       {saysOf(row)}
     </>
   );

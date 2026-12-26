@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 
 /**
  * What lies on top. Esc closes the topmost layer only, then goes one screen
@@ -18,10 +18,11 @@ const layers: Layer[] = [];
 
 export function useLayer(active: boolean, close: () => void, { modal = false } = {}): void {
   const latest = useRef(close);
-  useEffect(() => {
+  // Before the first paint, like the keys: Esc closes what can be seen.
+  useLayoutEffect(() => {
     latest.current = close;
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!active) return;
     const layer: Layer = { close: () => latest.current(), modal };
     layers.push(layer);

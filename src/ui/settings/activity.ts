@@ -1,7 +1,8 @@
 import type { Activity } from '../../types';
+import type { Bar } from '../shared/Bars';
 import { day } from '../shared/when';
-import type { Bar, Rank } from './Bars';
 import { some } from './names';
+import type { Rank } from './Ranks';
 
 /** What the activity answer means, without a browser. */
 

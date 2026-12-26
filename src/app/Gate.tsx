@@ -1,13 +1,23 @@
 'use client';
 
-import dynamic from 'next/dynamic';
 import { useEffect, useState } from 'react';
+import ErrorBoundary from '../components/ErrorBoundary';
 import { chosenUi, type Ui } from '../ui/app/boot';
+import { lazily } from '../ui/shared/part';
 
-// Each side is a chunk of its own, style sheets included: one never loads or
-// styles the other.
-const Old = dynamic(() => import('./OldApp'), { ssr: false });
-const New = dynamic(() => import('../ui/app/App'), { ssr: false });
+/**
+ * Each side is a chunk of its own, style sheets included: one never loads or
+ * styles the other. The server draws neither, so its build holds neither.
+ */
+const sides =
+  typeof window === 'undefined'
+    ? null
+    : {
+        old: lazily(() => import('./OldApp').then((it) => it.default)),
+        new: lazily(() => import('./NewApp').then((it) => it.default)),
+      };
+// Before React stands.
+if (sides) sides[chosenUi()].soon();
 
 /**
  * Old or new GUI: `?ui=new` / `?ui=old`, remembered for this browser tab. The
@@ -16,6 +26,10 @@ const New = dynamic(() => import('../ui/app/App'), { ssr: false });
 export default function Gate() {
   const [ui, setUi] = useState<Ui | null>(null);
   useEffect(() => setUi(chosenUi()), []);
-  if (!ui) return null;
-  return ui === 'new' ? <New /> : <Old />;
+  const Side = ui && sides?.[ui];
+  return Side ? (
+    <ErrorBoundary>
+      <Side />
+    </ErrorBoundary>
+  ) : null;
 }

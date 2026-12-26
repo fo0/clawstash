@@ -1,47 +1,6 @@
 /* === Access === */
 .sd-chart {
-  display: grid;
-  gap: 6px;
-}
-.sd-bars {
-  display: flex;
-  gap: 3px;
-  height: 72px;
-  border-radius: 1px;
-}
-.sd-bars:focus-visible {
-  outline-offset: 4px;
-}
-.sd-bar {
-  display: flex;
-  flex: 1;
-  align-items: flex-end;
-  min-width: 0;
-}
-.sd-bar > i {
-  flex: 1;
-  min-height: 2px;
-  border-radius: 1px;
-  background: var(--t-faint);
-}
-.sd-bar.off > i {
-  background: var(--t-line);
-}
-.sd-bar.on > i {
-  background: var(--t-ink);
-}
-.sd-axis {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  color: var(--t-faint);
-  font-size: 12.5px;
-  line-height: 18px;
-  white-space: nowrap;
-}
-.sd-axis > b {
-  color: var(--t-text);
-  font-weight: 500;
+  --bc-height: 72px;
 }
 .sd-sources {
   display: flex;

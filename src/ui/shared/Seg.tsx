@@ -30,6 +30,8 @@ export function Seg<T extends string>(props: Props<T>) {
           key={option.value}
           type="button"
           aria-pressed={option.value === value}
+          // The same button on the screen it leads to takes the focus (`keepFocus.ts`).
+          data-focus={`${label} ${option.value}`}
           className={option.value === value ? 't-seg-b on' : 't-seg-b'}
           title={option.title}
           disabled={option.disabled}

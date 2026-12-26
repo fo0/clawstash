@@ -5,10 +5,10 @@ import { Link } from '../app/Link';
 import { getHere } from '../app/nav';
 import { to } from '../app/route';
 import { useLoad } from '../app/useLoad';
+import { Drop } from '../shared/Drop';
 import { Icon } from '../shared/icons';
 import { Values } from '../shared/Values';
 import { ago, full, useMinute } from '../shared/when';
-import { Drop } from './Drop';
 import type { MapData, SignData, Small } from './model';
 import { placeOf, REST } from './ways';
 
@@ -42,7 +42,7 @@ function Ties({ id }: { id: string }) {
           title={tie.name}
           data-key={`${id} ${tie.id}`}
         >
-          <b>{tie.sign}</b>
+          <b dir="auto">{tie.sign}</b>
           <span>{tie.ended ? `ended, ${tie.why}` : tie.why}</span>
         </Link>
       ))}
@@ -63,7 +63,7 @@ function Row({ row, open, onToggle }: { row: RowData; open: boolean; onToggle?: 
       <div className="mp-item-top">
         <Link to={placeOf(row)} className="mp-item-link" title={name} data-key={id}>
           <span className="mp-item-name">
-            <b>{sign}</b>
+            <b dir="auto">{sign}</b>
             <span title={full(at)}>
               {change?.kind === 'new' && <b className="mp-new">New </b>}
               {ago(at)}
@@ -76,7 +76,9 @@ function Row({ row, open, onToggle }: { row: RowData; open: boolean; onToggle?: 
             </span>
           ) : (
             state && (
-              <span className={weak ? 'mp-item-state mp-weak' : 'mp-item-state'}>{state}</span>
+              <span className={weak ? 'mp-item-state mp-weak' : 'mp-item-state'} dir="auto">
+                {state}
+              </span>
             )
           )}
         </Link>
@@ -171,7 +173,13 @@ export function List({ overview, data }: { overview: Overview; data: MapData }) 
           </h2>
           <div className="mp-names">
             {others.map((stash) => (
-              <Link key={stash.id} to={placeOf(stash)} title={stash.name} data-key={stash.id}>
+              <Link
+                key={stash.id}
+                to={placeOf(stash)}
+                dir="auto"
+                title={stash.name}
+                data-key={stash.id}
+              >
                 {stash.sign}
               </Link>
             ))}
@@ -188,7 +196,7 @@ export function List({ overview, data }: { overview: Overview; data: MapData }) 
           </div>
         </>
       )}
-      <Drop />
+      <Drop className="mp-drop" />
     </div>
   );
 }

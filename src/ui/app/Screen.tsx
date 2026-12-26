@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { getHere, noteFocus, notedElement, placeHere } from './nav';
 import { useHere } from './useRoute';
 
@@ -14,6 +14,17 @@ interface Props {
 /** Marks the field a reader may be typing in while screens change under it. */
 export const SEARCH_FIELD = 'search-field';
 const typing = () => document.activeElement?.id === SEARCH_FIELD;
+/** The visit the reader went into the field at. */
+let wentIn = -1;
+export const enterField = () => void (wentIn = getHere().visit);
+/**
+ * Not taken from somebody who is searching, or who went into the field while
+ * the screen was still on its way. Enter in it opens a hit and gives it away.
+ */
+const inUse = () => typing() && (getHere().route.screen === 'search' || wentIn === getHere().visit);
+
+/** The visit whose heading has had the focus: another part of the same screen does not take it again. */
+let greeted = -1;
 
 /** A long list needs a few frames until it is as long as it was. */
 const FRAMES = 12;
@@ -23,11 +34,12 @@ const FRAMES = 12;
  * in the search field keeps it, and the first load of the page moves nothing.
  */
 function settle(heading: HTMLElement | null): void {
-  const { how, visit, route } = getHere();
+  const { how, visit } = getHere();
   const place = how === 'go' ? null : placeHere();
   const key = how === 'back' ? place?.focus : '';
   const top = () => heading?.focus({ preventScroll: true });
-  if (how === 'go' && !(typing() && route.screen === 'search')) top();
+  if (how === 'go' && greeted !== visit && !inUse()) top();
+  greeted = visit;
   if (!place) {
     if (how === 'back' && !typing()) top();
     return;
@@ -66,7 +78,7 @@ export function Screen({ title, ready = true, className, children }: Props) {
   const { how, visit } = useHere();
   const heading = useRef<HTMLHeadingElement>(null);
   const settled = useRef(-1);
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.title = title ? `${title} · ClawStash` : 'ClawStash';
   }, [title]);
   useLayoutEffect(() => {

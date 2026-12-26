@@ -220,6 +220,32 @@ describe('backup', () => {
     expect(screen.getByLabelText<HTMLInputElement>('Folder').value).toBe('stashes');
   });
 
+  it('keeps what is typed while a save is on its way', async () => {
+    connect();
+    let answer = () => {};
+    mocked.saveBackupSettings.mockImplementation(async (settings) => {
+      await new Promise<void>((resolve) => (answer = resolve));
+      backup = { ...backup, settings };
+      return backup;
+    });
+    await open('/settings/backup');
+    const value = (label: string) => screen.getByLabelText<HTMLInputElement>(label).value;
+    await screen.findByLabelText('Branch');
+    type('Branch', 'other');
+    type('Folder', 'notes');
+    click('Save');
+    type('Folder', 'notes/new');
+    type('Commits as', 'Atlas');
+    await act(async () => answer());
+    expect([value('Branch'), value('Folder'), value('Commits as')]).toEqual([
+      ...['other', 'notes/new', 'Atlas'],
+    ]);
+    click('Cancel');
+    expect([value('Branch'), value('Folder'), value('Commits as')]).toEqual([
+      ...['other', 'notes', 'Backup'],
+    ]);
+  });
+
   it('shows a failing run on the tile and in the bar', async () => {
     connect();
     status = { ...status, configured: true, repoFullName: 'example/backup' };

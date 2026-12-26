@@ -2,12 +2,13 @@ import type { Activity } from '../../types';
 import { api } from '../../api';
 import { to } from '../app/route';
 import { useLoad } from '../app/useLoad';
+import { Bars } from '../shared/Bars';
 import { Seg } from '../shared/Seg';
 import { since } from '../shared/when';
 import { busyDays, dayBars, dayName, ranksOf, readers, VIA } from './activity';
-import { Bars, Ranks } from './Bars';
 import { cell } from './cell';
 import { count, some, type PageProps } from './names';
+import { Ranks } from './Ranks';
 import { Figure, Missing, Tile } from './Tile';
 
 const PERIODS = [7, 30, 90].map((days) => ({ value: String(days), label: `${days} days` }));

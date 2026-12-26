@@ -2,13 +2,19 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
 import type { AdminSessionInfo } from '../../types';
-import { loadFavoriteIds, saveFavoriteIds, toggleFavorite } from '../../utils/favorites';
+import {
+  FAVORITES_KEY,
+  loadFavoriteIds,
+  saveFavoriteIds,
+  toggleFavorite,
+} from '../../utils/favorites';
 
 /**
  * What every screen may need and no address holds:
@@ -31,6 +37,14 @@ interface AppState {
   favorites: ReadonlySet<string>;
   toggleFavorite: (id: string) => void;
 }
+
+/** Another tab of this browser set or took a star. */
+const onOtherTab = (tell: () => void) => {
+  // Without a key everything was cleared.
+  const onStorage = ({ key }: StorageEvent) => (key === null || key === FAVORITES_KEY) && tell();
+  window.addEventListener('storage', onStorage);
+  return () => window.removeEventListener('storage', onStorage);
+};
 
 const Context = createContext<AppState | null>(null);
 
@@ -55,6 +69,7 @@ interface Props {
 export function AppProvider({ session, signOut, children }: Props) {
   const width = useSyncExternalStore(onResize, readWidth, () => 'wide' as const);
   const [favorites, setFavorites] = useState<ReadonlySet<string>>(loadFavoriteIds);
+  useEffect(() => onOtherTab(() => setFavorites(loadFavoriteIds())), []);
   const toggle = useCallback((id: string) => {
     // Read again: another tab may have changed them meanwhile.
     const next = toggleFavorite(loadFavoriteIds(), id);

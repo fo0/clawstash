@@ -8,9 +8,9 @@ export interface LineRange {
 
 export interface Marks {
   /**
-   * What was searched, as typed. Marked as a whole where it stands side by
-   * side; if it stands nowhere like that, its words are marked one by one,
-   * each at the start of a word. Upper and lower case are the same.
+   * What was searched, as typed, by the rules of the search (`shared/words.ts`):
+   * marked as a whole where it stands side by side, else word by word, each at
+   * the start of a word.
    */
   words?: string;
   lines?: readonly LineRange[];
@@ -21,23 +21,6 @@ export const HIT_CLASS = 'in-hit';
 const HIT_OPEN = `<span class="${HIT_CLASS}">`;
 
 export const LINE_CLASS = { at: 'in-focus', new: 'in-new' } as const;
-
-/**
- * The searches to try in order: the phrase, then its single words. `gap` is
- * what may stand between two words of the phrase.
- */
-export function patternsOf(words: string | undefined, gap = '\\s+'): RegExp[] {
-  const parts = [...new Set((words ?? '').split(/\s+/).filter(Boolean))];
-  if (parts.length === 0) return [];
-  const safe = (s: string) => s.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
-  const phrase = (words ?? '').trim().split(/\s+/).map(safe).join(gap);
-  const out = [new RegExp(phrase, 'giu')];
-  if (parts.length > 1) {
-    const each = parts.sort((a, b) => b.length - a.length).map(safe);
-    out.push(new RegExp(`(?<![\\p{L}\\p{N}])(?:${each.join('|')})`, 'giu'));
-  }
-  return out;
-}
 
 /** Start and end of every hit in `text`. */
 export function hitsIn(text: string, pattern: RegExp): [number, number][] {

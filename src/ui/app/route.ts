@@ -49,6 +49,10 @@ export interface StashRoute {
 export interface EditRoute {
   screen: 'edit';
   id: string;
+  /** Where writing begins; '' is the first file. */
+  file: string;
+  /** 0 = its start. */
+  line: number;
 }
 export interface NewRoute {
   screen: 'new';
@@ -89,7 +93,13 @@ export const to = {
     v: '',
     ...more,
   }),
-  edit: (id: string): EditRoute => ({ screen: 'edit', id }),
+  edit: (id: string, more: Rest<EditRoute, 'id'> = {}): EditRoute => ({
+    screen: 'edit',
+    id,
+    file: '',
+    line: 0,
+    ...more,
+  }),
   fresh: (more: Rest<NewRoute> = {}): NewRoute => ({ screen: 'new', from: '', as: '', ...more }),
   search: (q = ''): SearchRoute => ({ screen: 'search', q }),
   settings: (area: Area | '' = ''): SettingsRoute => ({ screen: 'settings', area }),
@@ -115,13 +125,14 @@ export function parse(pathname: string, search = ''): Route {
   const text = (name: string) => query.get(name) ?? '';
 
   if (first === 'stash' && second && ID.test(second)) {
-    if (third === 'edit') return to.edit(second);
-    const line = Number(text('line'));
+    const at = Number(text('line'));
+    const line = Number.isSafeInteger(at) && at > 0 ? at : 0;
+    if (third === 'edit') return to.edit(second, { file: text('file'), line });
     const v = text('v');
     return to.stash(second, {
       tab: one(TABS, text('tab')) || 'page',
       file: text('file'),
-      line: Number.isSafeInteger(line) && line > 0 ? line : 0,
+      line,
       v: /^\d+(-\d+)?$/.test(v) ? v : '',
     });
   }
@@ -163,7 +174,7 @@ export function format(route: Route): string {
       return withQuery(`/stash/${id}`, { tab: tab === 'page' ? '' : tab, file, line, v });
     }
     case 'edit':
-      return `/stash/${route.id}/edit`;
+      return withQuery(`/stash/${route.id}/edit`, { file: route.file, line: route.line });
     case 'new':
       return withQuery('/new', { from: route.from, as: route.as });
     case 'search':

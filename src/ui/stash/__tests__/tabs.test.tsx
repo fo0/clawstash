@@ -230,7 +230,7 @@ describe('Details, to read', () => {
 describe('Access', () => {
   it('filters by source, shows more on demand and exports what is shown', async () => {
     await open('details');
-    await screen.findByRole('slider', { name: 'Calls per day' });
+    await screen.findByRole('slider', { name: /^Calls per day/ });
     expect(mocked.getAccessLog).toHaveBeenCalledWith(ID, 1000);
     const access = part('Access');
     const rows = () => access.getAllByRole('row').length - 1;
@@ -247,7 +247,7 @@ describe('Access', () => {
 
   it('gives the bars to the arrow keys', async () => {
     await open('details');
-    const bars = await screen.findByRole('slider', { name: 'Calls per day' });
+    const bars = await screen.findByRole('slider', { name: /^Calls per day/ });
     fireEvent.keyDown(bars, { key: 'Home' });
     expect(bars.getAttribute('aria-valuenow')).toBe('0');
     expect(bars.getAttribute('aria-valuetext')).toMatch(/0 reads, 0 writes$/);

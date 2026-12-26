@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { api } from '../../../api';
+import { api, ApiHttpError } from '../../../api';
 import type { StashRow } from '../../../types';
 import { saveDraft } from '../../../utils/editor-draft';
 import App from '../../app/App';
 import { dismiss, getNotices } from '../../app/toast';
-import { forgetAll } from '../../app/useLoad';
+import { forgetAll, refresh } from '../../app/useLoad';
 import { answer, row, rowsUpTo } from './rows';
 
 vi.mock('../../../api', async (original) => ({
@@ -113,6 +113,25 @@ describe('a row', () => {
   });
 });
 
+describe('a text from right to left', () => {
+  /** What the browser takes for the direction: the words outside of what is isolated. */
+  const counts = (element: Element) => {
+    const copy = element.cloneNode(true) as Element;
+    copy.querySelectorAll('bdi').forEach((it) => it.remove());
+    return copy.textContent;
+  };
+
+  it.each([1440, 375])('keeps its beginning when it is cut, at %s px', async (width) => {
+    vi.stubGlobal('innerWidth', width);
+    const change = { kind: 'new', values: [], more: 0 } as never;
+    stashes[0] = { ...stashes[0]!, sign: 'خادم', state: 'يعمل منذ March', change };
+    await open();
+    const cells = drawn()[0]!.querySelectorAll('b, .tb-says > a, .tb-item-says');
+    expect([...cells].map((it) => it.getAttribute('dir'))).toEqual(['auto', 'auto']);
+    expect([...cells].map(counts)).toEqual(['خادم', 'يعمل منذ March']);
+  });
+});
+
 describe('marks', () => {
   it('tells what ended, was put away or not saved', async () => {
     stashes[1] = row(4, { ended: true });
@@ -204,6 +223,35 @@ describe('selection', () => {
     expect(line(3).getByRole('checkbox').getAttribute('aria-checked')).toBe('true');
   });
 
+  it('lets go of a stash that somebody else deleted, once the list knows it', async () => {
+    await open();
+    pick(4, 2);
+    stashes = stashes.filter(({ id }) => id !== 'id-4');
+    act(() => refresh('table/'));
+    await screen.findByText('1 selected');
+    stashes = stashes.filter(({ id }) => id !== 'id-2');
+    act(() => refresh('table/'));
+    await waitFor(() => expect(document.querySelector('.tb-bar')).toBeNull());
+    expect(names()).toEqual(['Service 5', 'Service 3', 'Service 1']);
+  });
+
+  it.each(['Archive', 'Tag'])('%s lets go of one that is not found', async (what) => {
+    const lost = () => Promise.reject(new ApiHttpError('Stash not found', 404));
+    stashes = rowsUpTo(320);
+    await open();
+    pick(320, 319);
+    // Deleted, and the list is too long to be here as a whole.
+    stashes = stashes.filter(({ id }) => id !== 'id-319');
+    mocked.archiveStash.mockImplementation(async (id, archived) =>
+      id === 'id-319' ? lost() : change(id, { archived }),
+    );
+    fireEvent.click(button(what));
+    if (what === 'Tag') fireEvent.click(await screen.findByText('caddy'));
+    await waitFor(() => expect(document.querySelector('.tb-bar, .tb-count')).toBeNull());
+    expect(said().join()).toContain(what === 'Tag' ? 'not tagged caddy' : '1 of 2 not archived');
+    expect(names()).not.toContain('Service 319');
+  });
+
   it('adds a new tag to what an agent wrote meanwhile, and takes only that one back', async () => {
     await open();
     pick(5);
@@ -237,6 +285,25 @@ describe('selection', () => {
     await screen.findByText('320 selected');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select all' }));
     expect(screen.queryByText('320 selected')).toBeNull();
+  });
+});
+
+describe('files', () => {
+  const drag = (type: string) =>
+    Object.assign(new Event(type, { bubbles: true, cancelable: true }), {
+      dataTransfer: { types: ['Files'], files: [new File(['# Note'], 'note.md')], dropEffect: '' },
+    });
+
+  it('begin a new stash where the list is, not on the row above it', async () => {
+    await open();
+    fireEvent(filter(), drag('dragover'));
+    expect(screen.queryByText('New stash from these files')).toBeNull();
+    fireEvent(drawn()[0]!, drag('dragover'));
+    expect(screen.getByText('New stash from these files')).toBeTruthy();
+    fireEvent(drawn()[0]!, drag('dragleave'));
+    expect(screen.queryByText('New stash from these files')).toBeNull();
+    fireEvent(drawn()[0]!, drag('drop'));
+    await waitFor(() => expect(url()).toBe('/new?as=file'));
   });
 });
 

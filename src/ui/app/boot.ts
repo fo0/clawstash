@@ -26,11 +26,19 @@ export function chosenUi(): Ui {
   }
 }
 
-/** The same decision once more, as a script for `layout.tsx`. */
+/** What `popstate` is called for the new GUI, see `nav.ts`. */
+export const POP = 'clawstash-pop';
+
+/**
+ * The same decision once more, as a script for `layout.tsx`. For the new GUI it
+ * also takes Back and Forward before the router of Next.js, which listens to
+ * the same event and would be called first.
+ */
 export const bootScript = `(function(){
 var g=${JSON.stringify(GROUND)},h=document.documentElement,u,t;
 try{u=(location.search.match(/[?&]ui=(new|old)(&|$)/)||[])[1]||sessionStorage.getItem('${UI_KEY}');t=localStorage.getItem('${THEME_KEY}')}catch(e){}
 var n=u==='new',l=n&&(t==='light'||(t!=='dark'&&matchMedia('(prefers-color-scheme:light)').matches));
 if(n&&t!=='dark')h.classList.add(t==='light'?'t-light':'t-sys');
 h.style.colorScheme=l?'light':'dark';h.style.background=n?g[l?'light':'dark']:g.old;
+if(n)addEventListener('popstate',function(e){e.stopImmediatePropagation();dispatchEvent(new Event('${POP}'))},true);
 })()`;

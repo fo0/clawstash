@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import HtmlPreview from '../../components/viewer/HtmlPreview';
 import { buildHtmlPreview } from '../../utils/html-preview';
-import { hitsIn, patternsOf, HIT_CLASS } from './marks';
+import { patternsOf } from '../shared/words';
+import { hitsIn, HIT_CLASS } from './marks';
 
 /** White paper in both themes: a report brings its own colours, made for paper. */
 const PAPER =
@@ -48,7 +49,7 @@ function markFrame(frame: HTMLIFrameElement | null | undefined, words: string | 
     nodes.push({ node, at: text.length });
     text += node.data;
   }
-  const pattern = patternsOf(words).find((p) => text.search(p) >= 0);
+  const pattern = patternsOf(words ?? '', 'text').find((p) => text.search(p) >= 0);
   if (!pattern) return;
   let k = 0;
   const point = (offset: number): [Text, number] => {

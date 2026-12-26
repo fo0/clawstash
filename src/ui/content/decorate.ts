@@ -1,5 +1,6 @@
 import { splitHighlightedLines } from '../../utils/code-lines';
-import { hitsIn, lineClass, patternsOf, HIT_CLASS, type LineRange, type Marks } from './marks';
+import { patternsOf } from '../shared/words';
+import { hitsIn, lineClass, HIT_CLASS, type LineRange, type Marks } from './marks';
 import { readOutline, type OutlineItem } from './outline';
 
 /** Stands before the lines our parser writes; HTML in a stash cannot know it. */
@@ -40,7 +41,7 @@ export function decorate(
   body.querySelectorAll('li input[type="checkbox"]').forEach(dressTask);
   const outline = readOutline(body);
   if (marks.lines?.length) markLines(body, source, marks.lines);
-  for (const pattern of patternsOf(marks.words)) if (markWords(body, pattern)) break;
+  for (const pattern of patternsOf(marks.words ?? '', 'text')) if (markWords(body, pattern)) break;
   return { html: body.innerHTML, outline };
 }
 

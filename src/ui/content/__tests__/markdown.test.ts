@@ -98,9 +98,18 @@ describe('marked words', () => {
     expect(hits(page(text, { words: 'caddy runs' }).root)).toEqual(['caddy runs']);
   });
 
+  it('finds what the search finds: the start of a word, with or without its marks', () => {
+    const { root } = page('A proxy, `xproxy`, reverse-proxy. Prüfung', { words: 'proxy' });
+    expect(hits(root)).toEqual(['proxy', 'proxy']);
+    expect(hits(page('Prüfung, geprüft', { words: 'pruf' }).root)).toEqual(['Prüf']);
+    // Side by side also over the end of a line, so the first "two" stays plain.
+    expect(hits(page('two, one\ntwo', { words: 'one two' }).root)).toEqual(['one', 'two']);
+  });
+
   it('takes the search literally', () => {
     expect(hits(page('a.b and axb', { words: 'a.b' }).root)).toEqual(['a.b']);
-    expect(hits(page('a (b', { words: '(' }).root)).toEqual(['(']);
+    // Signs alone find nothing in the search either.
+    expect(hits(page('a (b', { words: '(' }).root)).toEqual([]);
     expect(hits(page('abc', { words: '  ' }).root)).toEqual([]);
   });
 

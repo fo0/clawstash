@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { containsAppModal } from '../../utils/nested-modal';
 import { closeTop, modalOpen } from './layers';
 import { back, getHere } from './nav';
@@ -27,10 +27,11 @@ const blocked = () => modalOpen() || containsAppModal(document, '[aria-modal="tr
 
 export function useKeys(keys: Keys, active = true): void {
   const latest = useRef(keys);
-  useEffect(() => {
+  // Before the first paint: what can be seen can be used.
+  useLayoutEffect(() => {
     latest.current = keys;
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!active) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || event.repeat) return;
@@ -50,7 +51,7 @@ export function useKeys(keys: Keys, active = true): void {
  * components, which listen on `document`, come first and can keep it.
  */
 export function useEscape(active: boolean): void {
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!active) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;

@@ -7,9 +7,9 @@ import { Screen } from '../app/Screen';
 import { useApp } from '../app/store';
 import { useLayer } from '../app/layers';
 import { useHere } from '../app/useRoute';
+import { Drop } from '../shared/Drop';
 import { Seg } from '../shared/Seg';
 import { useMinute } from '../shared/when';
-import { DropZone } from './DropZone';
 import { Filter, type Choice } from './Filter';
 import { wordOf } from './queries';
 import { Grid } from './Grid';
@@ -90,6 +90,18 @@ export function TableScreen({ route }: { route: StartRoute }) {
     setWantsAll(false);
     setPicked(new Map(data.rows.map((row) => [row.id, row])));
   }, [wantsAll, data, settled, error]);
+  const drop = useCallback((isGone: (id: string) => boolean) => {
+    setPicked((old) => {
+      const left = [...old].filter(([id]) => !isGone(id));
+      return left.length === old.size ? old : new Map(left);
+    });
+  }, []);
+  // Somebody else deleted it, or it left the filter: nobody sees that it is selected.
+  useEffect(() => {
+    if (!data || !settled || data.next || data.rows.length !== data.total) return;
+    const here = new Set(data.rows.map(({ id }) => id));
+    drop((id) => !here.has(id));
+  }, [data, settled, drop]);
   useLayer(picked.size > 0, unpick);
 
   // Another filter by a link of the bar, not by the menu here.
@@ -115,15 +127,10 @@ export function TableScreen({ route }: { route: StartRoute }) {
   };
 
   const on = useMemo<ListProps['on']>(() => {
-    const drop = (ids: string[]) =>
-      setPicked((old) => {
-        if (!ids.some((id) => old.has(id))) return old;
-        return new Map([...old].filter(([id]) => !ids.includes(id)));
-      });
     const keeping = (run: (row: StashRow) => Promise<string[]>) => (row: StashRow) => {
       const back = stay.current();
       void run(row).then((done) => {
-        drop(done);
+        drop((id) => done.includes(id));
         if (done.length) back();
       });
     };
@@ -133,13 +140,13 @@ export function TableScreen({ route }: { route: StartRoute }) {
       archive: keeping((row) => actions.archive([row], !row.archived)),
       remove: keeping((row) => actions.remove([row])),
     };
-  }, [actions]);
+  }, [actions, drop]);
   /** What failed stays selected. */
   const onPicked = (run: (rows: StashRow[]) => Promise<string[]>) => {
     const back = stay.current();
     void run([...picked.values()]).then((done) => {
       const ok = new Set(done);
-      setPicked((old) => new Map([...old].filter(([id]) => !ok.has(id))));
+      drop((id) => ok.has(id));
       if (done.length) back();
     });
   };
@@ -179,7 +186,7 @@ export function TableScreen({ route }: { route: StartRoute }) {
           }}
         />
       </div>
-      <DropZone ref={frame}>
+      <div ref={frame} className="tb-main">
         {data &&
           data.total > 0 &&
           !lost &&
@@ -206,7 +213,8 @@ export function TableScreen({ route }: { route: StartRoute }) {
             </button>
           </div>
         )}
-      </DropZone>
+        <Drop className="tb-drop" within={frame} />
+      </div>
     </Screen>
   );
 }

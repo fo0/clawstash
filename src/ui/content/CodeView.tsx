@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import { patternsOf, type LineRange, type Marks } from './marks';
+import { patternsOf } from '../shared/words';
+import type { LineRange, Marks } from './marks';
 import { cutPieces, highlightLines, pieceHtml, type Piece } from './pieces';
 
 interface Props {
@@ -43,7 +44,7 @@ export function CodeView({ text, language, numbers, marks }: Props) {
     [text, language, longest],
   );
   const pattern = useMemo(
-    () => patternsOf(marks.words, '[^\\S\\n]+').find((p) => text.search(p) >= 0),
+    () => patternsOf(marks.words ?? '').find((p) => text.search(p) >= 0),
     [text, marks],
   );
   const ranges = marks.lines ?? NO_LINES;

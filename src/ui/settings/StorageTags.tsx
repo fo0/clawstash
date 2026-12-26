@@ -14,7 +14,7 @@ export function Words({ tags }: { tags: readonly TagInfo[] }) {
     <ul className="se-words">
       {tags.map(({ tag, count: n }) => (
         <li key={tag}>
-          <Link to={to.start({ view: 'table', tag })} title={`Stashes with ${tag}`}>
+          <Link to={to.start({ view: 'table', tag })} dir="auto" title={`Stashes with ${tag}`}>
             {tag} <i>{count(n)}</i>
           </Link>
         </li>

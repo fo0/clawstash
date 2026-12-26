@@ -9,6 +9,7 @@ import { SureItem } from '../shared/Sure';
 import { BackupItems } from './BackupItems';
 import { downloadAll } from './copies';
 import { CopyItems } from './CopyMenu';
+import { editRoute } from './EditLink';
 import { archive, lineNumbers, remove, wrapLines } from './useStash';
 
 interface Props {
@@ -42,7 +43,7 @@ export function MoreMenu({ stash, file }: Props) {
     >
       {phone && (
         <>
-          <MenuItem to={to.edit(stash.id)}>Edit</MenuItem>
+          <MenuItem to={editRoute(stash.id)}>Edit</MenuItem>
           <MenuLine />
           <CopyItems stash={stash} file={file} />
           <MenuLine />

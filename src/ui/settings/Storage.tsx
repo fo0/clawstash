@@ -8,11 +8,11 @@ import { fail, say } from '../app/toast';
 import { refresh, useLoad } from '../app/useLoad';
 import { Sure } from '../shared/Sure';
 import { each } from '../table/many';
-import { Ranks } from './Bars';
 import { job } from './cell';
 import { copy } from '../shared/copy';
 import { count, some, type PageProps } from './names';
 import { statePrompt, tagsPrompt } from './prompts';
+import { Ranks } from './Ranks';
 import { StorageImport } from './StorageImport';
 import { StorageTags, Words } from './StorageTags';
 import { bareName, languages } from './storageWords';
@@ -223,7 +223,7 @@ export function StoragePage(_: PageProps) {
               <ul className="se-words">
                 {data.named_ended.map(({ id, name }) => (
                   <li key={id}>
-                    <Link to={to.stash(id)} title={name}>
+                    <Link to={to.stash(id)} dir="auto" title={name}>
                       {bareName(name)}
                     </Link>
                   </li>

@@ -71,6 +71,9 @@ function createParser(idPrefix: string) {
       paragraph(token) {
         return withLines(plain.paragraph.call(this, token) as string, 'p', token);
       },
+      hr(token) {
+        return withLines(plain.hr.call(this, token) as string, 'hr', token);
+      },
       listitem(item) {
         return withLines(plain.listitem.call(this, item) as string, 'li', item);
       },

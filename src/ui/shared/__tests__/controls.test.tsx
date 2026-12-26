@@ -133,4 +133,7 @@ it('Values says old and new in words too', () => {
   ];
   const { container } = render(<Values values={values} max={2} />);
   expect(container.textContent).toBe('Uploadwas 10 MBnow 64 MBPortnow 8443+1');
+  // One from right to left must not turn the others around.
+  const alone = [...container.querySelectorAll('bdi')].map((it) => it.textContent);
+  expect(alone).toEqual(['Upload', '10 MB', '64 MB', 'Port', '8443']);
 });

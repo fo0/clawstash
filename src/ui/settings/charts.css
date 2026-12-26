@@ -1,101 +1,25 @@
-/* Settings: bars, ranks and the stack of languages. One colour; what a bar says
-   stands below it while it is pointed at. */
-/* === Bars: one per day or run, one colour === */
-.se-chart {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  width: 100%;
-  min-width: 0;
-}
-.se-bars {
-  display: flex;
-  gap: 3px;
-  height: 84px;
-  border-radius: 1px;
-}
-.se-bars:focus-visible {
-  outline-offset: 4px;
-}
-.se-bar {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  min-width: 0;
-}
-.se-bar > i {
-  display: block;
-  flex: none;
-  min-height: 2px;
-  border-radius: 1px;
-  background: var(--t-faint);
-  transition: background 0.12s;
-}
-.se-bar.off > i {
-  height: 2px !important;
-  background: var(--t-line);
-}
-.se-at-backup .se-bar:not(.off) > i {
-  background: var(--t-ink3);
-}
-/* Failed: hollow, over the full height. */
-.se-bar.hot > i {
-  border: 1px solid var(--t-text);
-  background: none !important;
-}
-.se-bar.hot.on > i {
-  border-width: 2px;
-}
-.se-bar.on > i {
-  background: var(--t-ink) !important;
-}
-.se-bar > b {
-  flex: none;
-  overflow: visible;
-  color: var(--t-muted);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 16px;
-  text-align: center;
-  white-space: nowrap;
-}
-.se-axis {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  color: var(--t-faint);
-  font-size: 12.5px;
-  line-height: 18px;
-  white-space: nowrap;
-}
-.se-axis > :nth-child(2) {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.se-axis > b {
-  color: var(--t-text);
-  font-weight: 500;
-}
+/* Settings: the sizes of its bars (shared/bars.css), ranks and the stack of languages. */
+/* === Bars === */
 /* On the board they take what the tile has left. */
-.se-chart.se-grow {
+.se-grow {
+  --bc-flex: 1;
+  --bc-height: auto;
   flex: 1;
   justify-content: flex-end;
   min-height: 0;
 }
-.se-grow > .se-bars {
-  flex: 1;
-  height: auto;
-  min-height: 40px;
-  max-height: 240px;
+.se-at-backup {
+  --bc-ink: var(--t-ink3);
 }
-.se-big > .se-bars {
-  gap: 4px;
-  height: 120px;
+.se-big {
+  --bc-gap: 4px;
+  --bc-height: 120px;
 }
-.se-big.slim > .se-bars {
-  height: 62px;
+.se-big.slim {
+  --bc-height: 62px;
 }
+
+/* === Names by number === */
 .se-ranks > li:first-child {
   border-top: 0;
 }
@@ -109,11 +33,12 @@
 }
 .se-rank-name {
   overflow: hidden;
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .se-rank-name > small {
-  margin-left: 8px;
+  margin-inline-start: 8px;
   color: var(--t-faint);
   font-size: 13px;
 }
@@ -187,23 +112,17 @@
   background: color-mix(in srgb, var(--t-faint) 26%, var(--t-line));
 }
 @container app (width < 1100px) {
-  .se-grow > .se-bars {
-    flex: none;
-    height: 96px;
+  .se-grow {
+    --bc-flex: none;
+    --bc-height: 96px;
   }
 }
 
 @container app (width < 700px) {
-  .se-bar > b,
-  .se-axis {
-    font-size: 13px;
-  }
-  .se-big > .se-bars {
-    gap: 2px;
-  }
-  /* Too narrow for a number over each day. */
-  .se-big .se-bar > b {
-    display: none;
+  .se-big {
+    --bc-gap: 2px;
+    /* Too narrow for a number over each day. */
+    --bc-numbers: none;
   }
   .se-rank {
     min-height: 44px;

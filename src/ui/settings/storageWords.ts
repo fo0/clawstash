@@ -1,5 +1,5 @@
 import type { ImportResult, Stats } from '../../types';
-import type { Rank } from './Bars';
+import type { Rank } from './Ranks';
 import { some } from './names';
 
 /** What the storage answers mean, without a browser. */

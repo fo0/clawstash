@@ -9,6 +9,7 @@ import { copy } from '../shared/copy';
 import { Icon } from '../shared/icons';
 import { ago, full, useMinute } from '../shared/when';
 import { CopyMenu } from './CopyMenu';
+import { EditLink } from './EditLink';
 import { MoreMenu } from './MoreMenu';
 import { splitName, successorOf } from './name';
 import { titleOf } from './useStash';
@@ -73,9 +74,7 @@ export function Head({ stash, context, file }: Props) {
             {ago(updated)}
             {ago(updated) !== 'now' && ' ago'}
           </span>
-          <Link className="t-btn" to={to.edit(id)} title="Edit (e)">
-            <Icon name="pen" /> Edit
-          </Link>
+          <EditLink id={id} title="Edit (e)" />
           <CopyMenu stash={stash} file={file} />
         </>
       )}

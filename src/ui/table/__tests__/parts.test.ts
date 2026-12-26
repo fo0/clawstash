@@ -1,12 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { api } from '../../../api';
+import { api, ApiHttpError } from '../../../api';
 import { fits, queryOf, wordOf } from '../queries';
 import { each } from '../many';
 import { comparer, join, loadRows, withChanges, type Rows } from '../rows';
 import { findTags } from '../TagItems';
 import { answer, row, rowsUpTo } from './rows';
 
-vi.mock('../../../api', () => ({ api: { findStashes: vi.fn() } }));
+vi.mock('../../../api', async (original) => ({
+  ...(await original<typeof import('../../../api')>()),
+  api: { findStashes: vi.fn() },
+}));
 const find = vi.mocked(api.findStashes);
 const ids = (rows: { id: string }[]) => rows.map(({ id }) => id);
 
@@ -102,6 +105,13 @@ describe('each', () => {
     expect(outcome.done.sort()).toEqual(['id-1', 'id-3']);
     expect(outcome).toMatchObject({ failed: ['id-2'], reason: 'disk is full' });
     expect(steps).toEqual([1, 2, 3]);
+  });
+
+  it('knows which ones are not there any more', async () => {
+    const run = async () => {
+      throw new ApiHttpError('Stash not found', 404);
+    };
+    expect(await each([row(1)], run)).toMatchObject({ failed: ['id-1'], gone: ['id-1'] });
   });
 });
 

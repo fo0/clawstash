@@ -1,0 +1,189 @@
+/* The text on the sheet: columns side by side, or one that scrolls (`layout.ts`). */
+.sp-view {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 22px 12px 0;
+  /* Room for marks that stick out of the text; the next column is further away. */
+  padding: 0 20px;
+  overflow: hidden;
+  outline: 0;
+}
+.sp-strip {
+  position: relative;
+  height: 100%;
+}
+.sp-view [data-part] {
+  position: absolute;
+  top: 0;
+  column-fill: auto;
+  outline: 0;
+}
+.sp-view:not([data-mode]) [data-part] {
+  visibility: hidden;
+}
+.sp-file-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 24px;
+  margin: 26px 0 12px;
+  color: var(--t-muted);
+  font-size: 13px;
+}
+.sp-file-head > b {
+  font-weight: 600;
+}
+.sp-file-head .t-ib {
+  width: 26px;
+  height: 26px;
+}
+[data-part] > .sp-file:first-child > .sp-file-head {
+  margin-top: 0;
+}
+
+/* What may break where. The breaks themselves are set by `measure.ts`; these
+   hold where a browser does not know `break-before: column`. */
+.sp-view .in-md {
+  max-width: none;
+  orphans: 3;
+  widows: 3;
+}
+.sp-view .in-md :is(h1, h2, h3, h4, h5, h6),
+.sp-file-head {
+  break-after: avoid;
+  break-inside: avoid;
+}
+.sp-view .in-md :is(li, tr, img, svg),
+.sp-view .in-bin {
+  break-inside: avoid;
+}
+.sp-view .in-md table {
+  width: 100%;
+}
+/* Closer than on a wide page: what one word wraps costs the column a row. */
+.sp-view[data-mode='pages'] .in-md :is(th, td):not(:last-child) {
+  padding-right: 14px;
+}
+/* What goes on in a second line of code stands further in. */
+.sp-view .in-wrap .in-t {
+  padding-left: 2ch;
+  text-indent: -2ch;
+}
+/* A grid of list items does not break everywhere. */
+.sp-view .in-md :is(ul, ol) {
+  display: block;
+}
+.sp-view .in-md li + li {
+  margin-top: 0.3em;
+}
+.sp-view[data-mode='pages'] [data-part='flow'] :is(.in-scroll, .in-lines) {
+  overflow: visible;
+}
+/* Wider than the whole page: a window of its own, in one piece. */
+.sp-view[data-mode='pages'] [data-part='flow'] .in-scroll[data-wide] {
+  max-height: calc(var(--sp-h) * 0.62);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.sp-view[data-mode='pages'] .in-scroll:not([data-loose]) td code {
+  white-space: nowrap;
+}
+.sp-view[data-mode='pages'] [data-part='flow'] [data-tall] > pre {
+  overflow: visible;
+  box-decoration-break: clone;
+}
+.sp-view[data-mode='pages'] [data-part='flow'] [data-tall] > pre,
+.sp-view[data-mode='pages'] [data-part='flow'] .in-lines[data-tall] .in-t {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sp-view[data-mode='pages'] [data-part='flow'] .in-lines[data-tall] .in-piece {
+  min-width: 0;
+}
+.sp-view[data-mode='pages'] [data-part='flow'] .in-l {
+  padding: 0;
+}
+.sp-view[data-mode='pages'] [data-part='flow'] .in-md :is(img, svg) {
+  width: auto;
+  max-height: calc(var(--sp-h) - 8px);
+}
+.sp-again {
+  user-select: none;
+}
+
+/* Sheets of their own: a report, a drawing, a very long file. */
+.sp-view :is([data-part='html'], [data-part='long']) {
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--t-line) transparent;
+}
+.sp-view :is([data-part='html'], [data-part='long']) > .sp-file {
+  padding-bottom: 32px;
+}
+/* There is more below. No mask: it would cut a drawing in full screen. */
+.sp-view[data-mode='roll']::after,
+.sp-view[data-mode='pages'] :is([data-part='html'], [data-part='long'])::after {
+  content: '';
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  display: block;
+  height: 32px;
+  margin-top: -32px;
+  background: linear-gradient(transparent, var(--t-raise));
+  pointer-events: none;
+}
+.sp-view[data-mode='pages'] [data-part='draw'] .in-draw > div > div {
+  height: calc(var(--sp-h) - 8px);
+  max-height: none;
+}
+.sp-view[data-mode='pages'] [data-part='draw'] .sp-file-head + .in .in-draw > div > div {
+  height: calc(var(--sp-h) - 44px);
+}
+
+.sp-view [data-part='long'] .in-md {
+  max-width: 820px;
+  margin: 0 auto;
+}
+
+/* One column that scrolls. */
+.sp-view[data-mode='roll'] {
+  overflow: hidden auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--t-line) transparent;
+}
+.sp-view[data-mode='roll'] > .sp-strip {
+  max-width: 820px;
+  height: auto;
+  margin: 0 auto;
+  padding-bottom: 32px;
+}
+.sp-view[data-mode='roll'] [data-part] {
+  position: static;
+  overflow: visible;
+}
+.sp-view[data-mode='roll'] [data-part] + [data-part] > .sp-file:first-child > .sp-file-head {
+  margin-top: 34px;
+}
+
+/* === Narrow and phone === */
+@container app (width < 1100px) {
+  .sp-view {
+    margin: 18px 4px 0;
+  }
+}
+@container app (width < 700px) {
+  .sp-view {
+    margin: 0;
+    padding: 18px 16px 0;
+  }
+  .sp-view .in-md {
+    font-size: 16px;
+  }
+  .sp-file-head .t-ib {
+    width: 44px;
+    height: 44px;
+  }
+}

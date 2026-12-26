@@ -1,4 +1,3 @@
-import dynamic from 'next/dynamic';
 import { useState } from 'react';
 import {
   buildAgentOnboardingPrompt,
@@ -7,15 +6,12 @@ import {
   MCP_STDIO_CWD_PLACEHOLDER,
 } from '../../components/api/api-data';
 import { api } from '../../api';
+import { Content } from '../app/parts';
 import { useLoad } from '../app/useLoad';
 import { Seg } from '../shared/Seg';
 import { copy } from '../shared/copy';
 import { some, type PageProps } from './names';
 import { CopyField, Missing, Tile } from './Tile';
-
-const Content = dynamic(() => import('../content/Content').then((it) => it.Content), {
-  ssr: false,
-});
 
 const useTools = () => useLoad('mcp-tools', () => api.getMcpTools());
 const configOf = (way: 'http' | 'stdio') =>

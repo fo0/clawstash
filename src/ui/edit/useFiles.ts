@@ -1,7 +1,8 @@
-import { useCallback, useState, type RefObject } from 'react';
+import { useCallback, useContext, useState, type RefObject } from 'react';
 import { say } from '../app/toast';
 import { freeName, rowOf, type Form, type Row } from './form';
 import { addRows, flipBinary, readFiles, replaceData } from './fromFiles';
+import { OpenedContext } from './opened';
 import type { Session } from './useEditor';
 
 interface Options {
@@ -15,7 +16,9 @@ interface Options {
 
 /** The files of the form: which one is in front, new ones, and what is done to one. */
 export function useFiles({ live, set, setRow, setNotes, named }: Options) {
-  const [front, setFront] = useState(live.current.form.files[0]!.id);
+  const opened = useContext(OpenedContext);
+  /** Undefined until somebody chose one, also when an unsaved text brings other rows. */
+  const [front, setFront] = useState<number>();
   const [reading, setReading] = useState(false);
 
   const add = useCallback(
@@ -106,7 +109,7 @@ export function useFiles({ live, set, setRow, setNotes, named }: Options) {
 
   const { files } = live.current.form;
   return {
-    front: files.some((it) => it.id === front) ? front : files[0]!.id,
+    front: (files.find((it) => it.id === front) ?? opened.row(files) ?? files[0]!).id,
     setFront,
     reading,
     add,

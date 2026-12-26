@@ -281,6 +281,17 @@
 }
 
 /* === Keys === */
+.ap-help {
+  width: min(1040px, 100%);
+}
+.ap-keys {
+  columns: 3 290px;
+  column-gap: 32px;
+}
+.ap-keys > section {
+  margin-bottom: 16px;
+  break-inside: avoid;
+}
 .ap-key {
   display: grid;
   grid-template-columns: 148px 1fr;
@@ -289,5 +300,6 @@
 }
 .ap-key > dt {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
 }

@@ -51,14 +51,29 @@ describe('backup runs', () => {
     entry('a', 1, { stash_id: 's1', stash_name: 'caddy', action: 'update' }),
     entry('a', 1, { stash_id: 's2', stash_name: 'keycloak', action: 'delete' }),
     entry('a', 1, { commit_sha: 'abc', message: 'Synced 1 stash(es), removed 1' }),
-    // Cut off by the limit of the request.
-    entry('z', 1, { stash_id: 's3', stash_name: 'lost' }),
   ]);
   it('are read from the log, the newest first', () => {
     expect(runs.map(({ id }) => id)).toEqual(['c', 'b', 'a']);
     expect(runs.map(whatOf)).toEqual(['Failed', 'No changes', '2 stashes']);
     expect(runs[0]).toMatchObject({ by: 'by hand', error: 'no access' });
     expect(runs[2]?.stashes.map(({ removed }) => removed)).toEqual([false, true]);
+  });
+  it('are known by their stashes when the entry of their own is lost', () => {
+    const [run] = runsOf([
+      entry('z', 1, { stash_id: 's3', stash_name: 'wiki', commit_sha: 'def', trigger: 'manual' }),
+      entry('z', 1, { stash_id: 's4', stash_name: 'router', trigger: 'manual' }),
+    ]);
+    expect(run).toMatchObject({ id: 'z', by: 'by hand', status: 'success', commit: 'def' });
+    expect(whatOf(run!)).toBe('2 stashes');
+  });
+  it('count all stashes, also those that are not in the log', () => {
+    const [run] = runsOf([
+      entry('y', 1, { message: 'Synced 298 stash(es), removed 2' }),
+      entry('y', 1, { stash_id: 's3', stash_name: 'wiki' }),
+    ]);
+    expect(whatOf(run!)).toBe('300 stashes');
+    expect(run!.stashes).toHaveLength(1);
+    expect(runBars([run!])[0]).toMatchObject({ value: 300 });
   });
   it('become bars with the newest on the right', () => {
     const bars = runBars(runs, 2);

@@ -1,9 +1,9 @@
-import dynamic from 'next/dynamic';
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import ErrorBoundary from '../../components/ErrorBoundary';
-import { Help } from './Help';
-import { Login } from './Login';
+import { keepFocus } from './keepFocus';
+import { Lost } from './Lost';
 import { go, start } from './nav';
+import { Help, Login, SCREENS } from './parts';
 import { to, type Route } from './route';
 import { AppProvider } from './store';
 import { applyTheme, startSetting, themeSetting } from './theme';
@@ -20,40 +20,24 @@ import './changes.css';
 import './app.css';
 import './kept.css';
 
-// One chunk for each screen, style sheet included.
-const load = {
-  map: () => import('../map/MapScreen').then((it) => it.MapScreen),
-  table: () => import('../table/TableScreen').then((it) => it.TableScreen),
-  stash: () => import('../stash/StashScreen').then((it) => it.StashScreen),
-  search: () => import('../search/SearchScreen').then((it) => it.SearchScreen),
-  edit: () => import('../edit/EditScreen').then((it) => it.EditScreen),
-  settings: () => import('../settings/SettingsScreen').then((it) => it.SettingsScreen),
-};
-const MapScreen = dynamic(load.map, { ssr: false });
-const TableScreen = dynamic(load.table, { ssr: false });
-const StashScreen = dynamic(load.stash, { ssr: false });
-const SearchScreen = dynamic(load.search, { ssr: false });
-const EditScreen = dynamic(load.edit, { ssr: false });
-const SettingsScreen = dynamic(load.settings, { ssr: false });
-
 function ScreenOf({ route }: { route: Route }) {
   const first = startSetting.use();
   switch (route.screen) {
     case 'start':
       return (route.view || first) === 'map' ? (
-        <MapScreen route={route} />
+        <SCREENS.map route={route} />
       ) : (
-        <TableScreen route={route} />
+        <SCREENS.table route={route} />
       );
     case 'stash':
-      return <StashScreen route={route} />;
+      return <SCREENS.stash route={route} />;
     case 'search':
-      return <SearchScreen route={route} />;
+      return <SCREENS.search route={route} />;
     case 'edit':
     case 'new':
-      return <EditScreen route={route} />;
+      return <SCREENS.edit route={route} />;
     case 'settings':
-      return <SettingsScreen route={route} />;
+      return <SCREENS.settings route={route} />;
   }
 }
 
@@ -64,7 +48,10 @@ function Shell() {
   useEscape(true);
   // The other screens come while nothing else happens: then a click needs no network.
   useEffect(() => {
-    const timer = setTimeout(() => Object.values(load).forEach((it) => void it()), 1500);
+    const timer = setTimeout(
+      () => [...Object.values(SCREENS), Help].forEach((it) => it.soon()),
+      1500,
+    );
     return () => clearTimeout(timer);
   }, []);
   return (
@@ -92,7 +79,7 @@ function Shell() {
 /** The new GUI: theme, history, session, then the bar and one screen. */
 export default function App() {
   const theme = themeSetting.use();
-  const { session, signIn, signOut } = useSession();
+  const { session, lost, check, signIn, signOut } = useSession();
   const [ready, setReady] = useState(false);
   useLayoutEffect(() => applyTheme(theme), [theme]);
   useLayoutEffect(() => {
@@ -100,17 +87,20 @@ export default function App() {
     setReady(true);
     return stop;
   }, []);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => keepFocus(root.current!), []);
   const locked = session?.authRequired && !session.authenticated;
   useEffect(() => {
     if (locked) document.title = 'Sign in · ClawStash';
   }, [locked]);
   return (
-    <div className="t-root">
+    <div className="t-root" ref={root}>
       {ready && session && !locked && (
         <AppProvider session={session} signOut={signOut}>
           <Shell />
         </AppProvider>
       )}
+      {lost && <Lost onAgain={check} />}
       {locked && <Login onSignIn={signIn} />}
       <Toasts />
     </div>

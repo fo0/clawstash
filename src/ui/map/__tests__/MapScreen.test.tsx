@@ -6,7 +6,7 @@ import type { Overview } from '../../../knowledge-types';
 import App from '../../app/App';
 import { dismiss, getNotices } from '../../app/toast';
 import { forgetAll } from '../../app/useLoad';
-import { changed, leaf, main, overview, tie } from './sample';
+import { changed, leaf, main, overview, SINCE, tie } from './sample';
 
 vi.mock('../../../api', async (original) => ({
   ...(await original<typeof import('../../../api')>()),
@@ -96,7 +96,7 @@ beforeEach(() => {
   mocked.getBuildVersion.mockResolvedValue({ update_available: false, latest: null } as never);
   mocked.getOverview.mockImplementation(async () => structuredClone(store));
   mocked.getRelated.mockResolvedValue({ related: [] } as never);
-  mocked.setSeen.mockResolvedValue({ previous: '2026-12-03T00:00:00.000Z' } as never);
+  mocked.setSeen.mockResolvedValue({ previous: SINCE } as never);
 });
 afterEach(() => {
   cleanup();
@@ -200,7 +200,7 @@ describe('seen', () => {
     store = overview();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(count()).toBe('3 changed since 3 Dec');
-    expect(mocked.setSeen).toHaveBeenLastCalledWith('2026-12-03T00:00:00.000Z');
+    expect(mocked.setSeen).toHaveBeenLastCalledWith(SINCE);
   });
 
   it('comes back when the server refuses', async () => {
@@ -290,6 +290,24 @@ describe('the list of the phone', () => {
     await waitFor(() => expect(document.querySelectorAll('a.mp-tie')).toHaveLength(5));
     fireEvent.click(document.querySelector('.mp-item-link')!);
     expect(url()).toBe('/stash/m1?file=caddy.md&line=12');
+  });
+
+  it('gives names and states the direction of their own words', async () => {
+    const mains = [main(0, { sign: 'خادم', state: 'يعمل منذ March' })];
+    store = overview({ mains, changed: [], changed_total: 0, lines: [] });
+    await open();
+    await waitFor(() => expect(document.querySelector('.mp-item')).toBeTruthy());
+    const texts = document.querySelectorAll('.mp-item-name > b, .mp-item-state, .mp-names > a');
+    expect([...texts].map((it) => it.getAttribute('dir')).slice(0, 5)).toEqual(
+      Array(5).fill('auto'),
+    );
+    cleanup();
+    size = { width: 1440, height: 696 };
+    await open();
+    expect(link('Backup in the cellar').getAttribute('dir')).toBe('auto');
+    const state = [...sign('m0').querySelectorAll('.mp-body .mp-line')];
+    expect(state.length).toBeGreaterThan(0);
+    expect(state.every((it) => it.closest('[dir="auto"]'))).toBe(true);
   });
 
   it('says how many more changed than there are rows', async () => {

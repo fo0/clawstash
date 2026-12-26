@@ -13,10 +13,10 @@ import { downloadTextFile } from '../../utils/download';
 import { useLoad } from '../app/useLoad';
 import { VIA } from '../settings/activity';
 import { count } from '../settings/names';
+import { Bars } from '../shared/Bars';
 import { Icon } from '../shared/icons';
 import { ago, full, useMinute } from '../shared/when';
 import { barsOf, callerOf, csvOf, doingOf, isRead, LOG_MAX } from './access';
-import { DayBars } from './DayBars';
 import './access.css';
 
 const FIRST = 12;
@@ -74,7 +74,13 @@ export function AccessPanel({ id }: { id: string }) {
       {data && entries.length === 0 && <p className="t-quiet">No calls yet</p>}
       {entries.length > 0 && (
         <>
-          <DayBars label="Calls per day" bars={bars} />
+          <Bars
+            label="Calls per day"
+            bars={bars}
+            from={bars[0]?.day ?? ''}
+            to="today"
+            className="sd-chart"
+          />
           {mixed && (
             <div className="sd-sources" role="group" aria-label="Source">
               {(['all', ...ACCESS_SOURCES] as const).map((it) => (

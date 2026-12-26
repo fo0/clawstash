@@ -5,7 +5,7 @@ import { api, ApiHttpError } from '../../../api';
 import App from '../../app/App';
 import { dismiss, getNotices } from '../../app/toast';
 import { forgetAll } from '../../app/useLoad';
-import { ID, stashOf } from './sample';
+import { fileOf, ID, stashOf } from './sample';
 
 vi.mock('../../../api', async (original) => {
   const real = await original<typeof import('../../../api')>();
@@ -58,6 +58,31 @@ const put = (area: HTMLTextAreaElement, value: string) =>
   fireEvent.change(area, { target: { value } });
 
 describe('EditScreen', () => {
+  it('opens the file and the line of the address, once', async () => {
+    mocked.getStash.mockResolvedValue(
+      stashOf({ files: [fileOf('a.md', 'one'), fileOf('b.md', 'one\ntwo\nthree')] }),
+    );
+    const area = await open(`/stash/${ID}/edit?file=b.md&line=3`);
+    expect(area.getAttribute('aria-label')).toBe('Text of b.md');
+    await waitFor(() => expect(area.selectionStart).toBe(8));
+    area.setSelectionRange(1, 1);
+    fireEvent.select(area);
+    for (const [from, to] of [
+      ['b.md', 'a.md'],
+      ['a.md', 'b.md'],
+    ]) {
+      fireEvent.click(button(from!));
+      fireEvent.click(screen.getByRole('menuitemradio', { name: new RegExp(`^${to}`) }));
+    }
+    const again = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Text of b.md' });
+    expect(again.selectionStart).toBe(1);
+  });
+
+  it('takes the first file when the one of the address is gone', async () => {
+    const area = await open(`/stash/${ID}/edit?file=gone.md&line=2`);
+    expect(area.selectionStart).toBe(0);
+  });
+
   it('counts what is typed and offers the version it will write', async () => {
     const area = await open();
     expect(button('Save').disabled).toBe(true);

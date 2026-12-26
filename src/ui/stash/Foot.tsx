@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react';
 import type { StashFile } from '../../types';
-import { Link } from '../app/Link';
-import { to } from '../app/useRoute';
 import { Icon } from '../shared/icons';
 import { copyable, copyFile } from './copies';
+import { EditLink } from './EditLink';
 import { Maximize } from './frame';
 
 interface Props {
@@ -26,9 +25,7 @@ export function Foot({ pages, phone, id, front, children }: Props) {
       {children}
       {phone ? (
         <span className="t-acts t-end">
-          <Link className="t-btn" to={to.edit(id)}>
-            <Icon name="pen" /> Edit
-          </Link>
+          <EditLink id={id} />
           {text && (
             <button
               type="button"

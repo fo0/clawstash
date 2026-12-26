@@ -19,6 +19,8 @@ export interface TextPlace extends Caret {
   left: number;
   /** First line in view, from 1. */
   line: number;
+  /** The `goal` that was gone to last. */
+  goal?: object;
 }
 
 export interface TextEditorProps {
@@ -169,11 +171,14 @@ export default function TextEditor(props: TextEditorProps) {
   }, [place, scroller, tell]);
 
   useLayoutEffect(() => {
-    if (!goal) return;
+    const { place: kept } = latest.current;
+    // Once: back from another tab or file one is where one was, not there again.
+    if (!goal || kept.goal === goal) return;
+    kept.goal = goal;
     const field = area.current!;
     const at = startOf(field.value, goal.line);
     field.setSelectionRange(at, at);
-    Object.assign(latest.current.place, { start: at, end: at });
+    Object.assign(kept, { start: at, end: at });
     reveal(goal.line, false);
     tell();
   }, [goal, reveal, tell]);

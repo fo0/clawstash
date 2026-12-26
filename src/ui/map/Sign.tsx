@@ -34,6 +34,7 @@ export const Sign = memo(function Sign(props: Props) {
         to={placeOf(sign)}
         className="mp-name"
         title={tipOf(sign, state, look.cut)}
+        dir="auto"
         aria-label={sign.name}
         aria-describedby={`mp-${id}`}
         data-key={id}
@@ -61,17 +62,19 @@ export const Sign = memo(function Sign(props: Props) {
             <Values values={row} />
           </p>
         ))}
-        {text.map((line, at) => (
-          <p key={at} className="mp-line">
-            {at === 0 && isNew ? (
-              <>
-                <b className="mp-new">New</b> {line.slice(NEW.length)}
-              </>
-            ) : (
-              line
-            )}
-          </p>
-        ))}
+        <div dir="auto">
+          {text.map((line, at) => (
+            <p key={at} className="mp-line">
+              {at === 0 && isNew ? (
+                <>
+                  <bdi className="mp-new">New</bdi> {line.slice(NEW.length)}
+                </>
+              ) : (
+                line
+              )}
+            </p>
+          ))}
+        </div>
       </div>
       {look.leaves.length > 0 && (
         <div
@@ -88,6 +91,7 @@ export const Sign = memo(function Sign(props: Props) {
                     key={key}
                     to={placeOf(stash)}
                     className={className}
+                    dir="auto"
                     title={tipOf(stash)}
                     aria-label={stash.name}
                     data-key={key}
@@ -108,7 +112,7 @@ export const Sign = memo(function Sign(props: Props) {
         </div>
       )}
       {reason && (
-        <p className="mp-why" style={{ top: look.bodyTop }}>
+        <p className="mp-why" dir="auto" style={{ top: look.bodyTop }}>
           {reason.lines.map((line) => (
             <span key={line} className="mp-line">
               {line}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Icon } from '../shared/icons';
 import { modalOpen } from './layers';
@@ -33,10 +33,10 @@ export function TopBar() {
   };
   useKeys({ '/': find });
   const latest = useRef(find);
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = find;
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const { ctrlKey, metaKey, altKey, shiftKey, key, code } = event;
       // `code` with Alt: on a Mac Alt+K types another letter.

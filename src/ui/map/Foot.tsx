@@ -38,7 +38,7 @@ export function Foot({ plan, chosen, tabStop }: Props) {
         data-name=""
         {...tab}
       >
-        {text}
+        <bdi>{text}</bdi>
         {value && <Values values={[value]} />}
       </Link>
     );

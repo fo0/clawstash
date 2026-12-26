@@ -4,7 +4,7 @@ import { Bar } from './Bar';
 import { Foot } from './Foot';
 import type { Frame, Path } from './layout';
 import type { MapData } from './model';
-import { part } from './part';
+import { part } from '../shared/part';
 import { planOf } from './plan';
 import { Sign } from './Sign';
 import type { Direction } from './spots';
@@ -115,7 +115,7 @@ export function Plane({ overview, data, frame, measure }: Props) {
         {closer && chosen && <closer.Reasons chosen={chosen} />}
         <Foot plan={plan} chosen={chosen} tabStop={tabStop} />
       </div>
-      {closer && <closer.Drop />}
+      {closer && <closer.Drop className="mp-drop" />}
     </>
   );
 }

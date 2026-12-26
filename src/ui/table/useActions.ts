@@ -16,7 +16,7 @@ import type { RowList } from './useRows';
 export interface Actions {
   star: (row: StashRow) => void;
   copyLink: (row: StashRow) => void;
-  /** These return the ids that worked. */
+  /** These return the ids that need nothing more: they worked, or somebody else deleted them. */
   archive: (rows: readonly StashRow[], on: boolean) => Promise<string[]>;
   tag: (rows: readonly StashRow[], tag: string) => Promise<string[]>;
   remove: (rows: readonly StashRow[]) => Promise<string[]>;
@@ -51,8 +51,9 @@ export function useActions(route: StartRoute, list: Pick<RowList, 'change' | 're
       return outcome;
     };
     /** `what`: "archived", as in "2 of 5 not archived". */
-    const report = ({ done, failed, reason }: Outcome, what: string) => {
+    const report = ({ done, failed, gone, reason }: Outcome, what: string) => {
       if (failed.length === 0) return;
+      latest.current.list.change((row) => (gone.includes(row.id) ? null : row));
       const all = done.length + failed.length;
       fail(`${all > 1 ? `${failed.length} of ${all} not` : 'Not'} ${what}: ${reason}`);
       latest.current.list.reload();
@@ -70,11 +71,11 @@ export function useActions(route: StartRoute, list: Pick<RowList, 'change' | 're
         return fits(latest.current.route, next) ? next : null;
       });
       report(outcome, word);
-      return outcome.done;
+      return outcome;
     };
     const archive: Actions['archive'] = async (rows, on) => {
-      const done = await setArchived(rows, on);
-      if (done.length === 0) return done;
+      const { done, gone } = await setArchived(rows, on);
+      if (done.length === 0) return gone;
       say(`${on ? 'Archived' : 'Unarchived'} ${nameOf(rows, done)}`, {
         undo: () => {
           const back = rows.filter(({ id }) => done.includes(id));
@@ -82,7 +83,7 @@ export function useActions(route: StartRoute, list: Pick<RowList, 'change' | 're
           void setArchived(back, !on).then(() => latest.current.list.reload());
         },
       });
-      return done;
+      return [...done, ...gone];
     };
 
     /** Tags are written as a whole, so they are read anew: an agent may have added some. */
@@ -108,6 +109,7 @@ export function useActions(route: StartRoute, list: Pick<RowList, 'change' | 're
       });
       const gone = ids.filter((id) => !now.some((row) => row.id === id));
       outcome.failed.push(...gone);
+      outcome.gone.push(...gone);
       if (gone.length) outcome.reason ||= 'Stash not found';
       report(outcome, what);
       refresh('tags');
@@ -119,7 +121,7 @@ export function useActions(route: StartRoute, list: Pick<RowList, 'change' | 're
         tags.includes(name) ? tags : [...tags, name],
       );
       if (!outcome) return [];
-      const { done, failed } = outcome;
+      const { done, failed, gone } = outcome;
       if (done.length) {
         say(`Tagged ${nameOf(rows, done)} with ${name}`, {
           undo: () => {
@@ -131,7 +133,7 @@ export function useActions(route: StartRoute, list: Pick<RowList, 'change' | 're
       } else if (failed.length === 0) {
         say(`Tagged with ${name} already`);
       }
-      return ids.filter((id) => !failed.includes(id));
+      return ids.filter((id) => !failed.includes(id) || gone.includes(id));
     };
 
     const remove: Actions['remove'] = async (rows) => {

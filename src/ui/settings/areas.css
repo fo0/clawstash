@@ -120,7 +120,7 @@
   background: var(--t-raise3);
 }
 .se-words i {
-  margin-left: 3px;
+  margin-inline-start: 3px;
   color: var(--t-faint);
   font-size: 12.5px;
   font-style: normal;
@@ -194,6 +194,9 @@
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.se-runs [dir='auto'] {
+  text-align: left;
 }
 .se-run > :first-child {
   color: var(--t-faint);

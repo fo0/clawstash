@@ -8,6 +8,7 @@ import { useLayer } from '../layers';
 import { Link } from '../Link';
 import { to, type Route, type SearchRoute, type StashRoute } from '../route';
 import { Screen } from '../Screen';
+import { FAVORITES_KEY } from '../../../utils/favorites';
 import { useApp } from '../store';
 import { forgetAll, useLoad } from '../useLoad';
 import { back, go } from '../useRoute';
@@ -33,7 +34,7 @@ const Title = ({ route }: { route: Route }) => <Screen title={route.screen}>{nul
 // Small screens in place of the real ones: the shell is tested, not they.
 vi.mock('../../map/MapScreen', () => ({
   MapScreen: () => {
-    const { signOut } = useApp();
+    const { signOut, favorites } = useApp();
     return (
       <Screen title="Map">
         <div data-scroll="list" data-testid="list">
@@ -44,6 +45,7 @@ vi.mock('../../map/MapScreen', () => ({
           ))}
         </div>
         <textarea aria-label="Text" />
+        <output data-testid="stars">{[...favorites].join()}</output>
         {signOut && <button onClick={() => void signOut()}>Sign out</button>}
       </Screen>
     );
@@ -215,6 +217,16 @@ describe('the search field', () => {
     expect(document.activeElement).toBe(title);
   });
 
+  it('keeps who went into it while a screen was still on its way', async () => {
+    await open('/');
+    act(() => {
+      go(to.edit('1a'));
+      field().focus();
+    });
+    await heading('edit');
+    expect(document.activeElement).toBe(field());
+  });
+
   it('opens empty only for a click', async () => {
     await open('/');
     fireEvent.click(field());
@@ -235,7 +247,7 @@ describe('keys', () => {
     text.blur();
 
     press('?');
-    expect(screen.getByRole('dialog', { name: 'Keys' })).toBeTruthy();
+    expect(await screen.findByRole('dialog', { name: 'Keys' })).toBeTruthy();
     press('n');
     expect(url()).toBe('/');
     press('Escape');
@@ -243,6 +255,15 @@ describe('keys', () => {
     press('n');
     await heading('new');
     expect(url()).toBe('/new');
+  });
+});
+
+describe('favorites', () => {
+  it('follow what another tab stars', async () => {
+    await open('/');
+    localStorage.setItem(FAVORITES_KEY, '["1b"]');
+    fireEvent(window, new StorageEvent('storage', { key: FAVORITES_KEY }));
+    expect(screen.getByTestId('stars').textContent).toBe('1b');
   });
 });
 
@@ -324,8 +345,17 @@ describe('the session', () => {
     await heading('Sign in to ClawStash');
   });
 
-  it('counts a server without an answer as signed out', async () => {
+  it('says that the server does not answer, and asks again', async () => {
     mocked.adminCheckSession.mockRejectedValue(new Error('offline'));
-    await open('/', 'Sign in to ClawStash');
+    history.replaceState(null, '', '/');
+    render(<App />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(mocked.adminCheckSession).toHaveBeenCalledTimes(2));
+    expect(screen.getByText('The server does not answer')).toBeTruthy();
+    expect(screen.queryByLabelText('Password')).toBeNull();
+    mocked.adminCheckSession.mockResolvedValue(OPEN);
+    fireEvent.focus(window);
+    await heading('Map');
+    expect(screen.queryByText('The server does not answer')).toBeNull();
   });
 });

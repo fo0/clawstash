@@ -62,7 +62,9 @@ export const Row = memo(function Row(props: Props) {
           tabIndex={tab ? 0 : -1}
           title={nameTip(row)}
         >
-          <b className="t-cut">{sign}</b>
+          <b className="t-cut" dir="auto">
+            {sign}
+          </b>
           <Marks row={row} unsaved={unsaved} />
         </Link>
       </td>
@@ -73,6 +75,7 @@ export const Row = memo(function Row(props: Props) {
           tabIndex={-1}
           title={saysTip(row)}
           className={isQuiet(row) ? 't-cut tb-quiet' : 't-cut'}
+          dir="auto"
         >
           <Says row={row} />
         </Link>
@@ -94,14 +97,15 @@ export const Row = memo(function Row(props: Props) {
             tabIndex={-1}
             title={`${belongs.sign}\n${belongs.why}`}
             className="t-cut"
+            dir="auto"
           >
             {belongs.sign}
-            <span className="tb-why">{belongs.why}</span>
+            <bdi className="tb-why">{belongs.why}</bdi>
           </Link>
         )}
       </td>
       <td className="tb-tags">
-        <div className="t-cut" title={tags.join(', ')}>
+        <div className="t-cut" dir="auto" title={tags.join(', ')}>
           {tags.join(', ')}
         </div>
       </td>

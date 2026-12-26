@@ -1,4 +1,4 @@
-import { patternIn } from './words';
+import { patternIn } from '../shared/words';
 
 /** A stored line as one short text to read: without the signs of Markdown and HTML. */
 

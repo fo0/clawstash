@@ -1,4 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { read } from '../../__tests__/css-check';
 import { frameOf } from '../layout';
 import { footOf } from '../footer';
 import { lookOf } from '../look';
@@ -121,4 +123,17 @@ describe('the names at the foot', () => {
     const [row] = footOf({ items: [first, second], more: 0, ended: 0 }, 'Rest', frame, measure);
     expect(row!.map(({ value }) => value?.now)).toEqual([undefined, '2.11.9', 'New']);
   });
+});
+
+it('cuts a long name on the phone after three lines, in the list as in the table', () => {
+  const rule = (file: string, head: string) => {
+    const css = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
+    return read(css).find((it) => it.head === head)?.body ?? '';
+  };
+  for (const body of [
+    rule('map/list.css', '.mp-item-name > b'),
+    rule('table/table.css', '.tb-item-top > b'),
+  ]) {
+    expect(body).toMatch(/display: -webkit-box;[^}]*-webkit-line-clamp: 3;/);
+  }
 });

@@ -4,9 +4,9 @@ import type {
   BackupStashState,
   BackupStatusResponse,
 } from '../../types';
+import type { Bar } from '../shared/Bars';
 import { full } from '../shared/when';
 import { some } from './names';
-import type { Bar } from './Bars';
 
 /** What the backup answers mean, without a browser. */
 
@@ -23,16 +23,23 @@ export interface Run {
   commit: string | null;
   /** The error of a failed run. */
   error: string;
-  /** What it wrote or removed. */
+  /** How many it wrote or removed; the log can have fewer of them. */
+  count: number;
   stashes: { id: string; name: string; removed: boolean; commit: string | null }[];
 }
 
 const BY = { scheduled: 'by schedule', mutation: 'after a change', manual: 'by hand' };
 
+/** What the entry of a run says when it worked; the log may have lost some of its stashes. */
+const countOf = (message: string): number => {
+  const [, synced, removed] = /^Synced (\d+) stash\(es\), removed (\d+)$/.exec(message) ?? [];
+  return Number(synced ?? 0) + Number(removed ?? 0);
+};
+
 /**
- * The log has one entry per run and one per stash in it, newest first. The
- * oldest run can be cut off by the limit of the request: without the entry of
- * its own it is left out.
+ * The log has one entry per run and one per stash in it, newest first. Older
+ * servers could lose the entry of the run itself: then those of its stashes
+ * stand for it.
  */
 export function runsOf(entries: readonly BackupLogEntry[]): Run[] {
   const parts = new Map<string, BackupLogEntry[]>();
@@ -42,9 +49,18 @@ export function runsOf(entries: readonly BackupLogEntry[]): Run[] {
     else parts.set(entry.run_id, [entry]);
   }
   return [...parts.values()]
-    .flatMap((of) => {
-      const run = of.find(({ stash_id }) => stash_id === null);
-      if (!run) return [];
+    .map((of) => {
+      const run = of.find(({ stash_id }) => stash_id === null) ?? of[0]!;
+      const touched = of.flatMap(({ stash_id, stash_name, action, commit_sha }) =>
+        stash_id === null
+          ? []
+          : {
+              id: stash_id,
+              name: stash_name || stash_id,
+              removed: action === 'delete',
+              commit: commit_sha,
+            },
+      );
       return {
         id: run.run_id,
         at: run.started_at,
@@ -52,24 +68,16 @@ export function runsOf(entries: readonly BackupLogEntry[]): Run[] {
         by: BY[run.trigger],
         commit: run.commit_sha,
         error: run.status === 'error' ? run.message : '',
-        stashes: of.flatMap(({ stash_id, stash_name, action, commit_sha }) =>
-          stash_id === null
-            ? []
-            : {
-                id: stash_id,
-                name: stash_name || stash_id,
-                removed: action === 'delete',
-                commit: commit_sha,
-              },
-        ),
+        count: Math.max(touched.length, countOf(run.message)),
+        stashes: touched,
       };
     })
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }
 
 /** "3 stashes", "No changes", "Failed" */
-export const whatOf = ({ status, stashes: of }: Run) =>
-  status === 'error' ? 'Failed' : of.length ? stashes(of.length) : 'No changes';
+export const whatOf = ({ status, count }: Run) =>
+  status === 'error' ? 'Failed' : count ? stashes(count) : 'No changes';
 
 /** What GitHub said, without the address that was asked; the whole goes into a tooltip. */
 export function whyOf(error: string): string {
@@ -84,7 +92,7 @@ export function runBars(runs: readonly Run[], most = 14): Bar[] {
     .reverse()
     .map((run) => ({
       key: run.id,
-      value: run.stashes.length,
+      value: run.count,
       says: `${full(run.at)}: ${whatOf(run).toLowerCase()}`,
       bad: run.status === 'error',
     }));

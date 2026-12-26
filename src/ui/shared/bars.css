@@ -1,0 +1,85 @@
+/* Bars: one per day or run, one colour; what a bar says stands below while it is
+   pointed at. A screen sets --bc-flex, --bc-height, --bc-gap, --bc-ink and
+   --bc-numbers on the class it gives. */
+.bc-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+.bc-bars {
+  flex: var(--bc-flex, none);
+  display: flex;
+  gap: var(--bc-gap, 3px);
+  height: var(--bc-height, 84px);
+  min-height: 40px;
+  max-height: 240px;
+  border-radius: 1px;
+}
+.bc-bars:focus-visible {
+  outline-offset: 4px;
+}
+.bc-bar {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.bc-bar > i {
+  display: block;
+  flex: none;
+  min-height: 2px;
+  border-radius: 1px;
+  background: var(--bc-ink, var(--t-faint));
+  transition: background 0.12s;
+}
+.bc-bar.off > i {
+  height: 2px !important;
+  background: var(--t-line);
+}
+/* Failed: hollow, over the full height. */
+.bc-bar.hot > i {
+  border: 1px solid var(--t-text);
+  background: none !important;
+}
+.bc-bar.hot.on > i {
+  border-width: 2px;
+}
+.bc-bar.on > i {
+  background: var(--t-ink) !important;
+}
+.bc-bar > b {
+  display: var(--bc-numbers, block);
+  flex: none;
+  color: var(--t-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 16px;
+  text-align: center;
+  white-space: nowrap;
+}
+.bc-axis {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--t-faint);
+  font-size: 12.5px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.bc-axis > :nth-child(2) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bc-axis > b {
+  color: var(--t-text);
+  font-weight: 500;
+}
+@container app (width < 700px) {
+  .bc-bar > b,
+  .bc-axis {
+    font-size: 13px;
+  }
+}

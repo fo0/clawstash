@@ -1,5 +1,5 @@
-import dynamic from 'next/dynamic';
-import { useMemo, useRef } from 'react';
+import { useContext, useEffect, useMemo, useRef } from 'react';
+import { TextEditor } from '../app/parts';
 import { Content } from '../content/Content';
 import { languageOf } from '../content/kind';
 import { Icon } from '../shared/icons';
@@ -7,14 +7,12 @@ import type { FileDiff } from './diffs';
 import type { Row } from './form';
 import { linesOf, marksOf } from '../diff/blocks';
 import type { Heading } from './names';
+import { OpenedContext } from './opened';
 import { PageView, type Goal } from './PageView';
 import { SectionList } from './Sections';
 import { lineNumbers, wrapText } from './settings';
 import type { TextPlace } from './TextEditor';
 import type { Editor } from './useEditor';
-
-// The only place that needs it, and nobody who reads pays for it.
-const TextEditor = dynamic(() => import('./TextEditor'), { ssr: false });
 
 const NO_MARKS = new Map();
 
@@ -53,6 +51,12 @@ export function EditFile(props: Props) {
     [diff],
   );
   const { write, step } = editor;
+  const opened = useContext(OpenedContext);
+  const { files } = editor.form;
+  useEffect(() => {
+    const line = opened.takeLine(row, files);
+    if (line > 0) onJump(line);
+  }, [opened, row, files, onJump]);
   return (
     <div className={side ? 'ed-both' : 'ed-one'}>
       <TextEditor

@@ -236,7 +236,7 @@ describe('the head', () => {
     mocked.triggerBackupSync.mockResolvedValue({ status: 'ok', message: 'Pushed' } as never);
     await open();
     fireEvent.click(button('More'));
-    expect(await screen.findByText('Backup pending')).toBeTruthy();
+    expect(await screen.findByText('waits')).toBeTruthy();
     fireEvent.click(item('Back up now'));
     await waitFor(() => expect(mocked.triggerBackupSync).toHaveBeenCalledWith({ stashId: ID }));
   });
@@ -322,13 +322,13 @@ describe('tabs, files and keys', () => {
     expect(history.length).toBe(length);
   });
 
-  it('opens a file and edits', async () => {
+  it('opens a file and edits it at the place one reads', async () => {
     await open();
     fireEvent.click(button('Caddyfile'));
     await waitFor(() => expect(url()).toBe(`/stash/${ID}?file=Caddyfile`));
     expect(chip()).toBe('Caddyfile');
     press('e');
-    await waitFor(() => expect(url()).toBe(`/stash/${ID}/edit`));
+    await waitFor(() => expect(url()).toBe(`/stash/${ID}/edit?file=Caddyfile`));
   });
 
   it('has what belongs together as a tab on the phone, and no band', async () => {

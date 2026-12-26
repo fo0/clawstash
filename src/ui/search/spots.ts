@@ -1,7 +1,7 @@
 import type { StashFile } from '../../types';
 import { isAttachmentFile } from '../../utils/attachment';
 import { plain, reach } from './passage';
-import { patternIn } from './words';
+import { patternIn } from '../shared/words';
 
 /** A line of a file, counted from 1; 0 is the file as a whole. */
 export interface Spot {

@@ -1,0 +1,150 @@
+/* Settings: numbers, lines and fields, on a tile and in an open area. */
+.se-figs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+}
+.se-fig {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.se-fig > b {
+  font-size: 40px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.05em;
+}
+.se-fig > span {
+  overflow: hidden;
+  color: var(--t-muted);
+  font-size: 15px;
+  text-overflow: ellipsis;
+}
+.se-say {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+}
+/* What ends soon: the one inverted place of the board. */
+.se-ending {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px 16px;
+  margin: 0 -6px;
+  padding: 14px 16px;
+  border-radius: var(--t-r);
+  background: var(--t-ink);
+  color: var(--t-on-ink);
+}
+.se-ending > .se-fig {
+  flex: 1;
+}
+.se-ending > .se-fig > span {
+  color: var(--t-on-ink2);
+}
+.se-line {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  height: 30px;
+  border-top: 1px solid var(--t-line2);
+  line-height: 30px;
+  white-space: nowrap;
+}
+.se-line > b {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.se-s {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--t-faint);
+  font-size: 13px;
+  text-overflow: ellipsis;
+}
+.se-r {
+  color: var(--t-muted);
+  font-size: 13.5px;
+}
+.se-line.hot > .se-r {
+  color: var(--t-text);
+  font-weight: 700;
+}
+.se-more {
+  color: var(--t-muted);
+}
+.se-more:hover {
+  color: var(--t-text);
+  text-decoration: underline;
+}
+/* An address or a command; the whole field copies it. */
+.se-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--t-r);
+  background: var(--t-ground);
+  font: 400 13px var(--t-mono);
+}
+.se-copy > span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.se-copy > svg {
+  color: var(--t-faint);
+}
+.se-copy:hover {
+  background: var(--t-raise3);
+}
+.se-copy:hover > svg {
+  color: var(--t-text);
+}
+.se-facts {
+  display: grid;
+  gap: 2px;
+}
+.se-facts > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 26px;
+}
+.se-facts dt {
+  flex: 0 0 78px;
+  color: var(--t-muted);
+}
+.se-facts dd {
+  font-weight: 600;
+}
+.se-facts.se-wide dd {
+  font: 500 14px var(--t-mono);
+}
+
+@container app (width < 700px) {
+  .se-fig > b {
+    font-size: 34px;
+  }
+  .se-line {
+    height: 36px;
+    line-height: 36px;
+  }
+  .se-more {
+    display: block;
+    width: 100%;
+  }
+  .se-copy {
+    height: 44px;
+  }
+}

@@ -1,4 +1,4 @@
-import { segmentsOf } from './words';
+import { segmentsOf } from '../shared/words';
 
 /** A text with the words of the search set off. Text nodes only: a store may hold anything. */
 export function Marked({ text, words }: { text: string; words: string }) {

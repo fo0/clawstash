@@ -1,29 +1,22 @@
-import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLayer } from '../app/layers';
 import { Link } from '../app/Link';
+import { PageTab, STASH_TABS } from '../app/parts';
 import { TABS, type StashRoute, type Tab } from '../app/route';
 import { Screen } from '../app/Screen';
 import { useApp } from '../app/store';
 import { useKeys } from '../app/useKeys';
 import { go, replace, to } from '../app/useRoute';
 import { Band } from './Band';
+import { editRoute } from './EditLink';
 import { FrameContext } from './frame';
 import { Head } from './Head';
 import { carryPlace, dropPlace, placeOf } from './place';
 import { Tabs } from './Tabs';
 import { archive, fileOf, titleOf, useStash } from './useStash';
 import './stash.css';
-
-// Each tab is a chunk of its own: the head and the band stand before the text is there.
-const PageTab = dynamic(() => import('./PageTab').then((it) => it.PageTab), { ssr: false });
-const TAB = {
-  source: dynamic(() => import('./SourceTab').then((it) => it.SourceTab), { ssr: false }),
-  changes: dynamic(() => import('./ChangesTab').then((it) => it.ChangesTab), { ssr: false }),
-  versions: dynamic(() => import('./VersionsTab').then((it) => it.VersionsTab), { ssr: false }),
-  details: dynamic(() => import('./DetailsTab').then((it) => it.DetailsTab), { ssr: false }),
-  belongs: dynamic(() => import('./BelongsTab').then((it) => it.BelongsTab), { ssr: false }),
-};
+import './page.css';
+import './band.css';
 
 /** One stash: what it is, what belongs to it, and its files to read. */
 export function StashScreen({ route }: { route: StashRoute }) {
@@ -81,7 +74,7 @@ export function StashScreen({ route }: { route: StashRoute }) {
   useKeys(
     {
       ...Object.fromEntries(TABS.slice(0, 5).map((name, i) => [String(i + 1), () => show(name)])),
-      e: () => go(to.edit(route.id)),
+      e: () => go(editRoute(route.id)),
       f: () => toggleFavorite(route.id),
       a: () => stash && void archive(stash, !stash.archived),
     },
@@ -120,7 +113,7 @@ export function StashScreen({ route }: { route: StashRoute }) {
     );
   }
 
-  const Other = tab === 'page' ? null : TAB[tab];
+  const Other = tab === 'page' ? null : STASH_TABS[tab];
   const banded = width !== 'phone' && tab !== 'details' && tab !== 'belongs' && !alone;
   return (
     <Screen title={titleOf(stash)} className={big ? 'sp big' : 'sp'}>

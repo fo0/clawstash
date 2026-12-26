@@ -2,7 +2,7 @@ import type { SearchRoute } from '../app/route';
 import { Screen } from '../app/Screen';
 import { Recent } from './Recent';
 import { Results } from './Results';
-import { tidy } from './words';
+import { tidy } from '../shared/words';
 import './search.css';
 
 /** Everything the field of the top bar finds, shown while one types. */

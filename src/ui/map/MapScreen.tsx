@@ -7,7 +7,7 @@ import { useSize } from '../shared/useSize';
 import { Bar } from './Bar';
 import { BAR, frameOf, LEAST_WIDTH } from './layout';
 import { mapData, OVERVIEW } from './model';
-import { part } from './part';
+import { part } from '../shared/part';
 import { useMeasure } from './useMeasure';
 import './map.css';
 import './sign.css';

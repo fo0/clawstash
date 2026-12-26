@@ -9,8 +9,14 @@ import { Icon } from './icons';
  *
  *     {open && <Dialog title="Keys" onClose={close}>…</Dialog>}
  */
-export function Dialog(props: { title: string; onClose: () => void; children: ReactNode }) {
-  const { title, onClose, children } = props;
+interface Props {
+  title: string;
+  className?: string;
+  onClose: () => void;
+  children: ReactNode;
+}
+
+export function Dialog({ title, className, onClose, children }: Props) {
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
   useFocusTrap(box, true);
@@ -31,7 +37,7 @@ export function Dialog(props: { title: string; onClose: () => void; children: Re
         aria-modal="true"
         aria-labelledby={id}
         tabIndex={-1}
-        className="t-dialog t-scroll"
+        className={`t-dialog t-scroll ${className ?? ''}`}
       >
         <div className="t-dialog-top">
           <h2 id={id} className="t-h3">

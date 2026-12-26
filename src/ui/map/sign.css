@@ -34,6 +34,10 @@
   outline: 2px solid var(--t-ink);
   outline-offset: 3px;
 }
+/* A text from right to left keeps its order; the places on a sign count from the left. */
+.mp-sign [dir='auto'] {
+  text-align: left;
+}
 .mp-line {
   display: block;
   white-space: nowrap;

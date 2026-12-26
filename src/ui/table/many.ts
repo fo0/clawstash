@@ -1,6 +1,10 @@
+import { isNotFoundError } from '../../api';
+
 export interface Outcome {
   done: string[];
   failed: string[];
+  /** Those of `failed` that somebody else deleted. */
+  gone: string[];
   /** What the first failure said. */
   reason: string;
 }
@@ -14,7 +18,7 @@ export async function each<T extends { id: string }>(
   run: (item: T) => Promise<unknown>,
   onStep?: (done: number) => void,
 ): Promise<Outcome> {
-  const outcome: Outcome = { done: [], failed: [], reason: '' };
+  const outcome: Outcome = { done: [], failed: [], gone: [], reason: '' };
   const waiting = [...items];
   const work = async () => {
     for (let item = waiting.shift(); item; item = waiting.shift()) {
@@ -23,6 +27,7 @@ export async function each<T extends { id: string }>(
         outcome.done.push(item.id);
       } catch (error) {
         outcome.failed.push(item.id);
+        if (isNotFoundError(error)) outcome.gone.push(item.id);
         outcome.reason ||= error instanceof Error ? error.message : String(error);
       }
       onStep?.(outcome.done.length + outcome.failed.length);

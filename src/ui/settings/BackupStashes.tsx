@@ -33,9 +33,11 @@ export function BackupStashes() {
                 {it.last_synced_at ? ago(it.last_synced_at, now) : 'never'}
               </span>
               {it.pending_delete ? (
-                <span>{it.stash_name}</span>
+                <span dir="auto">{it.stash_name}</span>
               ) : (
-                <Link to={to.stash(it.stash_id)}>{it.stash_name || it.stash_id}</Link>
+                <Link to={to.stash(it.stash_id)} dir="auto">
+                  {it.stash_name || it.stash_id}
+                </Link>
               )}
               <span className="se-s" title={it.error ?? undefined}>
                 {word}

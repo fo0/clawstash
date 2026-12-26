@@ -44,10 +44,13 @@ export const tie = (id: string, why: string, more: Partial<Tie> = {}): Tie => ({
   ...more,
 });
 
+/** Noon of the reader: the same day in every time zone. */
+export const SINCE = new Date(2026, 11, 3, 12).toISOString();
+
 export const overview = (more: Partial<Overview> = {}): Overview => ({
   ready: true,
   as_of: '2026-12-20T10:00:00.000Z',
-  since: '2026-12-03T00:00:00.000Z',
+  since: SINCE,
   total: 48,
   ended: 5,
   changed: [
