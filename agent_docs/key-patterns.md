@@ -21,7 +21,7 @@ Moved from `CLAUDE.md -> Key Patterns` (context budget, v1.56.0).
 - **FTS5 Full-Text Search**: `stashes_fts` virtual table indexes name, description, tags, filenames, and file content with Porter stemming and unicode61 tokenizer
 - `searchStashes(query, options)` returns BM25-ranked results with match snippets (`**highlighted**` markdown); falls back to LIKE search on FTS syntax error
 - FTS index auto-synced on `createStash()`, `updateStash()`, `deleteStash()`, and `importAllData()` (full rebuild via `rebuildFtsIndex()`)
-- `buildFtsQuery()` sanitizes user input, strips FTS5 special chars, adds prefix matching (`word*`), implicit AND for multi-word queries
+- `buildFtsQuery()` quotes every query word (`"ai.example.com"*`), so FTS5 splits it with the index's own tokenizer and matches the parts as a phrase; no FTS5 operator from user input is active. Prefix matching on the last part (not for one character), implicit AND between words, at most 50 parts per query
 - `archiveStash(id, archived)` toggles archive status without creating a new version
 - `listStashes` returns `StashListItem[]` (summary without metadata/file content, includes file sizes and total_size); supports `archived` filter (true/false/undefined)
 - `getStashMeta(id)` returns stash with metadata + file info (filename, language, size) and total_size, without file content
