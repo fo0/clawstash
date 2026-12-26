@@ -93,6 +93,7 @@ describe('what belongs together', () => {
     ...more,
   });
   const context: StashContext = {
+    ready: true,
     related: [tie('a'), tie('b', { by: 'agent', why: 'refers here' }), tie('c')],
     total: 3,
     belongs: { id: 'c', sign: 'c', why: 'names this one' },

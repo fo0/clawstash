@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import { PRISM_TOKEN_CLASSES } from '../markdown-classes';
-import { sanitizeHtml } from '../markdown';
+import { readHtml, sanitizeHtml } from '../markdown';
 import { wrapCodeBlockWithCopy } from '../code-copy';
 import { highlightCode } from '../../languages';
 
@@ -113,6 +113,23 @@ describe('sanitizeHtml — class allowlist keeps renderer output intact', () => 
     // Whatever survives is styled or structural — nothing else.
     const structural = ['code-block', 'code-copy-btn', 'code-copy-icon', 'language-ts', 'token'];
     expect(kept.filter((n) => !structural.includes(n) && !PRISM_TOKEN_CLASSES.has(n))).toEqual([]);
+  });
+
+  it('tells what went from what came in a stored diff', () => {
+    const html = `<pre><code class="language-diff">${highlightCode('-one\n+two', 'diff')}</code></pre>`;
+    const body = readHtml(sanitizeHtml(html));
+    const texts = (name: string) =>
+      [...body.querySelectorAll(`.token.${name}`)].map((it) => it.textContent!.trim());
+    expect([texts('deleted'), texts('inserted')]).toEqual([
+      ['-one', '-'],
+      ['+two', '+'],
+    ]);
+    const css = readFileSync('src/ui/content/kept.css', 'utf8');
+    const colourOf = (name: string) =>
+      new RegExp(`\\.token\\.${name} \\{\\s*color: (.+?);`).exec(css)?.[1];
+    expect(colourOf('deleted')).toBeTruthy();
+    expect(colourOf('inserted')).toBeTruthy();
+    expect(colourOf('deleted')).not.toBe(colourOf('inserted'));
   });
 
   it('drops only unstyled Prism classes from highlighted code', () => {

@@ -45,6 +45,7 @@ export const PRISM_TOKEN_CLASSES: ReadonlySet<string> = new Set([
   'number',
   'constant',
   'symbol',
+  'deleted',
   'selector',
   'attr-name',
   'string',

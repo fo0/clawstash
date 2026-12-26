@@ -1,28 +1,34 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getHere } from '../../app/nav';
 import { to } from '../../app/route';
-import { carryPlace, dropPlace, forgetPlaces, keepPlace, placeOf } from '../place';
 
-vi.mock('../../app/nav', () => ({ getHere: vi.fn() }));
+const getHere = vi.hoisted(() => vi.fn());
+vi.mock('../../app/nav', () => ({ getHere }));
 const come = (how: 'load' | 'go' | 'back', visit: number) =>
-  vi.mocked(getHere).mockReturnValue({ how, visit } as never);
+  getHere.mockReturnValue({ how, visit });
+
+let { carryPlace, dropPlace, keepPlace, placeOf } = await import('../place');
+/** A page that was loaded again knows only what the storage kept. */
+async function reload() {
+  vi.resetModules();
+  ({ carryPlace, dropPlace, keepPlace, placeOf } = await import('../place'));
+}
 
 const page = to.stash('s1');
 const place = { file: 'a.md', line: 12 };
 
-beforeEach(() => {
+beforeEach(async () => {
   sessionStorage.clear();
-  forgetPlaces();
+  await reload();
   come('go', 1);
 });
 
 describe('the place in a stash', () => {
-  it('is there again after Back and after a reload', () => {
+  it('is there again after Back and after a reload', async () => {
     keepPlace(page, place);
     come('back', 3);
     expect(placeOf(page)).toEqual(place);
-    forgetPlaces();
+    await reload();
     come('load', 0);
     expect(placeOf(page)).toEqual(place);
   });
@@ -45,9 +51,9 @@ describe('the place in a stash', () => {
     expect(placeOf(source)).toBeNull();
   });
 
-  it('survives broken storage and forgets the oldest', () => {
+  it('survives broken storage and forgets the oldest', async () => {
     sessionStorage.setItem('clawstash_places', '{"no": "list"}');
-    forgetPlaces();
+    await reload();
     expect(placeOf(page)).toBeNull();
     for (let i = 0; i < 40; i++) keepPlace(to.stash(`s${i}`), place);
     expect(placeOf(to.stash('s0'))).toBeNull();

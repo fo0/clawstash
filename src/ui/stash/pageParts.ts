@@ -198,6 +198,8 @@ export function partners(
   });
   const how = (i: number, j: number) => {
     if (ka[i] !== kb[j]) return 0;
+    // A table has one: its rows are compared, however few of them are alike.
+    if (olds[i]!.tagName === 'TBODY') return 2;
     const span = places[j];
     if (span && lines[i]! >= span[0] && lines[i]! <= span[1]) return 2;
     const value = likeness(a[i]!, b[j]!);

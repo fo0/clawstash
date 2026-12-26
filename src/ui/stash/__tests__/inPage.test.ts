@@ -214,10 +214,10 @@ describe('a file shows its lines', () => {
   it.each([
     ['only signs differ', 'a **b** c', 'a __b__ c'],
     ['only the look differs', 'a **b** c', 'a b c'],
-    ['only a target differs', '[a](https://example.com/1) b', '[a](https://example.com/2) b'],
+    ['only the title of a link differs', '[a](/1 "one") b', '[a](/1 "two") b'],
     ['only the head for programs differs', '---\nid: 1\n---\n\ntext', '---\nid: 2\n---\n\ntext'],
     ['a comment differs', 'a\n\n<!-- one -->\n\nb', 'a\n\n<!-- two -->\n\nb'],
-    ['one of two changes is not to be seen', 'a one\n\n[b](/1) c', 'a two\n\n[b](/2) c'],
+    ['one of two changes is not to be seen', 'a one\n\n**b** c', 'a two\n\n__b__ c'],
     ['it is too long', `one ${'x'.repeat(MOST_TEXT)}`, `two ${'x'.repeat(MOST_TEXT)}`],
     ['too much is new', 'a', 'b\n\n'.repeat(MOST_CHANGED)],
   ])('when %s', (_, old, now) => {

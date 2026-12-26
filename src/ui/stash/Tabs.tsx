@@ -37,6 +37,7 @@ interface Props {
 export function Tabs({ stash, context, route, shown, hrefOf, onTab, onFile }: Props) {
   const { width } = useApp();
   const ties = context?.total ?? 0;
+  const building = context?.ready === false;
   const several = stash.files.length > 1;
   const tab = (name: Tab, children: ReactNode, more = '') => (
     <a
@@ -67,12 +68,10 @@ export function Tabs({ stash, context, route, shown, hrefOf, onTab, onFile }: Pr
         )}
         {tab('versions', <>Versions {width !== 'phone' && <small>{stash.version}</small>}</>)}
         {tab('details', 'Details')}
-        {(ties > 0 || route.tab === 'belongs') &&
+        {(ties > 0 || building || route.tab === 'belongs') &&
           tab(
             'belongs',
-            <>
-              Belongs <small>{ties}</small>
-            </>,
+            <>Belongs {(ties > 0 || !building) && <small>{ties}</small>}</>,
             width === 'phone' ? '' : 'sp-instead',
           )}
       </div>
@@ -120,7 +119,9 @@ function Files({ stash, shown, onFile, menu }: FilesProps) {
           worded
           button={(props) => (
             <button {...props} className="t-btn ghost sp-file-pick" title={front}>
-              <span className="t-cut">{front}</span>
+              <span className="t-cut" dir="auto">
+                {front}
+              </span>
               <small>
                 {files.findIndex((file) => file.filename === front) + 1}/{files.length}
               </small>
@@ -150,6 +151,7 @@ function Files({ stash, shown, onFile, menu }: FilesProps) {
               className={shown.includes(filename) ? 'sp-chip on' : 'sp-chip'}
               aria-current={filename === front || undefined}
               title={filename}
+              dir="auto"
               onClick={() => onFile(filename)}
             >
               {filename}

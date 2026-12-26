@@ -1,4 +1,5 @@
-import { renderPage } from '../content/markdown';
+import { readHtml } from '../../utils/markdown';
+import { tryPage } from '../content/markdown';
 import type { Block } from '../diff/blocks';
 import type { FileChange } from './comparison';
 import { fold } from './pageFold';
@@ -88,11 +89,26 @@ const withoutFront = (text: string): string =>
     all.replace(/[^\n]/g, ''),
   );
 
-function pageOf(lines: readonly string[], idPrefix: string): HTMLElement {
-  const { html } = renderPage(withoutFront(lines.join('\n')), { idPrefix });
-  const { body } = new DOMParser().parseFromString(html, 'text/html');
+function pageOf(lines: readonly string[]): HTMLElement | null {
+  const page = tryPage(withoutFront(lines.join('\n')));
+  if (!page) return null;
+  const body = readHtml(page.html);
   settle(body, lines);
   return body;
+}
+
+/** Ids of this page only, and no link to a place that is not shown. */
+function settleIds(body: HTMLElement, prefix: string): void {
+  const ids = new Set<string>();
+  for (const el of body.querySelectorAll('[id]')) {
+    ids.add(el.id);
+    el.id = prefix + el.id;
+  }
+  for (const a of body.querySelectorAll('a[href^="#"]')) {
+    const id = a.getAttribute('href')!.slice(1);
+    if (ids.has(id)) a.setAttribute('href', `#${prefix}${id}`);
+    else a.removeAttribute('href');
+  }
 }
 
 /**
@@ -105,15 +121,14 @@ export function* inPage(change: FileChange): Generator<void, PagePart | null, vo
   if (blocks.length === 0 || count.plus + count.less > MOST_CHANGED) return null;
   if (Math.max(size(before), size(after)) > MOST_TEXT) return null;
 
-  // The same for both, or every link into the page would differ.
-  const idPrefix = `c-${name}-`;
-  const old = pageOf(before, idPrefix);
+  const old = pageOf(before);
   yield;
-  const now = pageOf(after, idPrefix);
+  const now = old && pageOf(after);
   yield;
+  if (!old || !now) return null;
   const stayed = stayedOf(change);
   const kept = new Set(stayed.values());
-  const work: Work = { spots: [], stayed, kept, old: new Set(), now: new Set() };
+  const work: Work = { spots: [], before, after, stayed, kept, old: new Set(), now: new Set() };
   mergeBoxes(work, old, now);
   if (work.spots.length === 0 || !isClear(work, change)) return null;
 
@@ -123,9 +138,13 @@ export function* inPage(change: FileChange): Generator<void, PagePart | null, vo
     for (let it: Element | null = el; it && !hot.has(it); it = it.parentElement) hot.add(it);
   }
   fold(now, hot);
-  const ids = new Set([...now.querySelectorAll('[id]')].map((el) => el.id));
-  for (const a of now.querySelectorAll('a[href^="#"]')) {
-    if (!ids.has(a.getAttribute('href')!.slice(1))) a.removeAttribute('href');
-  }
-  return { html: now.innerHTML, stops };
+  settleIds(now, `c-${name}-`);
+
+  // Elements were moved, and the parser has its own mind about what may stand
+  // where. Only what it reads back as it stands here is shown: nothing that
+  // was text can be markup then, whatever the sanitiser let through.
+  now.normalize();
+  const html = now.innerHTML;
+  yield;
+  return readHtml(html).isEqualNode(now) ? { html, stops } : null;
 }

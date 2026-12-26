@@ -64,6 +64,13 @@
   font-weight: 600;
   text-align: center;
 }
+.sp-band-note {
+  flex: none;
+  align-self: center;
+  padding: 0 12px;
+  color: var(--t-faint);
+  font-size: 13px;
+}
 
 @media (height < 740px) {
   .sp-band {

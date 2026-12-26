@@ -54,26 +54,31 @@ export function Content({ file, mode, wrap, numbers, marks, onOutline, idPrefix 
     if (!hasOutline) report([]);
   }, [hasOutline, report]);
 
+  const source = (why?: string) => (
+    <>
+      {why && <p className="in-none">{why}, shown as source</p>}
+      <CodeView text={file.content} language={language} numbers={numbers} marks={ownMarks} />
+    </>
+  );
   const view = () => {
     if (kind === 'attachment') return <AttachmentView file={file} />;
     if (empty) return <p className="in-none">Empty file</p>;
     if (page && kind === 'markdown') {
       return (
-        <MarkdownView text={file.content} idPrefix={idPrefix} marks={ownMarks} onOutline={report} />
+        <MarkdownView
+          text={file.content}
+          idPrefix={idPrefix}
+          marks={ownMarks}
+          onOutline={report}
+          otherwise={source('Nested too deep for a page')}
+        />
       );
     }
     if (page && kind === 'html') {
       return <HtmlView name={file.filename} text={file.content} words={ownMarks.words} />;
     }
     if (page && kind === 'mermaid') return <MermaidView file={file} />;
-    return (
-      <>
-        {mode === 'page' && tooLong && (
-          <p className="in-none">Too long for a page, shown as source</p>
-        )}
-        <CodeView text={file.content} language={language} numbers={numbers} marks={ownMarks} />
-      </>
-    );
+    return source(mode === 'page' && tooLong ? 'Too long for a page' : undefined);
   };
   return <div className={`in${wrap ? ' in-wrap' : ''}`}>{view()}</div>;
 }

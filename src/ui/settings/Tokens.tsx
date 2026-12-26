@@ -170,19 +170,20 @@ export function TokensPage() {
   const box = useRef<HTMLDivElement>(null);
 
   // What had the focus is gone (a revoked row, the closed form, the put away
-  // value): it goes on at the button that is always there.
+  // value): it goes on at the button that is always there. Where nothing in
+  // here had it, as on the first load of the page, nothing moves.
   const shape = `${making} ${fresh?.token.id} ${fresh?.old?.id} ${list?.length}`;
-  const before = useRef(shape);
+  const last = useRef<Element | null>(null);
   useEffect(() => {
-    if (before.current === shape) return;
-    before.current = shape;
+    if (!last.current || last.current.isConnected) return;
+    last.current = null;
     if (document.activeElement !== document.body) return;
     box.current?.querySelector<HTMLElement>('.se-add')?.focus();
   }, [shape]);
 
   if (!admin) return <p className="se-none">Tokens need the admin scope</p>;
   return (
-    <div ref={box} className="se-stack">
+    <div ref={box} className="se-stack" onFocus={(event) => (last.current = event.target)}>
       {fresh && <FreshToken fresh={fresh} />}
       <Missing of={loaded} />
       {!!list?.length && (

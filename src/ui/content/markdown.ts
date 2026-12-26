@@ -144,3 +144,13 @@ export function renderPage(text: string, options: PageOptions = {}): Page {
   const parse = createParser(options.idPrefix ?? '');
   return decorate(sanitizeHtml(parse(text)), text, options.marks);
 }
+
+/** Null for a text the parser cannot take: thousands of quotes inside each other are more than its stack. */
+export function tryPage(text: string, options?: PageOptions): Page | null {
+  try {
+    return renderPage(text, options);
+  } catch (error) {
+    console.warn('[ui] no page of this text', error);
+    return null;
+  }
+}

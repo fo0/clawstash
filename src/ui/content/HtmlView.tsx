@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { partOf } from '../../components/viewer/framed';
 import HtmlPreview from '../../components/viewer/HtmlPreview';
 import { buildHtmlPreview } from '../../utils/html-preview';
 import { patternsOf } from '../shared/words';
@@ -30,6 +31,8 @@ function documentOf(content: string): string {
 
 type FrameWindow = Window & typeof globalThis;
 
+const styled = new WeakSet<Document>();
+
 /**
  * Colour the hits inside the framed document. The CSS highlight registry
  * paints ranges without a change to the document, and no script runs in the
@@ -37,15 +40,17 @@ type FrameWindow = Window & typeof globalThis;
  */
 function markFrame(frame: HTMLIFrameElement | null | undefined, words: string | undefined): void {
   const doc = frame?.contentDocument;
-  const win = doc?.defaultView as FrameWindow | null | undefined;
-  if (!doc?.body || !win || !('highlights' in (win.CSS ?? {}))) return;
+  const win = frame?.contentWindow as FrameWindow | null | undefined;
+  const body = doc && partOf(doc, 'body');
+  if (!body || !win || !('highlights' in (win.CSS ?? {}))) return;
   win.CSS.highlights.delete(HIT_CLASS);
   const nodes: { node: Text; at: number }[] = [];
   let text = '';
-  const walk = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+  const walk = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) {
     const node = walk.currentNode as Text;
-    if (node.parentElement?.closest('script, style')) continue;
+    // A form has the names of its fields for members too.
+    if (Element.prototype.closest.call(node.parentElement, 'script, style')) continue;
     nodes.push({ node, at: text.length });
     text += node.data;
   }
@@ -57,18 +62,18 @@ function markFrame(frame: HTMLIFrameElement | null | undefined, words: string | 
     return [nodes[k].node, offset - nodes[k].at];
   };
   const ranges = hitsIn(text, pattern).map(([from, to]) => {
-    const range = doc.createRange();
+    const range = new win.Range();
     // One further than the start, so a hit never begins at the end of a node.
     const [first, inner] = point(from + 1);
     range.setStart(first, inner - 1);
     range.setEnd(...point(to));
     return range;
   });
-  if (!doc.getElementById(HIT_CLASS)) {
-    const style = doc.createElement('style');
-    style.id = HIT_CLASS;
+  if (!styled.has(doc)) {
+    styled.add(doc);
+    const style = document.createElement('style');
     style.textContent = MARK_STYLE;
-    doc.head.append(style);
+    partOf(doc, 'head')?.append(style);
   }
   win.CSS.highlights.set(HIT_CLASS, new win.Highlight(...ranges));
 }

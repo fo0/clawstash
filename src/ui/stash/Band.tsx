@@ -8,6 +8,7 @@ const MOST = 5;
 const LABEL = 98;
 const FIELD = 178;
 const MORE = 56;
+const NOTE = 120;
 
 /** The one it hangs on first, ended ones last; else in the order of the server, the closest first. */
 export function inOrder({ related, belongs }: StashContext): Tie[] {
@@ -26,8 +27,9 @@ export function Band({ context, onMore }: Props) {
   const [ref, size] = useSize<HTMLElement>();
   const ties = context ? inOrder(context) : [];
   const total = context?.total ?? 0;
+  const building = context?.ready === false;
   const fits = (room: number) => Math.floor((room - LABEL + 8) / (FIELD + 8));
-  const width = size?.width ?? 0;
+  const width = (size?.width ?? 0) - (building && total > 0 ? NOTE : 0);
   const all = Math.min(MOST, Math.max(1, fits(width)));
   const shown = total <= all ? ties : ties.slice(0, Math.max(1, Math.min(all, fits(width - MORE))));
   const more = total - shown.length;
@@ -55,8 +57,10 @@ export function Band({ context, onMore }: Props) {
                   .filter(Boolean)
                   .join('\n')}
               >
-                <b className="t-cut">{tie.sign || tie.name}</b>
-                <small className="t-cut">
+                <b className="t-cut" dir="auto">
+                  {tie.sign || tie.name}
+                </b>
+                <small className="t-cut" dir="auto">
                   {why}
                   {tie.ended && ' · ended'}
                 </small>
@@ -74,6 +78,8 @@ export function Band({ context, onMore }: Props) {
               +{more}
             </button>
           )}
+          {building && <span className="sp-band-note">Still being built</span>}
+          {!building && total === 0 && <span className="sp-band-note">Nothing yet</span>}
         </>
       )}
     </nav>

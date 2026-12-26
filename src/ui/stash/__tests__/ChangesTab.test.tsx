@@ -55,7 +55,13 @@ beforeEach(() => {
     'a.md': ['# Head\n\nRuns 2.1 here.\n\nLast one.', '# Head\n\nRuns 2.2 here.\n\nLast two.'],
     'b.yml': ['port: 1', 'port: 2'],
   };
-  mocked.getRelated.mockResolvedValue({ related: [], total: 0, belongs: null, changed: null });
+  mocked.getRelated.mockResolvedValue({
+    ready: true,
+    related: [],
+    total: 0,
+    belongs: null,
+    changed: null,
+  });
   mocked.getSeen.mockResolvedValue({ until: null, since: null } as never);
   mocked.getVersion.mockImplementation(async () => versionOf(0));
 });
@@ -114,6 +120,15 @@ it('shows lines where the page cannot show the change', async () => {
   render(tab('a.md'));
   await waitFor(() => expect(all('.t-add .t-tx')).toEqual(['a __b__']));
   expect(await seg('In the page')).toBeTruthy();
+});
+
+it('shows the lines of a text nobody can lay out, and the other files as ever', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const deep = '>'.repeat(20_000);
+  files = { 'a.md': [`${deep} one`, `${deep} two`], 'c.md': ['It is 1.', 'It is 2.'] };
+  render(tab('a.md'));
+  await waitFor(() => expect(all('.sv-page ins')).toEqual(['2']));
+  expect(all('.t-add .t-tx')).toHaveLength(1);
 });
 
 it('works on a long file between the frames', async () => {

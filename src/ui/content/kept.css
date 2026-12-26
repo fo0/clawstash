@@ -37,7 +37,7 @@
 .in .token:is(.punctuation, .operator, .entity) {
   color: var(--in-muted);
 }
-.in .token:is(.string, .char, .attr-value, .regex, .url, .inserted) {
+.in .token:is(.string, .char, .attr-value, .regex, .url) {
   color: var(--in-tk-str);
 }
 .in .token:is(.number, .boolean, .constant, .symbol) {
@@ -58,6 +58,14 @@
 }
 .in .token.italic {
   font-style: italic;
+}
+
+/* A stored diff in the colours of the changes. */
+.in .token.inserted {
+  color: var(--t-add);
+}
+.in .token.deleted {
+  color: var(--in-del);
 }
 
 /* === Copy button of a code block === */

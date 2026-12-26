@@ -7,9 +7,9 @@ import type { Stash } from '../../../types';
 import { loadRecentViews, recordRecentView } from '../../../utils/recent-views';
 import App from '../../app/App';
 import { dismiss, getNotices } from '../../app/toast';
-import { forgetAll } from '../../app/useLoad';
+import { forgetAll, refresh } from '../../app/useLoad';
 import type { Book } from '../layout';
-import { forgetPlaces } from '../place';
+import { dropPlace } from '../place';
 import { saveStash } from '../useStash';
 
 vi.mock('../../../api', async (original) => {
@@ -92,7 +92,7 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   forgetAll();
-  forgetPlaces();
+  dropPlace(ID);
   stash = {
     id: ID,
     name: 'caddy — reverse proxy',
@@ -114,6 +114,7 @@ beforeEach(() => {
     ],
   };
   context = {
+    ready: true,
     related: [
       tie('keycloak', { changed: true }),
       tie('nginx', { ended: true, why: 'named here' }),
@@ -165,7 +166,8 @@ describe('the head', () => {
     await open();
     expect(document.title).toContain('caddy — reverse proxy');
     const name = screen.getByTitle(/Click to copy the name/);
-    expect([...name.children].map((it) => it.textContent)).toEqual(['caddy', ' reverse proxy']);
+    expect([...name.children].map((it) => it.textContent)).toEqual(['caddy', 'reverse proxy']);
+    expect(name.textContent).toBe('caddy reverse proxy');
     expect(screen.getByText('Runs 2.1 on 192.0.2.10')).toBeTruthy();
     expect(loadRecentViews()[0]).toEqual({ id: ID, title: stash.name });
   });
@@ -258,10 +260,48 @@ describe('the band', () => {
     expect(band()).toBeNull();
   });
 
-  it('takes no room when nothing belongs to it or the answer fails', async () => {
-    mocked.getRelated.mockRejectedValue(new Error('no'));
+  it.each([
+    ['nothing belongs to it', async () => ({ ...context, related: [], total: 0 })],
+    ['the answer fails', () => Promise.reject(new Error('no'))],
+  ])('takes no room when %s', async (_, answer) => {
+    mocked.getRelated.mockImplementation(answer);
     await open();
     await waitFor(() => expect(band()).toBeNull());
+  });
+
+  it('keeps its room once it said that it is still being built', async () => {
+    context = { ...context, ready: false, related: [], total: 0 };
+    await open();
+    await waitFor(() => expect(band()?.textContent).toContain('Still being built'));
+    context.ready = true;
+    refresh('stash/');
+    await waitFor(() => expect(band()?.textContent).toContain('Nothing yet'));
+  });
+});
+
+describe('a text from right to left', () => {
+  /** Turned around itself only, not the row it stands in. */
+  const own = (text: string) =>
+    [...document.querySelectorAll('.sp :not(h1)')]
+      .filter((it) =>
+        [...it.childNodes].some((node) => node.nodeType === 3 && node.nodeValue?.includes(text)),
+      )
+      .map((it) => !!it.closest('[dir="auto"], bdi'));
+
+  it('is set by itself in every place of the frame', async () => {
+    stash.name = 'שרת — מפה';
+    stash.state = 'פועל';
+    stash.files[0]!.filename = 'קובץ.md';
+    context.related = [tie('מפתח'), tie('בא', { by: 'agent', why: 'replaced by' })];
+    context.belongs = null;
+    await open();
+    await waitFor(() => expect(band()?.querySelectorAll('a').length).toBeGreaterThan(1));
+    fireEvent.click(button('More to copy'));
+    await screen.findByRole('menuitem', { name: /^Copy file/ });
+    for (const text of ['שרת', 'מפה', 'פועל', 'קובץ.md', 'מפתח', 'בא']) {
+      expect(own(text).length, text).toBeGreaterThan(0);
+      expect(own(text).every(Boolean), text).toBe(true);
+    }
   });
 });
 

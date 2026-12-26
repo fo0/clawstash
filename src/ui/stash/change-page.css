@@ -40,6 +40,16 @@
 .sv-del + .sv-ins {
   margin-left: 0.28em;
 }
+/* Where a link led and leads now, behind it. */
+.sv-to {
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+/* Around all of a block that came or went: says to a screen reader what its colour shows. */
+.sv-said {
+  color: inherit;
+  text-decoration: none;
+}
 input.sv-ins {
   outline: 2px solid var(--t-add);
   outline-offset: 1px;

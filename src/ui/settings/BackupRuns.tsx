@@ -52,8 +52,8 @@ function Row({ run, now, repo }: { run: Run; now: number; repo?: string | null }
       </div>
       {open && (
         <ul className="se-in-run">
-          {stashes.map(({ id, name, removed }) => (
-            <li key={id}>
+          {stashes.map(({ id, name, removed }, i) => (
+            <li key={`${id} ${i}`}>
               {removed ? (
                 <s dir="auto" title="Removed">
                   {name}

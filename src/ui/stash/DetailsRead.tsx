@@ -25,7 +25,9 @@ export function About({ stash }: { stash: Stash }) {
     <div className="sd-column">
       {state && (
         <Part title="How it stands" more={<span className="t-quiet">{source}</span>}>
-          <p className={own ? 'sd-state' : 'sd-state dim'}>{state}</p>
+          <p className={own ? 'sd-state' : 'sd-state dim'} dir="auto">
+            {state}
+          </p>
         </Part>
       )}
       {stash.description.trim() && (
@@ -49,7 +51,9 @@ export function About({ stash }: { stash: Stash }) {
                 to={to.start({ view: 'table', tag })}
                 title={`All stashes tagged ${tag}`}
               >
-                <span className="t-cut">{tag}</span>
+                <span className="t-cut" dir="auto">
+                  {tag}
+                </span>
               </Link>
             ))}
           </div>
@@ -72,7 +76,7 @@ export function About({ stash }: { stash: Stash }) {
           <dl className="sd-facts-list">
             {metadata.map(([key, value]) => (
               <Fact key={key} label={key} act={<CopyButton text={asText(value)} what={key} />}>
-                {asText(value)}
+                <bdi>{asText(value)}</bdi>
               </Fact>
             ))}
           </dl>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { partOf } from './framed';
 import { bindHtmlPreviewCopy } from './html-preview-copy';
 
 /** Floor for the preview while its document has not reported a height yet. */
@@ -42,7 +43,7 @@ export default function HtmlPreview({ srcDoc, title }: Props) {
 
   const measure = useCallback(() => {
     const doc = iframeRef.current?.contentDocument;
-    const root = doc?.documentElement;
+    const root = doc && partOf(doc, 'documentElement');
     if (!root) return;
     // `scrollHeight` never drops below the iframe's current height, so on its
     // own the preview could grow but never shrink (narrower text, a smaller
@@ -75,7 +76,7 @@ export default function HtmlPreview({ srcDoc, title }: Props) {
     unbindCopyRef.current = null;
     const frame = iframeRef.current;
     const doc = frame?.contentDocument;
-    if (frame && doc?.URL.split('#', 1)[0] === 'about:srcdoc') {
+    if (frame && doc && partOf(doc, 'URL').split('#', 1)[0] === 'about:srcdoc') {
       unbindCopyRef.current = bindHtmlPreviewCopy(
         doc,
         () => frame.isConnected && frame.contentDocument === doc && frame.srcdoc === srcDoc,
@@ -83,7 +84,7 @@ export default function HtmlPreview({ srcDoc, title }: Props) {
     }
     growsRef.current = [];
     measure();
-    const body = doc?.body;
+    const body = doc && partOf(doc, 'body');
     if (body && typeof ResizeObserver === 'function') {
       // Late layout changes: web fonts, images without dimensions, and the
       // reflow when the viewer's width changes.

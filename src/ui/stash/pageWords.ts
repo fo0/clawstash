@@ -17,8 +17,8 @@ interface Bit {
   code: boolean;
   /** The tags around it. */
   look: string;
-  /** Where its link or picture leads. */
-  link: string;
+  /** The link it stands in. */
+  link: Element | null;
 }
 export interface Flat {
   text: string;
@@ -40,21 +40,21 @@ const size = (tokens: readonly string[]) =>
 export function flatten(leaf: Element): Flat {
   const bits: Bit[] = [];
   let text = '';
-  const put = (node: Text | Element, value: string, look: string, link: string) => {
+  const put = (node: Text | Element, value: string, look: string, link: Element | null) => {
     if (!value) return;
     bits.push({ node, at: text.length, text: value, code: / CODE\b/.test(look), look, link });
     text += value;
   };
-  const visit = (parent: Node, look: string, link: string) => {
+  const visit = (parent: Node, look: string, link: Element | null) => {
     for (const node of parent.childNodes) {
       if (node instanceof Text) put(node, node.data, look, link);
       else if (!(node instanceof Element)) continue;
       else if (node.tagName === 'BR') put(node, '\n', look, link);
       else if (ATOMS.has(node.tagName)) put(node, ATOM, look, link);
-      else visit(node, `${look} ${node.tagName}`, node.getAttribute('href') ?? link);
+      else visit(node, `${look} ${node.tagName}`, node.hasAttribute('href') ? node : link);
     }
   };
-  visit(leaf, '', '');
+  visit(leaf, '', null);
   const raw = tokensOf(text);
   const starts = [0];
   for (const token of raw) starts.push(starts[starts.length - 1]! + token.length);
@@ -81,14 +81,14 @@ function join(blocks: readonly Block[], tokens: readonly string[]): Block[] {
 }
 
 export interface Tracked {
-  /** Words are marked: the reader sees that something changed here. */
+  /** Something is marked: the reader sees that it changed here. */
   seen: boolean;
   /**
    * Lines, counted from the first of each side, where something changed that
-   * no mark shows: a link leads elsewhere, a word is bold now.
+   * no mark shows: a word is bold now, or no link any more.
    */
   dark: { old: Set<number>; now: Set<number> };
-  /** One of them is a link with the same words and another target. */
+  /** One of them held a link that is gone while its words stayed. */
   away: boolean;
 }
 
@@ -104,10 +104,11 @@ export function track(old: Element, now: Element): Tracked {
       !cut(a.tokens, it.from, it.less).every(isBlank) ||
       !cut(b.tokens, it.to, it.plus).every(isBlank),
   );
-  const { dark, away } = darkOf(a, b, found, edits);
+  const { dark, away, turned } = stayedOf(a, b, apart ? all : found, edits);
   // From the end, so that the places before it stay where they are.
   for (const edit of [...edits].reverse()) mark(a, b, edit, now);
-  return { seen: edits.length > 0, dark, away };
+  turned.forEach(tellTarget);
+  return { seen: edits.length + turned.size > 0, dark, away };
 }
 
 const cut = (tokens: readonly string[], from: number, n: number) => tokens.slice(from, from + n);
@@ -122,22 +123,16 @@ const bitAt = ({ bits }: Flat, at: number): Bit | undefined => {
   return at < 0 ? undefined : bits[low];
 };
 
-/** Words that stayed, but look or lead different. */
-function darkOf(a: Flat, b: Flat, found: readonly Block[], edits: readonly Block[]) {
+/** The words that stayed: which of them look different now, and which links lead elsewhere. */
+function stayedOf(a: Flat, b: Flat, found: readonly Block[], edits: readonly Block[]) {
   const dark = { old: new Set<number>(), now: new Set<number>() };
   const marked = new Set<number>();
   for (const { to, plus } of edits) {
     const last = lineAt(b, b.starts[to + plus]!);
     for (let n = lineAt(b, b.starts[to]!); n <= last; n++) marked.add(n);
   }
-  // A link whose words changed too is seen to be another one.
-  const bitsIn = ({ bits, starts }: Flat, at: number, n: number) =>
-    bits.filter((it) => it.at < starts[at + n]! && it.at + it.text.length > starts[at]!);
-  const links = new Set(
-    edits
-      .flatMap((it) => [...bitsIn(a, it.from, it.less), ...bitsIn(b, it.to, it.plus)])
-      .map((it) => it.link),
-  );
+  /** Links of the new text with the targets their words had. */
+  const turned = new Map<Element, Set<string>>();
   let away = false;
   let [from, to] = [0, 0];
   for (const block of [
@@ -147,20 +142,42 @@ function darkOf(a: Flat, b: Flat, found: readonly Block[], edits: readonly Block
     for (; to < block.to; to++, from++) {
       if (isBlank(b.tokens[to]!)) continue;
       const [x, y] = [bitAt(a, a.starts[from]!)!, bitAt(b, b.starts[to]!)!];
-      if (x.look === y.look && x.link === y.link) continue;
+      const [was, is] = [x, y].map((it) => it.link?.getAttribute('href') ?? '');
+      if (y.link && was !== is) {
+        turned.set(y.link, (turned.get(y.link) ?? new Set()).add(was!));
+        continue;
+      }
+      if (x.look === y.look && was === is) continue;
       const line = lineAt(b, b.starts[to]!);
-      if (x.link !== y.link) {
-        if ((x.link && links.has(x.link)) || (y.link && links.has(y.link))) continue;
-        away = true;
-        // Beside a marked word the new look of its neighbour is seen.
-      } else if (marked.has(line)) continue;
+      if (was !== is) away = true;
+      // Beside a marked word the new look of its neighbour is seen.
+      else if (marked.has(line)) continue;
       dark.now.add(line);
       dark.old.add(lineAt(a, a.starts[from]!));
     }
     from = block.from + block.less;
     to = block.to + block.plus;
   }
-  return { dark, away };
+  return { dark, away, turned };
+}
+
+/** Behind a link that leads elsewhere now: where it led and where it leads, as text. */
+function tellTarget(was: ReadonlySet<string>, link: Element): void {
+  const box = document.createElement('small');
+  box.className = 'sv-to';
+  box.append(' ');
+  for (const href of was) {
+    if (!href) continue;
+    const del = element('del', 'sv-del');
+    del.textContent = href;
+    box.append(del);
+  }
+  const ins = element('ins', 'sv-ins');
+  ins.textContent = link.getAttribute('href');
+  box.append(ins);
+  link.after(box);
+  // A short cell does not break; with an address in it, it has to.
+  link.closest('.in-nb')?.classList.remove('in-nb');
 }
 
 function element(tag: 'ins' | 'del', className: string): HTMLElement {

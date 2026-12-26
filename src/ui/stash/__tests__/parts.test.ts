@@ -90,6 +90,7 @@ const tie = (id: string, more: Partial<Tie> = {}): Tie => ({
   ...more,
 });
 const around = (related: Tie[], belongs = ''): StashContext => ({
+  ready: true,
   related,
   total: related.length,
   belongs: belongs ? { id: belongs, sign: belongs, why: 'named there' } : null,

@@ -16,7 +16,7 @@ export function CopyItems({ stash, file }: Props) {
   return (
     <>
       {text && (
-        <MenuItem hint={text.filename} onSelect={() => copyFile(text)}>
+        <MenuItem hint={<bdi>{text.filename}</bdi>} onSelect={() => copyFile(text)}>
           Copy file
         </MenuItem>
       )}

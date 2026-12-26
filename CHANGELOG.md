@@ -21,6 +21,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 - A request no longer costs memory before its token is checked (#860). Next.js kept up to 10 MB of every request to a page of the app, so a hundred silent uploads without a token took 1.7 GB; now it keeps 1 KB. Requests with a body to `/api/` and `/mcp` are read by the route itself, after the token and within its limit. The login takes at most 16 KB and waits 5 seconds for them.
 
+- Rendered Markdown keeps only the HTML elements a text needs (#860). An element the app does not know is dropped and its text stays; what used to be a list of forbidden elements is now a list of allowed ones. Markdown syntax and the usual inline HTML render as before.
+
 ### Added
 
 - What belongs together (#860). ClawStash computes from the texts which stashes belong together and why, which are the main ones, and what changed since a date, down to old and new values. Agents read it with `get_overview` over MCP, people on the map, REST clients at `/api/overview`, `/api/stashes/{id}/related`, `/api/stashes/activity` and `/api/seen`. The index is built in the background after the update and then with every write; it can be rebuilt at any time and never changes a stash.

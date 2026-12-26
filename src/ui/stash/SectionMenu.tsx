@@ -56,7 +56,9 @@ export function SectionMenu({ sections, now, pageOf, onOpen, phone }: Props) {
       className="sp-sections"
       button={(props) => (
         <button {...props} className="t-btn ghost sp-where" title="Contents">
-          <span className="t-cut">{phone ? 'Contents' : (sections[now]?.text ?? 'Contents')}</span>
+          <span className="t-cut" dir="auto">
+            {phone ? 'Contents' : (sections[now]?.text ?? 'Contents')}
+          </span>
           <Icon name="up" size={14} />
         </button>
       )}

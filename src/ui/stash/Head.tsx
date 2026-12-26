@@ -45,8 +45,9 @@ export function Head({ stash, context, file }: Props) {
         title={`${title}\nClick to copy the name`}
         onClick={() => copy(title, 'name')}
       >
-        <b>{lead}</b>
-        {rest && <span>{` ${rest}`}</span>}
+        <b dir="auto">{lead}</b>
+        {rest && ' '}
+        {rest && <span dir="auto">{rest}</span>}
       </button>
       <button
         type="button"
@@ -60,12 +61,12 @@ export function Head({ stash, context, file }: Props) {
       </button>
       {next ? (
         <Link className="sp-badge" to={to.stash(next.id)} title={next.name}>
-          Replaced by {next.sign}
+          Replaced by <bdi>{next.sign}</bdi>
         </Link>
       ) : (
         stash.archived && <span className="sp-badge">Archived</span>
       )}
-      <span className="sp-says t-cut" title={says}>
+      <span className="sp-says t-cut" dir="auto" title={says}>
         {says}
       </span>
       {width !== 'phone' && (

@@ -70,6 +70,3 @@ export function carryPlace(from: StashRoute, next: StashRoute): void {
 export function dropPlace(id: string): void {
   if (all().delete(id)) save();
 }
-
-/** For the tests: as after a reload of the page. */
-export const forgetPlaces = () => void (places = null);

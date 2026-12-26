@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { api } from '../../api';
 import CommitLink from '../../components/shared/CommitLink';
 import type { BackupStashState, Stash } from '../../types';
@@ -48,9 +49,11 @@ function Ties({ stash, context }: Pick<TabProps, 'stash' | 'context'>) {
         {shown.map(({ id, name, why, said, tie }) => (
           <li key={id}>
             <Link className={tie?.ended ? 'sd-tie dim' : 'sd-tie'} to={to.stash(id)} title={name}>
-              <b className="t-cut">{tie?.sign || name || 'Untitled'}</b>
+              <b className="t-cut" dir="auto">
+                {tie?.sign || name || 'Untitled'}
+              </b>
               {tie?.changed && !tie.ended && <Dot label="Changed" />}
-              <small className={said ? 't-cut sd-said' : 't-cut'}>
+              <small className={said ? 't-cut sd-said' : 't-cut'} dir="auto">
                 {why}
                 {tie?.ended && ' · ended'}
               </small>
@@ -89,7 +92,12 @@ export function Facts({ stash, context }: Pick<TabProps, 'stash' | 'context'>) {
           </Fact>
           <Fact label="Updated">
             {full(updated)}
-            {by && <small> by {by}</small>}
+            {by && (
+              <small>
+                {' '}
+                by <bdi>{by}</bdi>
+              </small>
+            )}
           </Fact>
           <Fact label="Created">{full(created)}</Fact>
           <Fact label="Size">
@@ -111,7 +119,11 @@ export function Facts({ stash, context }: Pick<TabProps, 'stash' | 'context'>) {
               key={filename}
               label="File"
               path={rawPath(id, filename)}
-              name={`…/${filename}/raw`}
+              name={
+                <>
+                  …/<bdi>{filename}</bdi>/raw
+                </>
+              }
               what={filename}
             />
           ))}
@@ -124,7 +136,7 @@ export function Facts({ stash, context }: Pick<TabProps, 'stash' | 'context'>) {
   );
 }
 
-function Endpoint(props: { label: string; path: string; name: string; what: string }) {
+function Endpoint(props: { label: string; path: string; name: ReactNode; what: string }) {
   const { label, path, name, what } = props;
   return (
     <Fact

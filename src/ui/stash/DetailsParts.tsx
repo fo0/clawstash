@@ -62,7 +62,9 @@ export function Fact({
 }) {
   return (
     <div className="sd-fact">
-      <dt title={label}>{label}</dt>
+      <dt dir="auto" title={label}>
+        {label}
+      </dt>
       <dd>{children}</dd>
       {act && <span className="t-icons">{act}</span>}
     </div>

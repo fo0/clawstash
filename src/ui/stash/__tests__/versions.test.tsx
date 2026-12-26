@@ -123,7 +123,7 @@ beforeEach(() => {
   mocked.getBuildVersion.mockResolvedValue({ update_available: false, latest: null } as never);
   mocked.getStash.mockImplementation(async () => stashOf());
   mocked.getRelated.mockImplementation(
-    async () => ({ related: [], total: 0, belongs: null, changed }) as StashContext,
+    async () => ({ ready: true, related: [], total: 0, belongs: null, changed }) as StashContext,
   );
   mocked.getSeen.mockResolvedValue({ until: null, since: local(12, 3, 12) });
   mocked.getVersions.mockImplementation(async (_, limit = 1e9) =>

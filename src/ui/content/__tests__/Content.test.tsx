@@ -81,6 +81,26 @@ describe('Markdown', () => {
   });
 });
 
+describe('a text nobody can lay out', () => {
+  /** More quotes inside each other than the stack of the parser holds. */
+  const deep = `${'>'.repeat(20_000)} end`;
+  const warn = vi.spyOn(console, 'warn');
+  beforeEach(() => void warn.mockReset().mockImplementation(() => {}));
+
+  it('is shown as its source, with a word about why', () => {
+    const onOutline = vi.fn();
+    const { container, rerender } = render(show(file('a.md', deep), { onOutline }));
+    expect(screen.getByText(/Nested too deep for a page/)).toBeTruthy();
+    expect(container.querySelector('.in-lines')?.textContent).toContain('>>>>');
+    expect(container.querySelector('.in-md')).toBeNull();
+    expect(onOutline).toHaveBeenLastCalledWith([]);
+    // The next file is a page again.
+    rerender(show(file('a.md', '# Title'), { onOutline }));
+    expect(container.querySelector('.in-md h1')).toBeTruthy();
+    expect(screen.queryByText(/Nested too deep/)).toBeNull();
+  });
+});
+
 describe('Mermaid', () => {
   const f = file('a.md', '```mermaid\nflowchart LR\n  A --> B\n```\n');
   const drawn = (c: HTMLElement) => c.querySelector('.mermaid-placeholder svg');
@@ -201,6 +221,38 @@ describe('HTML and SVG', () => {
     rerender(show(file('a.html', doc('<style>p{color:red}</style>'))));
     expect(source()).not.toContain('max-width:860px');
   });
+});
+
+/** The frame with the file in it, whose names lie over the members of its document. */
+function framed(html: string) {
+  const { container, rerender } = render(show(file('a.html', html)));
+  const frame = container.querySelector('iframe')!;
+  const doc = frame.contentDocument!;
+  doc.body.innerHTML = html;
+  const set = vi.fn();
+  const win = frame.contentWindow as unknown as Record<string, unknown>;
+  win.CSS = { highlights: { set, delete: () => {} } };
+  win.Highlight = class {
+    ranges: Range[];
+    constructor(...ranges: Range[]) {
+      this.ranges = ranges;
+    }
+  };
+  const look = (words: string) => {
+    rerender(show(file('a.html', html), { marks: { words } }));
+    return (set.mock.lastCall?.[1] as { ranges: Range[] } | undefined)?.ranges.map(String);
+  };
+  return { look };
+}
+
+describe('marks in an HTML file', () => {
+  it.each(['createTreeWalker', 'body', 'head', 'defaultView', 'createRange', 'createElement', 'x'])(
+    'stand where the words are, whatever is named %s',
+    (name) => {
+      const { look } = framed(`<p>one two</p><img name="${name}" alt=""><p>and two</p>`);
+      expect(look('two')).toEqual(['two', 'two']);
+    },
+  );
 });
 
 describe('attachment and empty file', () => {

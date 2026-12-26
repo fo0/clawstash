@@ -17,6 +17,7 @@ export function BelongsTab({ stash, context, route }: TabProps) {
   // The same key as the head of the page, for the reason when it did not load.
   const { error, reload } = useLoad(`stash/${stash.id}/related`, () => api.getRelated(stash.id));
   const ties = context ? inOrder(context) : [];
+  const building = context?.ready === false;
   return (
     <div className="sp-page">
       {!context && error && (
@@ -27,7 +28,11 @@ export function BelongsTab({ stash, context, route }: TabProps) {
           </button>
         </div>
       )}
-      {context && ties.length === 0 && <p className="t-none">Nothing belongs to this stash yet</p>}
+      {context && ties.length === 0 && (
+        <p className="t-none">
+          {building ? 'Still being built' : 'Nothing belongs to this stash yet'}
+        </p>
+      )}
       {ties.length > 0 && (
         <ul className="sd-belongs t-scroll" data-scroll="belongs" aria-label="Belongs together">
           {ties.map((tie) => {
@@ -39,9 +44,15 @@ export function BelongsTab({ stash, context, route }: TabProps) {
                   to={to.stash(tie.id)}
                   title={tie.name}
                 >
-                  <b className="t-cut">{tie.sign || tie.name}</b>
-                  <small className="t-cut">{whyOf(tie, context?.belongs)}</small>
-                  <span className="sd-says">{tie.state}</span>
+                  <b className="t-cut" dir="auto">
+                    {tie.sign || tie.name}
+                  </b>
+                  <small className="t-cut" dir="auto">
+                    {whyOf(tie, context?.belongs)}
+                  </small>
+                  <span className="sd-says" dir="auto">
+                    {tie.state}
+                  </span>
                   <em title={full(tie.updated)}>
                     {tie.ended ? 'ended' : `${changed ? 'changed ' : ''}${ago(tie.updated, now)}`}
                   </em>
@@ -49,6 +60,7 @@ export function BelongsTab({ stash, context, route }: TabProps) {
               </li>
             );
           })}
+          {building && <li className="sd-building">Still being built</li>}
         </ul>
       )}
       <Foot pages={null} phone={phone} id={stash.id} front={fileOf(stash, route)}>

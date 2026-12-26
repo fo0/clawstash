@@ -96,11 +96,16 @@ export function askAhead(key: string, fetcher: () => Promise<unknown>): void {
   if (!answers.has(key)) load(key, fetcher, true);
 }
 
-/** Asks again for all keys with this start that are on the screen, forgets the others. */
-export function refresh(prefix = ''): void {
+/**
+ * Asks again for all keys with this start that are on the screen, forgets the
+ * others. `gone` starts the keys of what was deleted: its page may still stand
+ * for a moment, but nobody asks for it any more.
+ */
+export function refresh(prefix = '', gone?: string): void {
   for (const key of [...answers.keys()]) {
     if (!key.startsWith(prefix)) continue;
     const loaders = active.get(key);
+    if (loaders && gone && key.startsWith(gone)) continue;
     if (loaders) [...loaders][0]?.();
     else answers.delete(key);
   }

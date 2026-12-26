@@ -14,6 +14,7 @@ import { setting } from '../app/setting';
 import { put, refresh, useLoad } from '../app/useLoad';
 import { go, replace, to } from '../app/useRoute';
 import { fail, say } from '../app/toast';
+import { useRelated } from './useRelated';
 
 /** What every tab gets. `context` is null until it is loaded, and when that failed. */
 export interface TabProps {
@@ -30,10 +31,7 @@ const keyOf = (id: string) => `stash/${id}`;
 export function useStash(route: StashRoute) {
   const { id } = route;
   const { data: stash, error, reload } = useLoad(keyOf(id), () => api.getStash(id));
-  // The same key as the list beside the map.
-  const around = useLoad(stash ? `${keyOf(stash.id)}/related` : null, () =>
-    api.getRelated(stash!.id),
-  );
+  const around = useRelated(stash?.id);
 
   // A short id becomes the full one, and the answer goes with it.
   const full = stash?.id;
@@ -63,7 +61,9 @@ export function useStash(route: StashRoute) {
     stash: gone ? undefined : stash,
     context: around.data ?? null,
     /** Nothing more will come: the band needs no place. */
-    alone: !!around.error && !around.data,
+    alone: around.data
+      ? around.data.total === 0 && around.data.ready !== false && !around.waited
+      : !!around.error,
     error,
     gone,
     /** A short id that fits several stashes. */
@@ -112,7 +112,7 @@ export async function remove(stash: Stash): Promise<void> {
   try {
     await api.deleteStash(stash.id);
     forgetRecentView(stash.id);
-    refresh();
+    refresh('', keyOf(stash.id));
     say(`Deleted ${titleOf(stash)}`);
     // Back would lead to a page that is gone.
     go(to.start(), { instead: true });

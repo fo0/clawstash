@@ -97,7 +97,7 @@ beforeEach(() => {
   mocked.getBackupSettings.mockResolvedValue({ unhealthy: false } as never);
   mocked.getBuildVersion.mockResolvedValue({ update_available: false, latest: null } as never);
   mocked.getOverview.mockImplementation(async () => structuredClone(store));
-  mocked.getRelated.mockResolvedValue({ related: [] } as never);
+  mocked.getRelated.mockResolvedValue({ ready: true, related: [] } as never);
   mocked.setSeen.mockResolvedValue({ previous: SINCE } as never);
 });
 afterEach(() => {
@@ -146,7 +146,10 @@ describe('the map', () => {
   });
 
   it('says why stashes belong together, with the reasons of the server', async () => {
-    mocked.getRelated.mockResolvedValue({ related: [tie('m0', 'both on tape')] } as never);
+    mocked.getRelated.mockResolvedValue({
+      ready: true,
+      related: [tie('m0', 'both on tape')],
+    } as never);
     await open();
     point(sign('m7'));
     await waitFor(() => expect(wordsOf('m0')).toContain('both on tape'));
@@ -277,7 +280,7 @@ describe('the list of the phone', () => {
 
   it('opens a stash with one tap and unfolds what belongs to it', async () => {
     const related = Array.from({ length: 12 }, (_, n) => tie(`t${n}`, 'both on caddy'));
-    mocked.getRelated.mockResolvedValue({ related } as never);
+    mocked.getRelated.mockResolvedValue({ ready: true, related } as never);
     await open();
     const more = await screen.findByRole('button', { name: 'What belongs to Caddy' });
     fireEvent.click(more);

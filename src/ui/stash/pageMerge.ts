@@ -22,6 +22,9 @@ export interface Spot {
 }
 export interface Work {
   spots: Spot[];
+  /** Both texts in lines. */
+  before: readonly string[];
+  after: readonly string[];
   /** Where each old line that stayed stands now. */
   stayed: ReadonlyMap<number, number>;
   kept: ReadonlySet<number>;
@@ -41,9 +44,22 @@ function note(work: Work, el: Element, old: Span | null, now: Span | null): void
   cover(work.now, now);
 }
 
+/** Says of a block to who cannot see its colour what `ins` and `del` say of a word. */
+function say(el: Element, tag: 'ins' | 'del'): void {
+  // Around the code they would take its copy button out of use.
+  if (isCode(el)) return el.setAttribute('role', tag === 'ins' ? 'insertion' : 'deletion');
+  if (!isText(el)) return [...el.children].forEach((it) => say(it, tag));
+  if (!el.textContent?.trim() && !el.querySelector('img, input')) return;
+  const box = document.createElement(tag);
+  box.className = 'sv-said';
+  while (el.firstChild) box.append(el.firstChild);
+  el.append(box);
+}
+
 function came(work: Work, el: Element): void {
   note(work, el, null, spanOf(el));
   el.classList.add('in-new');
+  say(el, 'ins');
 }
 
 /** Puts an old element where it stood; nothing in it can be jumped to. */
@@ -51,6 +67,7 @@ function went(work: Work, el: Element, box: Element, before: Element | null): vo
   note(work, el, spanOf(el), null);
   el.classList.add('sv-gone');
   for (const it of [el, ...el.querySelectorAll('[id]')]) it.removeAttribute('id');
+  say(el, 'del');
   box.insertBefore(el, before);
 }
 
@@ -83,6 +100,25 @@ function mergeRow(work: Work, old: HTMLTableRowElement, now: HTMLTableRowElement
   else note(work, now, from, to);
 }
 
+/**
+ * The fences around code are no lines of it. One that closes is seen by what
+ * ends there. One that opens says the language, which nobody sees, so it counts
+ * as seen only where it is the same: "1. ```yaml" and "2. ```yaml" are.
+ */
+function coverFences(work: Work, old: Span | null, now: Span | null): void {
+  const fence = (lines: readonly string[], line = 0) =>
+    /(?:`{3}|~{3}).*/.exec(lines[line - 1] ?? '');
+  const [was, is] = [fence(work.before, old?.[0]), fence(work.after, now?.[0])];
+  if (was && was[0].trim() === is?.[0].trim()) {
+    work.old.add(old![0]);
+    work.now.add(now![0]);
+  }
+  const closes = (lines: readonly string[], line = 0) =>
+    /^[\s>]*(?:`{3,}|~{3,})\s*$/.test(lines[line - 1] ?? '');
+  if (closes(work.before, old?.[1])) work.old.add(old![1]);
+  if (closes(work.after, now?.[1])) work.now.add(now![1]);
+}
+
 /** Code line by line, as plain text: the lines that went struck above those that came. */
 function mergeCode(work: Work, old: Element, now: Element): void {
   const linesOf = (el: Element) =>
@@ -94,11 +130,13 @@ function mergeCode(work: Work, old: Element, now: Element): void {
   const row = (text: string, tone: string) => {
     const el = document.createElement('span');
     el.className = `in-row ${tone}`;
-    if (tone === 'sv-gone' && text.trim()) {
+    const tag = tone === 'sv-gone' ? 'del' : tone === 'in-new' ? 'ins' : '';
+    if (tag && text.trim()) {
       // The line through it starts where its text does.
-      const del = document.createElement('del');
-      del.textContent = text.trimStart();
-      el.append(text.slice(0, -del.textContent.length), del, '\n');
+      const words = document.createElement(tag);
+      if (tag === 'ins') words.className = 'sv-said';
+      words.textContent = text.trimStart();
+      el.append(text.slice(0, -words.textContent.length), words, '\n');
     } else el.append(`${text}\n`);
     return el;
   };
@@ -122,13 +160,7 @@ function mergeCode(work: Work, old: Element, now: Element): void {
     note(work, (olds[0] ?? news[0])!, span(old, from, less), span(now, to, plus));
     at = to + plus;
   });
-  // The fence is no line of the code, but what a new one did to it is seen.
-  for (const [set, el] of [
-    [work.old, old],
-    [work.now, now],
-  ] as const) {
-    spanOf(el)?.forEach((line) => set.add(line));
-  }
+  coverFences(work, spanOf(old), spanOf(now));
   const end = Math.min(b.length, at + AROUND);
   same(at, end);
   if (b.length - end > 1) code.append(row(unchanged(b.length - end), 'sv-gap'));

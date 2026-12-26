@@ -7,7 +7,7 @@ import type { AccessLogEntry, Stash } from '../../../types';
 import App from '../../app/App';
 import { dismiss, getNotices } from '../../app/toast';
 import { forgetAll } from '../../app/useLoad';
-import { forgetPlaces } from '../place';
+import { dropPlace } from '../place';
 
 vi.mock('../../../api', async (original) => {
   const real = await original<typeof import('../../../api')>();
@@ -88,7 +88,7 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   forgetAll();
-  forgetPlaces();
+  dropPlace(ID);
   stash = {
     id: ID,
     name: 'caddy',
@@ -105,6 +105,7 @@ beforeEach(() => {
     files: [file('caddy.yml', 'one: 1\ntwo: 2\nthree: 3\n'), file('blob.bin', 'AAEC', 'base64')],
   };
   context = {
+    ready: true,
     related: [
       tie('keycloak', { changed: true }),
       tie('nginx', { ended: true }),
@@ -312,6 +313,31 @@ describe('Details, to change', () => {
     fireEvent.click(tabs.getByRole('link', { name: 'Details' }));
     await waitFor(() => expect(field('Description').value).toBe('Typed'));
   });
+});
+
+it('sets a text from right to left by itself, whatever stands around it', async () => {
+  const own = (text: string) =>
+    [...document.querySelectorAll('.sp-page *')]
+      .filter((it) =>
+        [...it.childNodes].some((node) => node.nodeType === 3 && node.nodeValue?.includes(text)),
+      )
+      .map((it) => !!it.closest('[dir="auto"], bdi'));
+  const check = (...texts: string[]) => {
+    for (const text of texts) {
+      expect(own(text).length, text).toBeGreaterThan(0);
+      expect(own(text).every(Boolean), text).toBe(true);
+    }
+  };
+  stash.state = 'פועל';
+  stash.tags = ['תגית'];
+  stash.metadata = { מפתח: 'ערך' };
+  stash.files[0]!.filename = 'קובץ.yml';
+  context.related = [tie('שרת', { state: 'רץ' })];
+  await open('details');
+  await waitFor(() => check('פועל', 'תגית', 'מפתח', 'ערך', 'קובץ.yml', 'שרת'));
+  cleanup();
+  await open('belongs');
+  await waitFor(() => check('שרת', 'רץ'));
 });
 
 describe('Belongs', () => {

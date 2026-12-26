@@ -148,6 +148,17 @@ describe('the board', () => {
 });
 
 describe('tokens', () => {
+  it('takes no focus when the page is opened, and gives it on when its place is gone', async () => {
+    await open('/settings/tokens');
+    const add = await screen.findByRole('button', { name: 'New token' });
+    await waitFor(() => expect(row('nightly')).toBeTruthy());
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.click(add);
+    screen.getByLabelText('Label').focus();
+    fireEvent.click(button('Cancel'));
+    await waitFor(() => expect(document.activeElement).toBe(button('New token')));
+  });
+
   it('creates one and shows its value once', async () => {
     await open('/settings/tokens');
     fireEvent.click(await screen.findByRole('button', { name: 'New token' }));

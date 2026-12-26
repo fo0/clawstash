@@ -28,41 +28,92 @@ export function isUnsafeUrl(value: string): boolean {
 }
 
 /**
+ * Elements a page may hold. Any other tag goes and what is in it stays, as a
+ * browser shows a tag it does not know: `Use <name> here` reads the same. A
+ * list of what is allowed, so that an element browsers learn tomorrow is not
+ * in the hands of a stored text the day after.
+ */
+const KNOWN = new Set(
+  (
+    'a abbr acronym address area article aside audio b bdi bdo big blockquote br button canvas ' +
+    'caption center cite code col colgroup data datalist dd del details dfn dialog dir div dl dt ' +
+    'em fieldset figcaption figure font footer h1 h2 h3 h4 h5 h6 header hgroup hr i img input ins ' +
+    'kbd label legend li listing main map mark marquee menu meter nav nobr ol optgroup option ' +
+    'output p picture pre progress q rb rp rt rtc ruby s samp search section select small source ' +
+    'span strike strong sub summary sup table tbody td tfoot th thead time tr track tt u ul var ' +
+    'video wbr'
+  ).split(' '),
+);
+
+/**
+ * Removed with everything in them: they run or load something, or the browser
+ * shows nothing of their content. SVG and MathML follow parser rules of their
+ * own, the way into mutation XSS; the SMIL elements could rewrite an `href`
+ * after it was checked. Markdown never emits any of these.
+ */
+const GONE =
+  'script, style, iframe, object, embed, form, link, base, meta, noscript, noembed, noframes, title, ' +
+  'svg, math, animate, animatetransform, animatemotion, set, foreignobject, template';
+
+/**
+ * The parser reads what is in these as text up to their end tag, and the first
+ * two are written back without escaping. A node that gets in there afterwards
+ * comes out as markup, whoever put it there. What they show stays as text.
+ */
+const AS_TEXT = new Map([
+  ['xmp', 'pre'],
+  ['plaintext', 'pre'],
+  ['textarea', 'code'],
+]);
+
+const URL_ATTRS = new Set([
+  'href',
+  'src',
+  'xlink:href',
+  'action',
+  'formaction',
+  'poster',
+  'background',
+]);
+
+/**
+ * Markup as the page will read it, in a document where nothing loads and no
+ * script runs. Its `body` is taken before the markup is in: an `<img name="body">`
+ * takes the place of `document.body`.
+ */
+export function readHtml(html: string): HTMLElement {
+  const { body } = document.implementation.createHTMLDocument('');
+  body.innerHTML = html;
+  return body;
+}
+
+/**
  * Strip dangerous elements + attributes from arbitrary HTML.
  *
- * The one sanitiser of rendered Markdown (`src/ui/content/markdown.ts`).
+ * The one sanitiser of rendered Markdown (`src/ui/content/markdown.ts`). What
+ * it returns holds no comment and no element whose content is read as raw
+ * text: all text in it is escaped, so moving its nodes cannot make markup.
  */
 export function sanitizeHtml(html: string): string {
-  const doc = new DOMParser().parseFromString(html, 'text/html');
-  doc
-    .querySelectorAll('script,style,iframe,object,embed,form,link,base,meta,noscript')
-    .forEach((el) => el.remove());
-  // Strip SVG/MathML foreign content + SMIL animation elements. Markdown never
-  // legitimately emits these, and they are the vector for mutation-XSS and the
-  // SMIL `<animate attributeName=href values="javascript:...">` bypass of the
-  // href/on* checks below. Match on lowercased tagName so case-sensitive SVG
-  // element names (animateTransform, foreignObject) are caught regardless of case.
-  const FOREIGN_ELEMENTS = new Set([
-    'svg',
-    'math',
-    'animate',
-    'animatetransform',
-    'animatemotion',
-    'set',
-    'foreignobject',
-    'template',
-  ]);
-  const URL_ATTRS = new Set([
-    'href',
-    'src',
-    'xlink:href',
-    'action',
-    'formaction',
-    'poster',
-    'background',
-  ]);
-  doc.querySelectorAll('*').forEach((el) => {
-    if (FOREIGN_ELEMENTS.has(el.tagName.toLowerCase())) {
+  const body = readHtml(html);
+  // Not `el.remove()`: a field named "remove" takes the place of that of its form.
+  body.querySelectorAll(GONE).forEach((el) => Element.prototype.remove.call(el));
+  const comments: Node[] = [];
+  const walk = document.createTreeWalker(body, NodeFilter.SHOW_COMMENT);
+  while (walk.nextNode()) comments.push(walk.currentNode);
+  comments.forEach((it) => it.parentNode!.removeChild(it));
+
+  body.querySelectorAll('*').forEach((el) => {
+    const tag = el.tagName.toLowerCase();
+    const plain = AS_TEXT.get(tag);
+    if (plain) {
+      const shown = document.createElement(plain);
+      shown.textContent = el.textContent;
+      el.replaceWith(shown);
+      return;
+    }
+    if (!KNOWN.has(tag)) {
+      while (el.firstChild) el.before(el.firstChild);
       el.remove();
       return;
     }
@@ -113,7 +164,7 @@ export function sanitizeHtml(html: string): string {
       // `name` covers both. Nothing navigates to or styles an <img> by `name`;
       // `<a name>` (the legacy fragment target) is not a document named
       // property and is left alone.
-      const isClobberingName = lowerName === 'name' && el.tagName.toLowerCase() === 'img';
+      const isClobberingName = lowerName === 'name' && tag === 'img';
       if (
         isEventHandler ||
         isStyleAttr ||
@@ -155,7 +206,7 @@ export function sanitizeHtml(html: string): string {
     // already carry them is byte-identical. A `rel` value crafted to break out
     // of the attribute cannot: the tokens are re-serialised by the DOM, which
     // escapes `"` — covered by the `preserves existing rel tokens` case.
-    if (el.tagName.toLowerCase() === 'a' && el.hasAttribute('target')) {
+    if (tag === 'a' && el.hasAttribute('target')) {
       const target = (el.getAttribute('target') || '').trim().toLowerCase();
       if (target !== '' && target !== '_self') {
         const rel = new Set((el.getAttribute('rel') || '').split(/\s+/).filter(Boolean));
@@ -165,5 +216,5 @@ export function sanitizeHtml(html: string): string {
       }
     }
   });
-  return doc.body.innerHTML;
+  return body.innerHTML;
 }

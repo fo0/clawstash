@@ -46,6 +46,11 @@
 .sd-other.dim > :is(small, .sd-says) {
   color: var(--t-faint);
 }
+.sd-building {
+  padding: 12px;
+  color: var(--t-faint);
+  font-size: 13px;
+}
 /* Changed since "seen until": the white field, as in the band and on the map. */
 .sd-other.hot {
   background: var(--t-ink);

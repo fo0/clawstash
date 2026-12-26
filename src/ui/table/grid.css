@@ -55,6 +55,8 @@
   background: var(--t-raise2);
 }
 .tb-row.on > td {
+  /* The faint one is too weak on this ground. */
+  --t-faint: var(--t-muted);
   background: var(--t-raise3);
 }
 /* Rows that are not here yet: their lines are. */

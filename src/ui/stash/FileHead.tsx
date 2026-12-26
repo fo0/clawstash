@@ -14,7 +14,7 @@ export function FileHead({ id, file }: { id: string; file: StashFile }) {
   const text = !isBinaryFile(file);
   return (
     <header className="sp-file-head">
-      <b className="t-cut" title={name}>
+      <b className="t-cut" dir="auto" title={name}>
         {name}
       </b>
       <span className="t-icons">

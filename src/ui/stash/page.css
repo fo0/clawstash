@@ -187,3 +187,64 @@
     height: 44px;
   }
 }
+
+/* === Its foot: pages, sections, what is done here === */
+.sp-foot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 12px 0 10px;
+}
+.sp-pager {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.sp-pager > b {
+  min-width: 46px;
+  font-size: 13.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+.sp-where {
+  min-width: 0;
+  max-width: 420px;
+  padding: 0 10px;
+}
+.sp-sections {
+  max-width: min(440px, calc(100vw - 16px));
+}
+.sp-level-0 {
+  font-weight: 700;
+}
+.sp-level-2 {
+  padding-left: 24px;
+}
+.sp-level-3 {
+  padding-left: 38px;
+}
+
+/* A line in the menu that is no item. */
+.sp-menu-note {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 10px 4px;
+  color: var(--t-faint);
+  font-size: 12.5px;
+}
+
+@container app (width < 700px) {
+  .sp-foot {
+    height: 56px;
+    padding: 0 6px;
+    border-top: 1px solid var(--t-line2);
+  }
+  .sp-where {
+    font-size: 14.5px;
+  }
+}

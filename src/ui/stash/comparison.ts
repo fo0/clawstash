@@ -127,7 +127,9 @@ export function pairsOf(old: StashVersion, now: StashVersion): Pair[] {
 }
 
 const closed = (text: string) => text === '' || text.endsWith('\n');
-const whole = (file: VersionFile | undefined) => linesOf((file?.content ?? '').replace(/\n$/, ''));
+/** A break ends a line: a text of nothing else is one empty line. */
+const whole = ({ content }: VersionFile) =>
+  linesOf(content).slice(0, content.endsWith('\n') ? -1 : undefined);
 const plain = (text: string) => text.replaceAll('\r\n', '\n');
 
 /** Null when the file is the same on both sides. */
@@ -144,7 +146,7 @@ export function changeOf({ old, now }: Pair): FileChange | null {
       binary = describeBinaryChange(diffBinaryFile(name, old, now));
     }
   } else if (old?.content !== now?.content) {
-    [before, after] = [whole(old), whole(now)];
+    [before, after] = [old ? whole(old) : [], now ? whole(now) : []];
     if (old && now && plain(old.content) === plain(now.content)) {
       facts.push('only other line breaks');
     } else {
@@ -214,31 +216,34 @@ export const sizeOf = (version: StashVersion): number =>
 const AROUND = 3;
 
 /** Whether the copied diff has something to say about a file. */
-export const hasPatch = ({ was, before, after, binary }: FileChange): boolean =>
-  !!was || !!binary || before.length + after.length > 0;
+export const hasPatch = ({ kind, was, before, after, binary }: FileChange): boolean =>
+  kind !== 'changed' || !!was || !!binary || before.length + after.length > 0;
+
+const NO_END = '\n\\ No newline at end of file';
+/** The lines as a diff compares them: one without a break at its end is another line. */
+const endedOf = (lines: string[], open: boolean) =>
+  open ? lines.map((line, i) => (i === lines.length - 1 ? line + NO_END : line)) : lines;
+/** `git` ends a bare name at the first quote. */
+const named = (path: string) => (/["\\\p{Cc}]/u.test(path) ? JSON.stringify(path) : path);
 
 /** One file as a unified diff, which `git apply` and every viewer reads. */
 export function patchOf(change: FileChange): string {
-  const { name, was, kind, before, after, binary, open } = change;
-  let { blocks } = change;
-  // Only line breaks differ: every line goes and comes again.
-  if (blocks.length === 0 && before.length > 0) {
-    blocks = [{ from: 0, less: before.length, to: 0, plus: after.length }];
-  }
-  const from = kind === 'new' ? '/dev/null' : `a/${was || name}`;
-  const to = kind === 'gone' ? '/dev/null' : `b/${name}`;
-  const head = [`diff --git a/${was || name} b/${name}`];
+  const { name, was, kind, binary, open } = change;
+  const [before, after] = [endedOf(change.before, open.old), endedOf(change.after, open.now)];
+  // Those on the screen leave out line breaks.
+  const known = change.blocks.length > 0 && !open.old && !open.now;
+  const blocks = known ? change.blocks : blocksOf(before, after);
+  const [a, b] = [named(`a/${was || name}`), named(`b/${name}`)];
+  const from = kind === 'new' ? '/dev/null' : a;
+  const to = kind === 'gone' ? '/dev/null' : b;
+  const head = [`diff --git ${a} ${b}`];
   if (kind === 'new') head.push('new file mode 100644');
   if (kind === 'gone') head.push('deleted file mode 100644');
-  if (was) head.push(`rename from ${was}`, `rename to ${name}`);
+  if (was) head.push(`rename from ${named(was)}`, `rename to ${named(name)}`);
   if (binary) head.push(`Binary files ${from} and ${to} differ`);
   if (binary || blocks.length === 0) return `${head.join('\n')}\n`;
   const out = [...head, `--- ${from}`, `+++ ${to}`];
 
-  const put = (sign: string, lines: string[], at: number, last: boolean) => {
-    out.push(`${sign}${lines[at]}`);
-    if (last && at === lines.length - 1) out.push('\\ No newline at end of file');
-  };
   for (let first = 0; first < blocks.length;) {
     let last = first;
     const endOf = (at: number) => blocks[at]!.to + blocks[at]!.plus;
@@ -252,12 +257,15 @@ export function patchOf(change: FileChange): string {
     const range = (at: number, n: number) => `${n === 0 ? at : at + 1},${n}`;
     out.push(`@@ -${range(start + shift, olds)} +${range(start, news)} @@`);
     let at = start;
-    for (const block of group) {
-      for (; at < block.to; at++) put(' ', after, at, open.now);
-      for (let i = 0; i < block.less; i++) put('-', before, block.from + i, open.old);
-      for (; at < block.to + block.plus; at++) put('+', after, at, open.now);
+    const same = (until: number) => {
+      while (at < until) out.push(` ${after[at++]}`);
+    };
+    for (const { from, less, to, plus } of group) {
+      same(to);
+      for (const line of before.slice(from, from + less)) out.push(`-${line}`);
+      while (at < to + plus) out.push(`+${after[at++]}`);
     }
-    for (; at < end; at++) put(' ', after, at, open.now);
+    same(end);
     first = last + 1;
   }
   return `${out.join('\n')}\n`;

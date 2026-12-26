@@ -136,9 +136,7 @@ export function StashScreen({ route }: { route: StashRoute }) {
           )}
         </div>
       </FrameContext>
-      {banded && (!context || context.total > 0) && (
-        <Band context={context} onMore={() => show('belongs')} />
-      )}
+      {banded && <Band context={context} onMore={() => show('belongs')} />}
     </Screen>
   );
 }

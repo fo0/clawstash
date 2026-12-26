@@ -123,6 +123,17 @@ describe('useLoad', () => {
     expect(hook.result.current.data).toBe('of b');
   });
 
+  it('asks for nothing that was deleted, but for the rest', async () => {
+    const [gone, other] = [calls(), calls()];
+    load('stash/a/related', gone.fetcher);
+    load('tags', other.fetcher);
+    await act(async () => gone.answers[0]!.give('old'));
+    await act(async () => other.answers[0]!.give('old'));
+    act(() => refresh('', 'stash/a'));
+    expect(gone.fetcher).toHaveBeenCalledTimes(1);
+    expect(other.fetcher).toHaveBeenCalledTimes(2);
+  });
+
   it('forgets the oldest of more than 30, never what is on the screen', async () => {
     const { fetcher, answers } = calls();
     const { result } = load('shown', fetcher);

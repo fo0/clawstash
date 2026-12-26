@@ -1,14 +1,13 @@
 import { useState } from 'react';
-import { api } from '../../api';
 import type { Overview } from '../../knowledge-types';
 import { Link } from '../app/Link';
 import { getHere } from '../app/nav';
 import { to } from '../app/route';
-import { useLoad } from '../app/useLoad';
 import { Drop } from '../shared/Drop';
 import { Icon } from '../shared/icons';
 import { Values } from '../shared/Values';
 import { ago, full, useMinute } from '../shared/when';
+import { useRelated } from '../stash/useRelated';
 import type { MapData, SignData, Small } from './model';
 import { placeOf, REST } from './ways';
 
@@ -26,11 +25,13 @@ let lastOpen = '';
 
 /** What belongs to a stash, with the reason, under its row. */
 function Ties({ id }: { id: string }) {
-  const { data, error } = useLoad(`stash/${id}/related`, () => api.getRelated(id));
+  const { data, error } = useRelated(id);
   const [all, setAll] = useState(false);
   if (!data) return error ? <p className="mp-tie">{error.message}</p> : null;
-  const { related } = data;
-  if (related.length === 0) return <p className="mp-tie">Nothing belongs to it</p>;
+  const { related, ready } = data;
+  if (related.length === 0) {
+    return <p className="mp-tie">{ready ? 'Nothing belongs to it' : 'Still being built'}</p>;
+  }
   const shown = all || related.length <= FOLD_FROM ? related : related.slice(0, FOLD_TO);
   return (
     <>

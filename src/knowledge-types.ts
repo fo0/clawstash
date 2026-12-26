@@ -56,9 +56,9 @@ export interface StashContext {
   /**
    * False while the index is being built after an update or import, of the store
    * or of this stash. Then `related` and `belongs` may lack something: an empty
-   * list does not mean that nothing belongs to the stash. The server always sends it.
+   * list does not mean that nothing belongs to the stash.
    */
-  ready?: boolean;
+  ready: boolean;
   related: Tie[];
   /** Number of ties before `related` was cut. */
   total: number;
