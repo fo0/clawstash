@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { ZipArchive } from 'archiver';
 import { getDb } from '@/server/singleton';
 import { checkAdmin, getRequestInfo } from '@/app/api/_helpers';
+import { LINKS_FILE, PLACES_FILE } from '@/server/import-knowledge';
 import { quoteLogValue } from '@/server/log-sanitize';
 import { formatExportTimestamp } from '@/utils/format';
 
@@ -68,6 +69,8 @@ export async function GET(req: NextRequest) {
         archive.append(JSON.stringify(data.stash_version_files, null, 2), {
           name: 'stash_version_files.json',
         });
+        archive.append(JSON.stringify(data.stash_links, null, 2), { name: LINKS_FILE });
+        archive.append(JSON.stringify(data.map_places, null, 2), { name: PLACES_FILE });
         archive.append(JSON.stringify({ exportedAt: exportedAt.toISOString(), version: '1.0' }), {
           name: 'manifest.json',
         });

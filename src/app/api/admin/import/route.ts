@@ -2,6 +2,13 @@ import { NextRequest, NextResponse } from 'next/server';
 import AdmZip from 'adm-zip';
 import { getDb } from '@/server/singleton';
 import { checkAdmin, getRequestInfo } from '@/app/api/_helpers';
+import {
+  LINKS_FILE,
+  MAX_KNOWLEDGE_FILE_SIZE,
+  PLACES_FILE,
+  checkLinkRows,
+  checkPlaceRows,
+} from '@/server/import-knowledge';
 import { sanitizeLogValue, quoteLogValue } from '@/server/log-sanitize';
 import {
   MAX_IMPORT_SIZE,
@@ -78,9 +85,15 @@ export async function POST(req: NextRequest) {
     // declared uncompressed size from the central directory.
     let inflatedBytes = 0;
 
-    const readJson = (name: string): Record<string, unknown>[] => {
+    const readJson = (
+      name: string,
+      maxSize = MAX_IMPORT_UNCOMPRESSED_SIZE,
+    ): Record<string, unknown>[] => {
       const entry = entries.find((e) => e.entryName === name);
       if (!entry) return [];
+      if (entry.header.size > maxSize) {
+        throw new Error(`Uncompressed ${name} exceeds the ${maxSize}-byte limit`);
+      }
       inflatedBytes += entry.header.size;
       if (inflatedBytes > MAX_IMPORT_UNCOMPRESSED_SIZE) {
         throw new Error(
@@ -98,6 +111,9 @@ export async function POST(req: NextRequest) {
     const stash_files = readJson('stash_files.json');
     const stash_versions = readJson('stash_versions.json');
     const stash_version_files = readJson('stash_version_files.json');
+    // Both absent from exports of older servers; a missing file reads as empty.
+    const linkRows = readJson(LINKS_FILE, MAX_KNOWLEDGE_FILE_SIZE);
+    const placeRows = readJson(PLACES_FILE, MAX_KNOWLEDGE_FILE_SIZE);
 
     if (stashes.length === 0) {
       return NextResponse.json({ error: 'No stash data found in ZIP file' }, { status: 400 });
@@ -147,22 +163,35 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Links and map places are extras: a row that cannot be kept is skipped and
+    // counted, it does not fail the restore.
+    const stashIds = new Set(stashes.map((s) => s.id));
+    const links = checkLinkRows(linkRows, stashIds);
+    const places = checkPlaceRows(placeRows, stashIds);
+
     const { ip, userAgent } = getRequestInfo(req);
     const result = getDb().importAllData({
       stashes,
       stash_files,
       stash_versions,
       stash_version_files,
+      stash_links: links.rows,
+      map_places: places.rows,
     });
     // ip/ua are attacker-influenced headers — quoteLogValue strips CR/LF and
     // other control chars (so they cannot forge extra [audit] lines) AND quotes
     // the value so printable text containing "[audit] ..." cannot be mistaken
     // for a separate field by an unanchored grep (#121).
     console.log(
-      `[audit] admin import: timestamp=${new Date().toISOString()} ip=${quoteLogValue(ip)} ua=${quoteLogValue(userAgent)} stashes=${result.stashes} files=${result.files}`,
+      `[audit] admin import: timestamp=${new Date().toISOString()} ip=${quoteLogValue(ip)} ua=${quoteLogValue(userAgent)} stashes=${result.stashes} files=${result.files} skipped_links=${links.skipped} skipped_places=${places.skipped}`,
     );
     // Standard admin POST response shape: { success: true, message, ... }.
-    return NextResponse.json({ success: true, message: 'Import successful', imported: result });
+    const skipped = { links: links.skipped, places: places.skipped };
+    return NextResponse.json({
+      success: true,
+      message: 'Import successful',
+      imported: { ...result, links: links.rows.length, places: places.rows.length, skipped },
+    });
   } catch (err) {
     // The error text is attacker-influenced: V8 `JSON.parse` failures embed
     // snippets of the uploaded ZIP's content, and our own `Expected … to

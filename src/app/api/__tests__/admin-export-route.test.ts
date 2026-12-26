@@ -37,7 +37,9 @@ describe('GET /api/admin/export', () => {
     const names = zip.getEntries().map((e) => e.entryName);
     expect(names.sort()).toEqual([
       'manifest.json',
+      'map_places.json',
       'stash_files.json',
+      'stash_links.json',
       'stash_version_files.json',
       'stash_versions.json',
       'stashes.json',

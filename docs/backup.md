@@ -56,6 +56,8 @@ stashes/
 
 `stash.json` lists each file with `filename`, `language`, `sort_order`, `size`, `attachment` and `encoding`; for a base64 file `size` is the decoded byte count, and the file under `files/` is the binary itself (uploaded as a Git blob), not its base64 text.
 
+A stash that links to others also carries `links` in `stash.json`, a list of `{ "to": "<stash-id>", "as": "part_of" | "see" | "replaces" }` sorted by `to`. The field is absent when there are none. Places on the map are not mirrored; they are in the [ZIP export](#zip-export-and-import).
+
 Commits are one per logical change with messages like `stash: create My Notes`, `stash: update My Notes`, `stash: delete My Notes`. The commit author is configurable.
 
 ## Triggers
@@ -66,7 +68,7 @@ Commits are one per logical change with messages like `stash: create My Notes`, 
 | **On change** | A debounced sync runs ~10 seconds after the last create / update / delete, so bursts coalesce into one run.     |
 | **Manual**    | "Back up all now" in Settings, "Back up now" per stash in the viewer, or `POST /api/backup/sync` (write scope). |
 
-Change detection is a SHA-256 content hash per stash — a sync with no changes performs **zero** GitHub API calls. A no-op update (same content, bumped version) does not produce a commit. Flipping a file's `attachment` flag or `encoding` counts as a change; per-file `updated_at` does not. Plain text files hash exactly as before those fields existed, so an upgrade does not re-push every stash.
+Change detection is a SHA-256 content hash per stash — a sync with no changes performs **zero** GitHub API calls. A no-op update (same content, bumped version) does not produce a commit. Flipping a file's `attachment` flag or `encoding` counts as a change; per-file `updated_at` does not. Plain text files hash exactly as before those fields existed, so an upgrade does not re-push every stash. The same holds for links: they count as a change, but a stash without any hashes as it always did.
 
 > The stdio MCP server (`npm run mcp`) runs in a separate process without the mutation hook; its changes are picked up by the web process's next scheduled or manual sync.
 
@@ -81,6 +83,26 @@ Change detection is a SHA-256 content hash per stash — a sync with no changes 
 - Per-stash status (idle / pending / syncing / error, last sync time, last commit SHA) in the **Activity** tab of **Settings → GitHub Backup** and as a status bar in the stash viewer.
 - A bounded sync log (last 500 entries) records every run — including skipped no-change runs — with trigger, result, and commit SHA: the **Sync Log** tab, or `GET /api/backup/log`.
 - A health indicator marks the backup unhealthy after 3 consecutive failed runs and as a red dot on the **Activity** tab.
+
+## ZIP export and import
+
+The other way to keep a copy: **Settings → Storage** downloads the whole store as a ZIP (`GET /api/admin/export`) and reads one back (`POST /api/admin/import`). Unlike the GitHub mirror it holds every version and can be restored.
+
+| File                       | Holds                                                        |
+| -------------------------- | ------------------------------------------------------------ |
+| `stashes.json`             | the stashes                                                  |
+| `stash_files.json`         | their files                                                  |
+| `stash_versions.json`      | older versions, each with the time it started (`started_at`) |
+| `stash_version_files.json` | the files of those versions                                  |
+| `stash_links.json`         | links between stashes that an agent has set                  |
+| `map_places.json`          | which stash stands in which cell of the map                  |
+| `manifest.json`            | time of the export and version of the format                 |
+
+An import **replaces** all stashes. A ZIP that cannot be read is refused and leaves the store as it was.
+
+`stash_links.json`, `map_places.json` and `started_at` are optional, so an export of an older server still imports. A link or place that cannot be kept is skipped instead of failing the import: an unknown stash, an unknown kind, a stash linked to itself, more than 20 links on one stash, a cell or stash placed twice. The answer counts them in `imported.skipped` (`{ "links": 0, "places": 0 }`). Either file may hold at most 64 MB of JSON.
+
+Not in the ZIP: tokens, sessions, the access log, the backup settings, and everything the server derives from the stashes itself.
 
 ## Security
 

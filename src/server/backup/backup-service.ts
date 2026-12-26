@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import type { LinkInput } from '../../knowledge-types';
 import type { BackupLogEntry, BackupTrigger, ClawStashDB, Stash } from '../db';
 import { decryptSecret, encryptSecret, redactSecrets } from './backup-crypto';
 import { GitHubApiError, GitHubClient, type TreeEntry } from './github-client';
@@ -183,7 +184,8 @@ export function isBackupConfigured(db: ClawStashDB): boolean {
  * `attachment` / `encoding` (#802) join a file's tuple only when they differ
  * from the defaults, so every pre-existing text file hashes exactly as before
  * (no mass re-sync after the upgrade) while flipping either flag still counts
- * as a change.
+ * as a change. The links of a stash join the same way, last and only when it
+ * has any; the names of their targets stay out, a rename there is no change here.
  */
 export function computeStashContentHash(stash: Stash): string {
   const payload = JSON.stringify({
@@ -197,8 +199,16 @@ export function computeStashContentHash(stash: Stash): string {
         ? [f.filename, f.language, f.content, f.attachment, f.encoding]
         : [f.filename, f.language, f.content],
     ),
+    ...linksField(stash),
   });
   return crypto.createHash('sha256').update(payload, 'utf8').digest('hex');
+}
+
+/** `{ links: [{ to, as }] }` in a fixed order, or nothing for a stash without links. */
+function linksField(stash: Stash): { links?: LinkInput[] } {
+  if (!stash.links?.length) return {};
+  const links = stash.links.map(({ to, as }) => ({ to, as }));
+  return { links: links.sort((a, b) => (a.to < b.to ? -1 : a.to > b.to ? 1 : 0)) };
 }
 
 export function normalizePathPrefix(prefix: string): string {
@@ -222,6 +232,7 @@ function buildStashEnvelope(stash: Stash): string {
     metadata: stash.metadata,
     version: stash.version,
     archived: stash.archived,
+    ...linksField(stash),
     created_at: stash.created_at,
     updated_at: stash.updated_at,
     files: stash.files.map((f) => ({

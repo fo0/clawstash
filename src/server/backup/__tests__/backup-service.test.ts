@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { ClawStashDB } from '../../db';
+import { ClawStashDB, type Stash } from '../../db';
 import {
   BACKUP_UNHEALTHY_THRESHOLD,
   DEFAULT_BACKUP_SETTINGS,
@@ -279,6 +279,88 @@ describe('runBackupSync — binary files (#802)', () => {
     const result = await runBackupSync(db, 'mutation');
     expect(result.status).toBe('success');
     expect(result.synced).toBe(1);
+  });
+});
+
+describe('runBackupSync — links between stashes (#860)', () => {
+  const file = (over: Partial<Stash['files'][number]>): Stash['files'][number] => ({
+    id: 'f1',
+    stash_id: 'aaaaaaaa-1111-4111-8111-111111111111',
+    filename: 'notes.md',
+    content: '# Proxy\n\nPort 443.\n',
+    language: 'markdown',
+    sort_order: 0,
+    attachment: false,
+    encoding: 'utf8',
+    updated_at: '2026-01-03T00:00:00.000Z',
+    ...over,
+  });
+  const PLAIN: Stash = {
+    id: 'aaaaaaaa-1111-4111-8111-111111111111',
+    name: 'Reverse proxy',
+    description: 'How the proxy is set up',
+    tags: ['caddy', 'proxy'],
+    metadata: { owner: 'ops' },
+    version: 3,
+    archived: false,
+    backup_enabled: true,
+    created_at: '2026-01-02T00:00:00.000Z',
+    updated_at: '2026-01-03T00:00:00.000Z',
+    files: [
+      file({}),
+      file({
+        id: 'f2',
+        filename: 'logo.bin',
+        content: 'QUJD',
+        language: '',
+        sort_order: 1,
+        attachment: true,
+        encoding: 'base64',
+      }),
+    ],
+  };
+  const LINKS: NonNullable<Stash['links']> = [
+    { to: 'bbbbbbbb-2222-4222-8222-222222222222', as: 'see', name: 'Login' },
+    { to: 'cccccccc-3333-4333-8333-333333333333', as: 'part_of', name: 'Server' },
+  ];
+
+  it('keeps the hash of a stash without links', () => {
+    // Taken before links existed. A different value here means that every
+    // install commits every stash again after its update.
+    const pinned = '19a0b2aec26dd6ed0038882fd8546f9028f1f8f738d160f3dc1a9106419e9ac1';
+    expect(computeStashContentHash(PLAIN)).toBe(pinned);
+    expect(computeStashContentHash({ ...PLAIN, links: [] })).toBe(pinned);
+  });
+
+  it('hashes links by target and kind, whatever their order or the name of the target', () => {
+    const hash = (links: Stash['links']) => computeStashContentHash({ ...PLAIN, links });
+    const linked = hash(LINKS);
+    expect(linked).not.toBe(hash([]));
+    expect(hash([...LINKS].reverse())).toBe(linked);
+    expect(hash(LINKS.map((l) => ({ ...l, name: 'Renamed' })))).toBe(linked);
+    expect(hash([{ ...LINKS[0], as: 'replaces' }, LINKS[1]])).not.toBe(linked);
+  });
+
+  it('commits a stash when its links change and writes them to stash.json', async () => {
+    configureBackup();
+    const files = [{ filename: 'a.md', content: 'x' }];
+    const target = db.createStash({ name: 'Login', files });
+    const stash = db.createStash({ name: 'Proxy', files });
+    const envelope = (id: string) =>
+      JSON.parse(fake.headPaths('main').get(`stashes/${id}/stash.json`)!);
+    await runBackupSync(db, 'manual');
+    expect(envelope(stash.id)).not.toHaveProperty('links');
+
+    db.updateStash(stash.id, { links: [{ to: target.id, as: 'see' }] });
+    expect((await runBackupSync(db, 'mutation')).synced).toBe(1);
+    expect(envelope(stash.id).links).toEqual([{ to: target.id, as: 'see' }]);
+    expect(envelope(target.id)).not.toHaveProperty('links');
+    expect((await runBackupSync(db, 'scheduled')).status).toBe('skipped');
+
+    // Deleting the target takes the link with it, so the stash commits once more.
+    db.deleteStash(target.id);
+    expect(await runBackupSync(db, 'mutation')).toMatchObject({ synced: 1, removed: 1 });
+    expect(envelope(stash.id)).not.toHaveProperty('links');
   });
 });
 
