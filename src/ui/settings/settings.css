@@ -1,0 +1,186 @@
+/* Settings, an open area: the strip of the others, the sheet, and forms. What only
+   backup, agents and storage need stands in areas.css. */
+/* === An open area: the others are the strip === */
+.se-open {
+  flex: 1;
+  display: flex;
+  gap: 4px;
+  min-height: 0;
+}
+.se-open[hidden] {
+  display: none;
+}
+.se-strip {
+  flex: 0 0 clamp(200px, 16%, 260px);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 2px 8px 8px 0;
+}
+.se-other {
+  flex: none;
+  padding: 8px 12px;
+  border-radius: var(--t-r);
+  color: var(--t-muted);
+  line-height: 19px;
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+.se-other > b {
+  display: block;
+  font-weight: 500;
+}
+.se-other > span {
+  display: block;
+  min-height: 17px;
+  overflow: hidden;
+  color: var(--t-faint);
+  font-size: 12.5px;
+  line-height: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.se-other:hover {
+  background: var(--t-raise);
+  color: var(--t-text);
+}
+.se-other.on {
+  background: var(--t-raise2);
+  color: var(--t-text);
+}
+.se-other.on > b {
+  font-weight: 600;
+}
+.se-other:is(.on, :hover) > span {
+  color: var(--t-muted);
+}
+.se-sheet {
+  flex: 1;
+  position: relative;
+  min-width: 0;
+  border-radius: var(--t-r);
+  background: var(--t-raise);
+}
+/* Stays in its corner while the page scrolls under it. */
+.se-sheet > .se-corner {
+  z-index: 1;
+}
+.se-sheet > .se-corner:not(:hover) {
+  background: var(--t-raise);
+}
+.se-page {
+  position: absolute;
+  inset: 0;
+  padding: 28px 48px 40px;
+}
+.se-column {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 1080px;
+  min-height: 100%;
+  margin: 0 auto;
+}
+.se-title {
+  font-size: 27px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.035em;
+}
+.se-sub {
+  min-height: 21px;
+  margin-top: -14px;
+  color: var(--t-muted);
+  font-size: 15px;
+}
+.se-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  justify-items: start;
+}
+.se-stack > ul,
+.se-stack > section {
+  width: 100%;
+}
+.se-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px 56px;
+  align-items: start;
+}
+.se-none {
+  color: var(--t-muted);
+}
+
+/* === Forms: a word, then its field === */
+.se-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  width: 100%;
+  max-width: 640px;
+}
+.se-form.se-box {
+  padding: 16px 18px;
+  border-radius: var(--t-r);
+  background: var(--t-raise2);
+}
+.se-form > :is(label, .se-row) {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+}
+.se-form > :is(label, .se-row) > span:first-child {
+  color: var(--t-muted);
+}
+.se-form .t-seg {
+  justify-self: start;
+}
+.se-of {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.se-of > .t-toggle {
+  padding: 0 6px 0 0;
+}
+
+@container app (width < 1100px) {
+  .se-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .se-page {
+    padding: 24px 32px 40px;
+  }
+}
+
+@container app (width < 700px) {
+  .se-strip {
+    display: none;
+  }
+  .se-sheet {
+    border-radius: 0;
+  }
+  .se-page {
+    padding: 18px 16px 40px;
+  }
+  .se-title {
+    padding-right: 48px;
+    font-size: 24px;
+  }
+  .se-form.se-box {
+    padding: 14px;
+  }
+  .se-form > :is(label, .se-row) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  /* Five terms in one row of 375 px. */
+  .se-form .t-seg-b {
+    padding: 0 8px;
+  }
+}

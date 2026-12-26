@@ -96,9 +96,15 @@ export function refresh(prefix = ''): void {
 export function onLoadError(listener: ((error: Error) => void) | null): void {
   onError = listener;
 }
+const forgetters = new Set<() => void>();
+/** For what a module keeps besides the answers: called when the reader signs out. */
+export function onForget(forget: () => void): void {
+  forgetters.add(forget);
+}
 /** Signed out: nothing of the last reader stays. */
 export function forgetAll(): void {
   answers.clear();
+  forgetters.forEach((forget) => forget());
   tell();
 }
 

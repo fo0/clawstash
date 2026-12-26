@@ -13,16 +13,39 @@ export interface Care {
   backup: string;
 }
 
+const sameUse = (a: TokenListItem, b: TokenListItem) =>
+  a.label === b.label && [...a.scopes].sort().join() === [...b.scopes].sort().join();
+const endAt = ({ expiresAt }: TokenListItem) =>
+  expiresAt === null ? Infinity : Date.parse(expiresAt);
+
+/**
+ * The tokens that end soon and still need somebody, the first one first: not
+ * one that has been renewed, which is a newer token with the same label and
+ * scopes that ends later. Settings marks the same ones.
+ */
+export function endingSoon(tokens: readonly TokenListItem[], now: number) {
+  return tokens
+    .flatMap((token) => {
+      const { expiresAt } = token;
+      const left = expiresAt ? daysLeft(expiresAt, now) : -1;
+      if (!expiresAt || left < 0 || left > SOON_DAYS) return [];
+      const renewed = tokens.some(
+        (it) =>
+          Date.parse(it.createdAt) > Date.parse(token.createdAt) &&
+          endAt(it) > endAt(token) &&
+          sameUse(it, token),
+      );
+      return renewed ? [] : [{ token, expiresAt, left }];
+    })
+    .sort((a, b) => a.left - b.left);
+}
+
 /** The token that ends first, if that is soon. Ended ones stand in Settings only. */
 export function tokenCare(tokens: readonly TokenListItem[], now: number): Care['token'] {
-  const [next] = tokens
-    .flatMap(({ label, expiresAt }) =>
-      expiresAt ? [{ label, expiresAt, left: daysLeft(expiresAt, now) }] : [],
-    )
-    .filter(({ left }) => left >= 0 && left <= SOON_DAYS)
-    .sort((a, b) => a.left - b.left);
+  const [next] = endingSoon(tokens, now);
   if (!next) return null;
-  const { label, expiresAt, left } = next;
+  const { expiresAt, left } = next;
+  const { label } = next.token;
   return {
     text: left === 0 ? 'Token ends today' : `Token ends in ${left} day${left === 1 ? '' : 's'}`,
     tip: `Token ${label} ends on ${day(expiresAt, now)}`,

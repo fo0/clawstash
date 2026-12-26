@@ -293,6 +293,12 @@
     .t-stepper {
       height: 44px;
     }
+    /* The frame is drawn over the buttons, so they have the full height. */
+    .t-seg {
+      border: 0;
+      outline: 1px solid var(--t-line);
+      outline-offset: -1px;
+    }
     .t-in {
       min-height: 44px;
       /* Below 16 px an iPhone zooms into the field. */
