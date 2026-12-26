@@ -9,7 +9,9 @@ import {
   runBackupSync,
   storeBackupToken,
   writeBackupSettings,
+  type BackupRunResult,
 } from '../backup-service';
+import { BackupScheduler } from '../backup-scheduler';
 import { resetEncryptionKeyCache } from '../backup-crypto';
 
 const TEST_TOKEN = `ghp_${'x'.repeat(36)}`;
@@ -358,9 +360,18 @@ describe('runBackupSync — links between stashes (#860)', () => {
     expect((await runBackupSync(db, 'scheduled')).status).toBe('skipped');
 
     // Deleting the target takes the link with it, so the stash commits once more.
+    // Through the scheduler, which decides what a run looks at.
+    let run: Promise<BackupRunResult> | undefined;
+    const scheduler = new BackupScheduler({
+      debounceMs: 0,
+      runner: (trigger, opts) => (run = runBackupSync(db, trigger, opts)),
+    });
+    scheduler.attach(db);
     db.deleteStash(target.id);
-    expect(await runBackupSync(db, 'mutation')).toMatchObject({ synced: 1, removed: 1 });
+    await vi.waitFor(() => expect(run).toBeDefined());
+    expect(await run).toMatchObject({ synced: 1, removed: 1 });
     expect(envelope(stash.id)).not.toHaveProperty('links');
+    scheduler.stop();
   });
 });
 

@@ -61,8 +61,9 @@ export function resolveStashVersionLimit(raw: string | undefined): number {
 
 /**
  * A stored row says when its version *ended* and who wrote the one after it.
- * So a version's own start and author stand in the row before it, except that
- * the row of version 1 carries its own creation.
+ * So a version's own start and author stand in the row before it. The row of
+ * version 1 is no such row: it usually carries its own creation, and only where
+ * the first update wrote it, the end of version 1.
  */
 function rowBeforeSql(alias: string, column: 'created_at' | 'created_by'): string {
   return `(SELECT p.${column} FROM stash_versions p WHERE p.stash_id = ${alias}.stash_id
@@ -76,7 +77,9 @@ function rowBeforeSql(alias: string, column: 'created_at' | 'created_by'): strin
  */
 export function versionStartSql(alias: string): string {
   return `COALESCE(${alias}.started_at,
-           CASE ${alias}.version WHEN 1 THEN ${alias}.created_at ELSE ${rowBeforeSql(alias, 'created_at')} END)`;
+           CASE ${alias}.version
+             WHEN 1 THEN (SELECT o.created_at FROM stashes o WHERE o.id = ${alias}.stash_id)
+             ELSE ${rowBeforeSql(alias, 'created_at')} END)`;
 }
 
 export class VersionStore {
@@ -228,7 +231,7 @@ export class VersionStore {
       .prepare(
         `SELECT source FROM access_log
          WHERE stash_id = @stashId AND (action = 'update' OR action LIKE 'restore_version:%')
-           AND timestamp >= @startedAt AND (@endedAt IS NULL OR timestamp <= @endedAt)
+           AND timestamp >= @startedAt AND (@endedAt IS NULL OR timestamp < @endedAt)
          ORDER BY timestamp LIMIT 1`,
       )
       .get({ stashId, startedAt, endedAt: endedAt ?? null }) as { source: string } | undefined;

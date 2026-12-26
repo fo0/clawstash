@@ -5,6 +5,11 @@ export function agentState(metadata: Metadata): string {
   return typeof metadata.state === 'string' ? metadata.state.trim() : '';
 }
 
+/** True when `metadata.state` is a user's own field of another type, not a state. */
+export function holdsOtherState(metadata: Metadata): boolean {
+  return metadata.state !== undefined && typeof metadata.state !== 'string';
+}
+
 /**
  * `metadata` with this state; `''` removes it. Returns the same object when no
  * state is given or it is the one already there, so callers can tell a change

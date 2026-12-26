@@ -183,3 +183,15 @@ export function requireScopeAuth(
 export function requireAdminAuth(db: ClawStashDB, req: NextRequest): AuthResult | null {
   return requireScopeAuth(db, req, 'admin');
 }
+
+/**
+ * Who calls, for the access log: the label of the API token; undefined for a
+ * session, open mode or a token without one.
+ *
+ * The label is the owner's own text. Apart from the token list it may only
+ * appear where the access log does. That is why `AuthResult` does not carry it:
+ * parts of that object go out to whoever holds a token.
+ */
+export function callerLabel(db: ClawStashDB, auth: AuthResult): string | undefined {
+  return (auth.tokenId && db.apiTokenLabel(auth.tokenId)) || undefined;
+}

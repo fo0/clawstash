@@ -172,7 +172,9 @@ describe('state and links beside content', () => {
     const proxy = create('Caddy', { metadata: { owner: 'ops' }, state: 'Runs on 1.' });
     watch();
     const links = [{ to: login, as: 'part_of' as const }];
-    const stash = db.updateStash(proxy, { files: [file('new')], state: 'Runs on 2.', links })!;
+    const input = { files: [file('new')], state: 'Runs on 2.', links };
+    const stash = db.updateStash(proxy, input, 'mcp')!;
+    expect(column('SELECT created_by FROM stash_links')).toEqual(['mcp']);
     expect(stash).toMatchObject({
       version: 2,
       state: 'Runs on 2.',
@@ -237,6 +239,63 @@ describe('state and links beside content', () => {
   });
 });
 
+describe('a state written while version 1 is live', () => {
+  it('is what a restore of version 1 brings back', () => {
+    const other = create('Keycloak', { state: 'Same start.' });
+    const id = create('Caddy', { metadata: { owner: 'ops' }, state: 'Same start.' });
+    const before = dumpWithout('stashes', 'stash_versions');
+    db.setStashNotes(id, { state: 'One.' });
+    expect(dumpWithout('stashes', 'stash_versions')).toEqual(before);
+    expect(db.getStashVersion(other, 1)!.metadata).toEqual({ state: 'Same start.' });
+
+    db.updateStash(id, { files: [file('two')], state: 'Two.' });
+    db.setStashNotes(id, { state: 'Two, later.' });
+    expect(db.getStashVersion(id, 1)!.metadata).toEqual({ owner: 'ops', state: 'One.' });
+    expect(db.restoreStashVersion(id, 1)!).toMatchObject({ version: 3, state: 'One.' });
+    expect(db.getStashVersion(id, 2)!.metadata).toEqual({ owner: 'ops', state: 'Two, later.' });
+  });
+});
+
+describe("a user's own metadata.state that is no text", () => {
+  const own = { state: { phase: 3 }, owner: 'ops' };
+
+  it('stays in the history when a state takes its place', () => {
+    const login = create('Keycloak');
+    const id = create('Caddy', { metadata: own });
+    watch();
+    const input = { state: 'Runs.', archived: true, links: [{ to: login, as: 'see' as const }] };
+    const { stash, changed } = db.setStashNotes(id, input, 'mcp')!;
+    // Its line in the access log tells who wrote version 2, so it is an update.
+    expect(changed).toBe('update');
+    expect(stash).toMatchObject({ version: 2, state: 'Runs.', archived: true });
+    expect(stash.metadata).toEqual({ state: 'Runs.', owner: 'ops' });
+    expect(db.getStashVersion(id, 1)!.metadata).toEqual(own);
+    expect(column('SELECT created_by FROM stash_links')).toEqual(['mcp']);
+    expect(events).toEqual([{ action: 'update', stashId: id, name: 'Caddy' }]);
+    expect(wrote).toHaveBeenCalledTimes(1);
+
+    expect(db.setStashNotes(id, { state: 'Moved.' })).toMatchObject({
+      changed: 'state',
+      stash: { version: 2 },
+    });
+  });
+
+  it('does so in a later version and through the other door as well', () => {
+    const id = create('Caddy');
+    db.updateStash(id, { metadata: own });
+    expect(db.updateStash(id, { state: 'Runs.' }, 'mcp')).toMatchObject({ version: 3 });
+    expect(db.getStashVersion(id, 2)).toMatchObject({ metadata: own, created_by: 'mcp' });
+  });
+
+  it("is left alone by '', links and flags", () => {
+    const id = create('Caddy', { metadata: own });
+    expect(db.setStashNotes(id, { state: ' ', links: [], archived: true })).toMatchObject({
+      changed: null,
+      stash: { version: 1, metadata: own },
+    });
+  });
+});
+
 describe('a stash without state and links', () => {
   it('reads as before', () => {
     const id = create('Caddy', { metadata: { state: { on: true } } });
@@ -245,6 +304,12 @@ describe('a stash without state and links', () => {
       expect(stash).not.toHaveProperty('links');
       expect(stash.metadata).toEqual({ state: { on: true } });
     }
+  });
+
+  it('has one when its metadata says so, without the space around it', () => {
+    const id = create('Caddy', { metadata: { state: ' Runs.\n' } });
+    expect(db.getStash(id)!.state).toBe('Runs.');
+    expect(db.updateStash(id, { metadata: { state: ' \n' } })).not.toHaveProperty('state');
   });
 });
 

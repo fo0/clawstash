@@ -121,6 +121,25 @@ describe('BackupScheduler', () => {
     expect(runner.mock.calls[0][1]).toEqual({});
   });
 
+  it('a delete triggers a full run, as links to the stash went with it', async () => {
+    configureBackup();
+    const runner = vi.fn().mockResolvedValue(OK_RESULT);
+    scheduler = new BackupScheduler({ runner, debounceMs: 1000 });
+    scheduler.attach(db);
+
+    const files = [{ filename: 'a.txt', content: 'a' }];
+    const a = db.createStash({ name: 'A', files });
+    db.createStash({ name: 'B', files });
+    db.deleteStash(a.id);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(runner.mock.calls).toEqual([['mutation', {}]]);
+
+    // Only that one run.
+    const c = db.createStash({ name: 'C', files });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(runner.mock.calls[1]).toEqual(['mutation', { stashIds: [c.id] }]);
+  });
+
   it('does nothing on mutations while the backup is unconfigured', async () => {
     const runner = vi.fn().mockResolvedValue(OK_RESULT);
     scheduler = new BackupScheduler({ runner, debounceMs: 1000 });

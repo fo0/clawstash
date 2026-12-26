@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ClawStashDB } from '../db';
-import { MIGRATIONS } from '../db-migrations';
+import { MIGRATIONS, applyPendingMigrations } from '../db-migrations';
 import { columnsOf, dump } from './fixtures/dump';
 import graph14 from './fixtures/graph-14.json';
 import { LOGIN, LONG, NOTES, OLD, PROXY, createStore14 } from './fixtures/store-14';
@@ -37,6 +37,13 @@ function read<T>(work: (db: Database.Database) => T): T {
   }
 }
 
+function change(work: (db: Database.Database) => void): void {
+  const db = new Database(path);
+  db.pragma('foreign_keys = ON');
+  work(db);
+  db.close();
+}
+
 /** Opens and closes the store with the current code, which migrates it. */
 const migrate = () => new ClawStashDB(path).close();
 const appliedVersions = (db: Database.Database) =>
@@ -56,6 +63,22 @@ const NEW_COLUMNS: Record<string, string[]> = {
   stash_versions: ['started_at'],
   access_log: ['client'],
 };
+const NEW_INDEXES = [
+  'idx_stash_fact_keys_fact',
+  'idx_stash_facts_stash',
+  'idx_stash_files_changed',
+  'idx_stash_links_target',
+  'idx_stash_terms_n',
+  'idx_stash_ties_other',
+];
+
+const startsOf = (id: string) =>
+  read((db) =>
+    db
+      .prepare('SELECT version, started_at FROM stash_versions WHERE stash_id = ? ORDER BY 1')
+      .raw()
+      .all(id),
+  );
 
 describe('migrations 15 and 16', () => {
   it('leave every column of every old table as it was', () => {
@@ -77,10 +100,17 @@ describe('migrations 15 and 16', () => {
     expect(after).toHaveLength(MIGRATIONS.length);
   });
 
-  it('add only the planned tables and columns, the new tables empty', () => {
+  it('add only the planned tables, columns and indexes, the new tables empty', () => {
+    const indexes = (db: Database.Database) =>
+      db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL")
+        .pluck()
+        .all();
     const before = read(columnsOf);
+    const indexed = read(indexes);
     migrate();
     const after = read(columnsOf);
+    expect(read(indexes).sort()).toEqual([...indexed, ...NEW_INDEXES].sort());
     const added = Object.keys(after).filter((table) => !(table in before));
     expect(added).toEqual(NEW_TABLES);
     for (const [table, columns] of Object.entries(before)) {
@@ -93,25 +123,18 @@ describe('migrations 15 and 16', () => {
 
   it('work out when each stored version began', () => {
     migrate();
-    const started = (id: string) =>
-      read((db) =>
-        db
-          .prepare('SELECT version, started_at FROM stash_versions WHERE stash_id = ? ORDER BY 1')
-          .raw()
-          .all(id),
-      );
-    expect(started(PROXY)).toEqual([
+    expect(startsOf(PROXY)).toEqual([
       [1, '2026-01-01T08:00:00.000Z'], // its own creation
       [2, '2026-01-03T08:00:00.002Z'], // first update in the log
       [3, '2026-01-05T08:00:00.000Z'], // end of version 2
     ]);
-    expect(started(LOGIN)[1]).toEqual([2, '2026-02-02T08:00:00.000Z']); // a restore writes too
-    expect(started(NOTES)[1]).toEqual([2, null]); // the log line of its start is gone
-    expect(started(LONG)).toEqual([
+    expect(startsOf(LOGIN)[1]).toEqual([2, '2026-02-02T08:00:00.000Z']); // a restore writes too
+    expect(startsOf(NOTES)[1]).toEqual([2, null]); // the log line of its start is gone
+    expect(startsOf(LONG)).toEqual([
       [7, null], // the version before it was pruned
       [8, '2026-03-01T08:00:00.000Z'],
     ]);
-    expect(started(OLD)).toEqual([[1, '2026-01-03T08:00:00.000Z']]);
+    expect(startsOf(OLD)).toEqual([[1, '2026-01-03T08:00:00.000Z']]);
     expect(
       read((db) =>
         db
@@ -120,6 +143,34 @@ describe('migrations 15 and 16', () => {
           .get(),
       ),
     ).toBe(0);
+  });
+
+  it('do not take the end of a version for its start', () => {
+    change((db) => {
+      // Written by the first update, as servers did before version 1 had a row.
+      db.prepare(
+        "UPDATE stash_versions SET created_at = ?, created_by = 'mcp' WHERE stash_id = ? AND version = 1",
+      ).run('2026-02-03T08:00:00.000Z', NOTES);
+      // The line of the write that ended version 2, in the same millisecond.
+      db.prepare(
+        `UPDATE access_log SET timestamp = (
+           SELECT created_at FROM stash_versions WHERE stash_id = @id AND version = 2)
+         WHERE stash_id = @id AND action = 'update'`,
+      ).run({ id: NOTES });
+      // A gap: version 7 is missing, so nothing says when version 8 began.
+      db.prepare('UPDATE stash_versions SET version = 6 WHERE stash_id = ? AND version = 7').run(
+        LONG,
+      );
+    });
+    migrate();
+    expect(startsOf(NOTES)).toEqual([
+      [1, '2026-02-01T08:00:00.005Z'],
+      [2, null],
+    ]);
+    expect(startsOf(LONG)).toEqual([
+      [6, null],
+      [8, null],
+    ]);
   });
 
   it('keep the graph answers', () => {
@@ -155,6 +206,28 @@ describe('migrations 15 and 16', () => {
     db.close();
   });
 
+  it('drop everything derived from a deleted stash', () => {
+    migrate();
+    change((db) => {
+      db.exec(`
+        INSERT INTO stash_index VALUES (1, '${LOGIN}', 3, 1, '', '', '', 0), (2, '${PROXY}', 4, 1, '', '', '', 0);
+        INSERT INTO stash_terms VALUES (1, 'w', 'login', 1), (2, 'w', 'proxy', 1);
+        INSERT INTO stash_ties VALUES ('${LOGIN}', '${NOTES}', 1, '', ''), ('${PROXY}', '${LOGIN}', 1, '', ''),
+          ('${PROXY}', '${NOTES}', 1, '', '');
+        INSERT INTO stash_facts VALUES (1, '${LOGIN}', 'a.md', 1, '', '[]', '[]', ''),
+          (2, '${PROXY}', 'a.md', 1, '', '[]', '[]', '');
+        INSERT INTO stash_fact_keys (key, fact_id, first) VALUES ('login', 1, 1), ('proxy', 2, 1);
+      `);
+      db.prepare('DELETE FROM stashes WHERE id = ?').run(LOGIN);
+      const left = (sql: string) => db.prepare(sql).pluck().all();
+      expect(left('SELECT stash_id FROM stash_index')).toEqual([PROXY]);
+      expect(left('SELECT term FROM stash_terms')).toEqual(['proxy']);
+      expect(left('SELECT stash_id || other_id FROM stash_ties')).toEqual([PROXY + NOTES]);
+      expect(left('SELECT stash_id FROM stash_facts')).toEqual([PROXY]);
+      expect(left('SELECT key FROM stash_fact_keys')).toEqual(['proxy']);
+    });
+  });
+
   it('leave a sound store that a second start does not touch', () => {
     migrate();
     const first = read((db) => {
@@ -186,6 +259,49 @@ describe('migrations 15 and 16', () => {
     expect(read((db) => ({ rows: dump(db), schema: schemaOf(db) }))).toEqual(before);
     migrate();
     expect(read(appliedVersions)).toEqual(MIGRATIONS.map((m) => m.version));
+  });
+});
+
+// Web and stdio run on one file and may start at the same moment.
+describe('two processes that open an old store at once', () => {
+  let web: Database.Database;
+  let stdio: Database.Database;
+
+  beforeEach(() => {
+    web = new Database(path);
+    stdio = new Database(path, { timeout: 0 });
+  });
+  afterEach(() => {
+    web.close();
+    stdio.close();
+  });
+
+  it('the later one finds the work done', () => {
+    // The other process migrates after this one has seen that there is work.
+    const transaction = web.transaction.bind(web);
+    vi.spyOn(web, 'transaction').mockImplementationOnce(((work: () => unknown) => {
+      expect(applyPendingMigrations(stdio)).toBe(2);
+      return transaction(work);
+    }) as typeof web.transaction);
+    expect(applyPendingMigrations(web)).toBe(0);
+    expect(read(appliedVersions)).toEqual(MIGRATIONS.map((m) => m.version));
+  });
+
+  it('nobody else writes from the first look on', () => {
+    // The first log line comes before the first migration has written anything.
+    const log = vi.spyOn(console, 'error').mockImplementationOnce(() => {
+      expect(() => stdio.exec('BEGIN IMMEDIATE')).toThrow(/locked/);
+    });
+    expect(applyPendingMigrations(web)).toBe(2);
+    expect(log.mock.results[0].type).toBe('return');
+  });
+
+  it('a start without work takes no lock', () => {
+    migrate();
+    stdio.exec('BEGIN IMMEDIATE');
+    web.pragma('busy_timeout = 0');
+    expect(applyPendingMigrations(web)).toBe(0);
+    stdio.exec('ROLLBACK');
   });
 });
 

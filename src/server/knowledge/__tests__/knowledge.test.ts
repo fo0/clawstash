@@ -135,16 +135,11 @@ describe('describe', () => {
     const page = create('Report — memory');
     const bare = create('Bare [archived]');
     db.updateStash(bare, { files: [] });
-    db.knowledge.db
-      .prepare(
-        "INSERT INTO stash_index (stash_id, version, rules, head, sentence, indexed_at) VALUES (?, 1, 1, '', 'All of it.', '')",
-      )
-      .run(page);
     for (const action of ['create', 'read', 'read', 'read_file:a.md', 'read_versions', 'update']) {
       db.logAccess(log, 'mcp', action);
     }
     vi.setSystemTime(new Date('2026-05-11T08:00:00.000Z'));
-    db.updateStash(page, { files: [{ filename: 'README.md', content: 'New' }] });
+    db.updateStash(page, { files: [{ filename: 'README.md', content: '# Memory\n\nAll of it.' }] });
     db.updateStash(log, { name: 'Report — disks 2', state: 'Full again.' });
 
     const extras = db.knowledge.describe([log, page, bare, 'unknown']);
@@ -181,6 +176,12 @@ describe('describe', () => {
     expect(db.knowledge.describe([])).toEqual(new Map());
   });
 
+  it('shows no more of a state than one may have', () => {
+    // `metadata` takes a text of any length.
+    const id = create('Log', { metadata: { state: 'x'.repeat(100_000) } });
+    expect(db.knowledge.describe([id]).get(id)!.state).toBe('x'.repeat(500));
+  });
+
   it('adds the change only when asked with a date, and only where there is one', () => {
     const [a, b] = [create('A'), create('B')];
     const many = vi.spyOn(db.knowledge.changes, 'many');
@@ -201,6 +202,8 @@ describe('context', () => {
     vi.spyOn(db.knowledge.ties, 'shownFor').mockReturnValue(new Map([[id, ties]]));
     const belongs = { id: 'x', sign: 'x', why: 'part of' };
     vi.spyOn(db.knowledge.map, 'belongs').mockReturnValue(new Map([[id, belongs]]));
+    // Longer ago than "since" reaches back.
+    vi.setSystemTime(new Date('2026-05-20T08:00:00.000Z'));
     expect(db.knowledge.context(id)).toEqual({
       related: ties.slice(0, 18),
       total: 25,

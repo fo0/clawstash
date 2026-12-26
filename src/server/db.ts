@@ -19,8 +19,10 @@ import { SessionStore } from './stores/session-store';
 import { VersionStore } from './stores/version-store';
 import { SearchStore, tagLikePattern } from './stores/search-store';
 import { BackupStore } from './stores/backup-store';
+import { ListQuery, type FindStashesOptions, type FoundStashes } from './stores/list-query';
+import { readStoreHints, type StoreHints } from './stores/store-hints';
 import { Knowledge } from './knowledge';
-import { agentState, withState } from './knowledge/state';
+import { agentState, holdsOtherState, withState } from './knowledge/state';
 import {
   safeParseTags,
   safeParseMetadata,
@@ -201,6 +203,7 @@ export class ClawStashDB {
   private sessions: SessionStore;
   private versions: VersionStore;
   private search: SearchStore;
+  private list: ListQuery;
   private backup: BackupStore;
   // Fired after successful mutation transactions (create/update/delete/
   // archive/import). Used by the backup scheduler to debounce repo syncs.
@@ -240,6 +243,11 @@ export class ClawStashDB {
     // it touches stashes + stash_files with its own pagination / filter
     // SQL that we don't duplicate.
     this.search = new SearchStore(this.db, (options) => this.listStashes(options));
+    this.list = new ListQuery(
+      this.db,
+      (ids) => this.getFileInfoByStash(ids),
+      (id) => this.knowledge.names.get(id),
+    );
     this.backup = new BackupStore(this.db);
     this.knowledge = new Knowledge(this.db, this);
   }
@@ -638,6 +646,11 @@ export class ClawStashDB {
     return { stashes, total: countRow.count };
   }
 
+  /** The list with more filters, orders and stable paging; `listStashes` stays as it was. */
+  findStashes(options: FindStashesOptions): FoundStashes {
+    return this.list.find(options);
+  }
+
   // === FTS5 Full-Text Search ===
   // Delegated to SearchStore (src/server/stores/search-store.ts).
 
@@ -909,12 +922,16 @@ export class ClawStashDB {
    * `links` when only they changed, or null when both were stored already. Then
    * no mutation event is fired either, unless a flag came along (setting a flag
    * always fires, as in `archiveStash`).
+   *
+   * One exception makes a version (`changed` is `update`): a state that takes
+   * the place of something else a user keeps in `metadata.state`. That has to
+   * stay in the history.
    */
   setStashNotes(
     id: string,
     input: StashNotesInput,
     createdBy = 'system',
-  ): { stash: Stash; changed: 'state' | 'links' | null } | null {
+  ): { stash: Stash; changed: 'state' | 'links' | 'update' | null } | null {
     const sets: string[] = [];
     const values: (number | string)[] = [];
     if (input.archived !== undefined) {
@@ -927,11 +944,13 @@ export class ClawStashDB {
     }
     const flagged = sets.length > 0;
 
-    const tx = this.db.transaction((): { state: boolean; links: boolean } | null => {
+    const tx = this.db.transaction(() => {
       const row = this.db.prepare('SELECT metadata FROM stashes WHERE id = ?').get(id) as
         { metadata: string } | undefined;
       if (!row) return null;
       const existing = safeParseMetadata(row.metadata);
+      if (input.state?.trim() && holdsOtherState(existing)) return { kept: existing };
+
       const metadata = withState(existing, input.state);
       const state = metadata !== existing;
       if (state) {
@@ -941,11 +960,25 @@ export class ClawStashDB {
       if (sets.length > 0) {
         this.db.prepare(`UPDATE stashes SET ${sets.join(', ')} WHERE id = ?`).run(...values, id);
       }
+      if (state) {
+        // Version 1 has its row from the creation on. Left as it is, that row
+        // would lose this state with the next version.
+        this.db
+          .prepare(
+            `UPDATE stash_versions SET metadata = @metadata WHERE stash_id = @id
+             AND version = (SELECT version FROM stashes WHERE id = @id)`,
+          )
+          .run({ id, metadata: JSON.stringify(metadata) });
+      }
       const links = input.links ? this.knowledge.links.set(id, input.links, createdBy) : false;
       return { state, links };
     });
     const written = tx();
     if (!written) return null;
+    if ('kept' in written) {
+      const updated = this.updateStash(id, { ...input, metadata: written.kept }, createdBy);
+      return updated && { stash: updated, changed: 'update' };
+    }
     const stash = this.getStash(id);
     if (!stash) return null;
 
@@ -1567,6 +1600,11 @@ export class ClawStashDB {
     return { totalStashes, totalFiles, totalBytes, topLanguages: langRows };
   }
 
+  /** Apart from `getStats`, which the health check and an MCP tool answer with. */
+  getStoreHints(): StoreHints {
+    return readStoreHints(this.db);
+  }
+
   // === Version History ===
   // Delegated to VersionStore (src/server/stores/version-store.ts).
 
@@ -1605,6 +1643,10 @@ export class ClawStashDB {
 
   deleteApiToken(id: string): boolean {
     return this.tokens.deleteApiToken(id);
+  }
+
+  apiTokenLabel(id: string): string {
+    return this.tokens.labelOf(id);
   }
 
   validateApiToken(token: string) {

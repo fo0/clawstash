@@ -71,6 +71,9 @@ describe('ShortNames', () => {
     expect(names.get(a)).toBe('disks');
     db.deleteStash(b);
     expect([names.get(a), names.get(b)]).toEqual(['Report', '']);
+    const { stashes, stash_files } = db.exportAllData();
+    db.importAllData({ stashes: stashes.map((s) => ({ ...s, name: 'Disks' })), stash_files });
+    expect(names.get(a)).toBe('Disks');
     db.close();
   });
 

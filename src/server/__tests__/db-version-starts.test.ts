@@ -99,6 +99,60 @@ describe('version starts', () => {
       [2, null, null],
       [1, at(1), null],
     ]);
+    // A row is gone: the one before it does not say when the next one began.
+    write(id, 5, 'ui');
+    db.knowledge.db.exec('DELETE FROM stash_versions WHERE version = 3');
+    db.knowledge.db.exec('UPDATE stash_versions SET started_at = NULL');
+    expect(listed(id)[1]).toEqual([4, null, null]);
+  });
+
+  it('name the writer of a live second version', () => {
+    const id = create();
+    write(id, 2, 'ui');
+    expect(listed(id)).toEqual([
+      [2, at(2), 'ui'],
+      [1, at(1), 'mcp'],
+    ]);
+  });
+
+  it('take no other line of the log for the one that is gone', () => {
+    const id = create();
+    // Of a write that made no version, as an older server logs it.
+    vi.setSystemTime(new Date(at(1).replace('01:00', '01:30')));
+    db.logAccess(id, 'api', 'update');
+    write(id, 2, 'ui');
+    expect(listed(id)[0]).toEqual([2, at(2), 'ui']);
+    write(id, 3, 'api');
+    expect(listed(id)[1]).toEqual([2, at(2), 'ui']);
+    db.knowledge.db.prepare('DELETE FROM access_log WHERE timestamp = ?').run(at(1));
+    db.knowledge.db.prepare('DELETE FROM access_log WHERE timestamp = ?').run(at(2));
+    // Left are the line before it and the one of the write that ended it.
+    expect(listed(id)).toEqual([
+      [3, at(3), 'api'],
+      [2, at(2), null],
+      [1, at(1), null],
+    ]);
+  });
+
+  it('hold where the first update wrote the row of version 1', () => {
+    const row = { name: '', description: '', tags: '[]', metadata: '{}', version: 1 };
+    const id = '11111111-1111-4111-8111-111111111111';
+    // A ZIP without version rows.
+    db.importAllData({
+      stashes: [{ ...row, id, created_at: at(1), updated_at: at(1) }],
+      stash_files: [],
+    });
+    write(id, 2, 'ui');
+    write(id, 3, 'api');
+    const starts = [
+      [3, at(3), 'api'],
+      [2, at(2), 'ui'],
+      [1, at(1), null],
+    ];
+    expect(listed(id)).toEqual(starts);
+    // As an older server leaves the rows: that of version 1 says when it ended.
+    db.knowledge.db.exec('UPDATE stash_versions SET started_at = NULL');
+    expect(listed(id)).toEqual([starts[0], [2, null, null], starts[2]]);
   });
 
   it('are the same on every page of the list', () => {

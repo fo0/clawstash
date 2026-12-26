@@ -428,10 +428,14 @@ export const MIGRATIONS: Migration[] = [
       // the map.
       //
       // `stash_versions.started_at`: a row carries when its version was
-      // *replaced* (`created_at`) and who wrote the *next* one (`created_by`);
-      // only version 1 carries its own creation. So the start of a version is
-      // the end of the one before it, and for version 2 the first update in the
-      // access log. Unknown (the row or log line before it is gone) stays NULL.
+      // *replaced* (`created_at`) and who wrote the *next* one (`created_by`).
+      // So the start of a version is the end of the one before it. Version 1 is
+      // the exception: its row usually carries its own creation, but the end of
+      // it where the first update wrote the row. So version 1 began with the
+      // stash, and version 2 with the first update in the access log, a few
+      // milliseconds late, as the line follows the write. The line that ended
+      // version 2 is never older than `created_at`, hence `<`. Unknown (the row
+      // or log line before it is gone) stays NULL.
       //
       // `access_log.client`: label of the token that called, NULL for older rows.
       db.exec(`
@@ -454,11 +458,12 @@ export const MIGRATIONS: Migration[] = [
 
         ALTER TABLE stash_versions ADD COLUMN started_at TEXT;
         UPDATE stash_versions SET started_at = CASE
-          WHEN version = 1 THEN created_at
+          WHEN version = 1 THEN (
+            SELECT s.created_at FROM stashes s WHERE s.id = stash_versions.stash_id)
           WHEN version = 2 THEN (
             SELECT MIN(l.timestamp) FROM access_log l
             WHERE l.stash_id = stash_versions.stash_id
-              AND l.timestamp <= stash_versions.created_at
+              AND l.timestamp < stash_versions.created_at
               AND (l.action = 'update' OR l.action LIKE 'restore_version:%'))
           ELSE (
             SELECT p.created_at FROM stash_versions p
@@ -490,8 +495,7 @@ export const MIGRATIONS: Migration[] = [
           tied_n INTEGER NOT NULL DEFAULT 0
         );
 
-        -- kind: w word, t tag, n name word, a address, c column header,
-        -- s series (weight = yyyymmdd)
+        -- kind: what the term is, see IndexStore
         CREATE TABLE stash_terms (
           n INTEGER NOT NULL REFERENCES stash_index(n) ON DELETE CASCADE,
           kind TEXT NOT NULL,
@@ -538,10 +542,20 @@ export const MIGRATIONS: Migration[] = [
   },
 ];
 
+/** Migrations the store has not seen, oldest first. */
+function pendingMigrations(db: Database.Database): Migration[] {
+  const applied = new Set(db.prepare('SELECT version FROM schema_migrations').pluck().all());
+  return MIGRATIONS.filter((m) => !applied.has(m.version)).sort((a, b) => a.version - b.version);
+}
+
 /**
  * Apply all not-yet-applied migrations in a single transaction. Returns the
  * number of migrations actually run. Idempotent: calling it on an already
  * up-to-date database is a no-op (returns 0).
+ *
+ * Web and stdio share one file and may start at the same moment: only the
+ * transaction, which takes the write lock before it reads, decides what is
+ * pending. The second process waits for the first and then finds nothing to do.
  */
 export function applyPendingMigrations(db: Database.Database): number {
   // Ensure schema_migrations table exists
@@ -553,21 +567,11 @@ export function applyPendingMigrations(db: Database.Database): number {
     );
   `);
 
-  // Load already-applied versions
-  const applied = new Set(
-    (db.prepare('SELECT version FROM schema_migrations').all() as { version: number }[]).map(
-      (r) => r.version,
-    ),
-  );
-
-  // Run pending migrations in a transaction
-  const pending = MIGRATIONS.filter((m) => !applied.has(m.version)).sort(
-    (a, b) => a.version - b.version,
-  );
-
-  if (pending.length === 0) return 0;
+  // The usual start: nothing to do, and no write lock taken for it.
+  if (pendingMigrations(db).length === 0) return 0;
 
   const runMigrations = db.transaction(() => {
+    const pending = pendingMigrations(db);
     for (const migration of pending) {
       console.error(`[DB] Running migration ${migration.version}: ${migration.name}`);
       migration.up(db);
@@ -577,9 +581,10 @@ export function applyPendingMigrations(db: Database.Database): number {
         new Date().toISOString(),
       );
     }
+    return pending.length;
   });
 
-  runMigrations();
-  console.error(`[DB] ${pending.length} migration(s) applied successfully`);
-  return pending.length;
+  const count = runMigrations.immediate();
+  if (count > 0) console.error(`[DB] ${count} migration(s) applied successfully`);
+  return count;
 }

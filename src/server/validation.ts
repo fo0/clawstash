@@ -243,6 +243,21 @@ export const LinksSchema = z
   )
   .max(MAX_LINKS);
 
+// --- Dates (#860) ---
+
+/**
+ * A moment from a caller: a date (midnight UTC) or a date with time and zone.
+ * Comes out in the form dates are stored in, which are compared as text.
+ */
+export const MomentSchema = z
+  .union([z.iso.date(), z.iso.datetime({ offset: true })], 'Not an ISO 8601 date')
+  .transform((value) => new Date(value).toISOString())
+  // The zone can push it out of the years 0000 to 9999, which are written differently.
+  .refine((value) => /^\d{4}-/.test(value), 'Not an ISO 8601 date');
+
+/** `null` takes the date away again. */
+export const SeenSchema = z.object({ until: MomentSchema.nullable() });
+
 // --- Stash Schemas ---
 
 export const CreateStashSchema = z.object({

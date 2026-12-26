@@ -99,10 +99,11 @@ export class Knowledge {
     this.kick();
   }
 
-  /** After an import: nothing derived is left of the old store. Never throws. */
+  /** After an import: nothing derived is left of the old store, and its reads are gone. Never throws. */
   reset(): void {
     this.names.clear();
     this.attempt('reset', undefined, () => this.index.clear());
+    this.attempt('pause of the map', undefined, () => this.map.pause());
     this.kick();
   }
 

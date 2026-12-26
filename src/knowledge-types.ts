@@ -144,11 +144,11 @@ export interface MapSign {
   state: string;
   state_by: StateSource;
   updated: string;
-  /** Stashes that hang on it, at most 5. */
+  /** Running stashes that hang on it, the closest first, at most 5. */
   leaves: { id: string; sign: string; name: string; why: string }[];
-  /** Leaves beyond `leaves`. */
+  /** Running stashes that hang on it beyond `leaves`. */
   more: number;
-  /** Ended ones among all of them. */
+  /** Ended stashes that hang on it; they are in neither `leaves` nor `more`. */
   ended: number;
 }
 
@@ -162,7 +162,10 @@ export interface MapLine {
 }
 
 export interface Overview {
-  /** False while the index is still being built after an update or import. */
+  /**
+   * False while the index is being built after an update or import, and until the
+   * main stashes have places. Then only totals, changes and tags are filled.
+   */
   ready: boolean;
   /** Moment of this answer; what `seen` is set to. */
   as_of: string;
@@ -173,7 +176,10 @@ export interface Overview {
   changed_total: number;
   mains: MapSign[];
   lines: MapLine[];
-  /** Stashes that hang on no main stash. */
+  /**
+   * Running stashes that hang on no main stash, newest change first; `more` counts
+   * those beyond `items`. Every running stash is a main stash, hangs on one, or is here.
+   */
   loose: { items: { id: string; sign: string; name: string }[]; more: number };
   tags: { tag: string; count: number }[];
 }
