@@ -6,6 +6,7 @@ import {
   parseJsonBody,
   getRequestInfo,
   requireStashId,
+  writeWithLinks,
 } from '@/app/api/_helpers';
 import { UpdateStashSchema, formatZodError } from '@/server/validation';
 
@@ -25,7 +26,7 @@ export async function GET(req: NextRequest, { params }: Params) {
     return NextResponse.json({ error: 'Stash not found' }, { status: 404 });
   }
   const { ip, userAgent } = getRequestInfo(req);
-  db.logAccess(stash.id, getAccessSource(req), 'read', ip, userAgent);
+  db.logAccess(stash.id, getAccessSource(req), 'read', ip, userAgent, scope.client);
   return NextResponse.json(stash);
 }
 
@@ -46,66 +47,38 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   if ('error' in stashId) return stashId.error;
   const { id } = stashId;
   const db = getDb();
-  const { name, description, tags, metadata, files, archived, backup_enabled } = parsed.data;
+  const { state, links, archived, backup_enabled, ...content } = parsed.data;
   const source = getAccessSource(req);
   const { ip, userAgent } = getRequestInfo(req);
+  const log = (action: string) => db.logAccess(id, source, action, ip, userAgent, scope.client);
 
-  // True when the PATCH carries any field other than the flag toggles —
-  // drives the "flag-only fast paths" below (no new version, simpler
-  // logAccess). Closes BACKLOG #20.
-  const hasContentChanges =
-    name !== undefined ||
-    description !== undefined ||
-    tags !== undefined ||
-    metadata !== undefined ||
-    files !== undefined;
-
-  // One access-log row per flag this PATCH flips, each with its specific
-  // action verb. Shared by both paths below: the content path used to log
-  // only `archive`/`unarchive`, so a `backup_enabled` flip sent alongside a
-  // content change left no `backup_enable`/`backup_disable` trace.
-  const logFlagChanges = (stashId: string) => {
-    if (archived !== undefined) {
-      db.logAccess(stashId, source, archived ? 'archive' : 'unarchive', ip, userAgent);
+  // State, links and flags alone make no new version: `setStashNotes` stores
+  // them in ONE transaction, so that `archived` and `backup_enabled` sent
+  // together can never leave one flag flipped and the other not (BACKLOG #114).
+  // Alongside content fields they pass through to updateStash, for the same
+  // reason: a thrown content change must not leave a flag flipped.
+  const hasContent = Object.values(content).some((value) => value !== undefined);
+  const hasNotes = [state, links, archived, backup_enabled].some((value) => value !== undefined);
+  const result = writeWithLinks(() => {
+    if (!hasContent && hasNotes) {
+      return db.setStashNotes(id, { state, links, archived, backup_enabled }, source);
     }
-    if (backup_enabled !== undefined) {
-      const action = backup_enabled ? 'backup_enable' : 'backup_disable';
-      db.logAccess(stashId, source, action, ip, userAgent);
-    }
-  };
-
-  // Handle flag-only toggles separately (no version snapshot). Both flags are
-  // flipped inside ONE transaction via setStashFlags so that sending `archived`
-  // and `backup_enabled` together can never leave one flag flipped and the
-  // other not (BACKLOG #114). Previously this ran archiveStash() and then
-  // setStashBackupEnabled() as two independent transactions.
-  if (!hasContentChanges && (archived !== undefined || backup_enabled !== undefined)) {
-    const stash = db.setStashFlags(id, { archived, backup_enabled });
-    if (!stash) {
-      return NextResponse.json({ error: 'Stash not found' }, { status: 404 });
-    }
-    // logAccess after the atomic update so each flip is still recorded
-    // individually with its specific action verb.
-    logFlagChanges(stash.id);
-    return NextResponse.json(stash);
-  }
-
-  // Flags alongside content fields — pass through to updateStash so the
-  // flips happen INSIDE the same transaction. Previously the route called
-  // archiveStash() (one tx) and then updateStash() (another tx); a thrown
-  // updateStash left the archive flag flipped without a corresponding
-  // content change. updateStash accepts both flags directly.
-  const stash = db.updateStash(
-    id,
-    { name, description, tags, metadata, files, archived, backup_enabled },
-    source,
-  );
-  if (!stash) {
+    const stash = db.updateStash(id, parsed.data, source);
+    return stash && { stash, changed: 'update' as const };
+  });
+  if ('error' in result) return result.error;
+  if (!result.written) {
     return NextResponse.json({ error: 'Stash not found' }, { status: 404 });
   }
-  db.logAccess(stash.id, source, 'update', ip, userAgent);
-  logFlagChanges(stash.id);
-  return NextResponse.json(stash);
+
+  const { stash, changed } = result.written;
+  // `update` only for a new version: who wrote it is read from this line.
+  if (changed) log(changed);
+  // One row per flag this PATCH sets, each with its specific action verb.
+  if (archived !== undefined) log(archived ? 'archive' : 'unarchive');
+  if (backup_enabled !== undefined) log(backup_enabled ? 'backup_enable' : 'backup_disable');
+
+  return NextResponse.json(changed === 'update' ? { ...stash, ...db.knowledge.echo(id) } : stash);
 }
 
 // DELETE /api/stashes/:id

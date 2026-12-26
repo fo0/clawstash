@@ -6,6 +6,18 @@ import {
   FILE_SIZE_DESCRIPTION,
   FILE_UPDATED_AT_DESCRIPTION,
 } from './file-encoding';
+import {
+  AMBIGUOUS_ID,
+  knowledgePaths,
+  knowledgeSchemas,
+  LINKS_INPUT,
+  LIST_ANSWER,
+  LIST_PARAMS,
+  LIST_RULE,
+  NOTES_RULE,
+  STASH_ID_PARAM,
+  STATE_INPUT,
+} from './openapi-knowledge';
 import { MAX_TOKEN_EXPIRY_DAYS } from './validation';
 
 export interface OpenApiSpec {
@@ -45,6 +57,7 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
         },
       },
       schemas: {
+        ...knowledgeSchemas,
         StashFile: {
           type: 'object',
           properties: {
@@ -93,13 +106,23 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
             },
             created_at: { type: 'string', format: 'date-time' },
             updated_at: { type: 'string', format: 'date-time' },
+            state: {
+              type: 'string',
+              description:
+                'What is true now, as an agent wrote it (`metadata.state`); absent without one',
+            },
+            links: {
+              type: 'array',
+              items: { $ref: '#/components/schemas/StashLink' },
+              description: 'Links set by an agent; absent without any. Not versioned.',
+            },
             files: { type: 'array', items: { $ref: '#/components/schemas/StashFile' } },
           },
         },
         StashListItem: {
           type: 'object',
           description:
-            'Summary of a stash (no metadata or file content). When returned from a search query, includes additional `relevance` and `snippets` fields.',
+            'Summary of a stash (no metadata or file content). When returned from a search query, includes additional `relevance`, `snippets` and `places` fields.',
           properties: {
             id: { type: 'string', format: 'uuid' },
             name: { type: 'string' },
@@ -152,6 +175,12 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
                 'Match snippets per-field (only present in search results). Keys: name, description, tags, filenames, file_content. Matched terms wrapped with `**…**`.',
               additionalProperties: { type: 'string' },
             },
+            places: {
+              type: 'array',
+              description:
+                'Where the words stand in the files, best first (only present in search results; absent when only name, description, tags or filenames match)',
+              items: { $ref: '#/components/schemas/SearchPlace' },
+            },
           },
         },
         CreateStashInput: {
@@ -162,6 +191,8 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
             description: { type: 'string', description: 'Longer description' },
             tags: { type: 'array', items: { type: 'string' } },
             metadata: { type: 'object', additionalProperties: true },
+            state: STATE_INPUT,
+            links: LINKS_INPUT,
             files: {
               type: 'array',
               minItems: 1,
@@ -194,6 +225,8 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
             description: { type: 'string' },
             tags: { type: 'array', items: { type: 'string' } },
             metadata: { type: 'object', additionalProperties: true },
+            state: STATE_INPUT,
+            links: LINKS_INPUT,
             archived: {
               type: 'boolean',
               description: 'Set to true to archive or false to unarchive',
@@ -296,6 +329,12 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
             timestamp: { type: 'string', format: 'date-time' },
             ip: { type: 'string' },
             user_agent: { type: 'string' },
+            client: {
+              type: 'string',
+              nullable: true,
+              description:
+                'Label of the API token that called; null for a session, open mode and older rows',
+            },
           },
         },
         VersionInfo: {
@@ -461,13 +500,14 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
         get: {
           tags: ['Stashes'],
           summary: 'List stashes',
-          description: 'Retrieve a paginated list of stashes with optional search and tag filters.',
+          description: `Retrieve a paginated list of stashes with optional search and tag filters. ${LIST_RULE}`,
           parameters: [
             {
               name: 'search',
               in: 'query',
               schema: { type: 'string' },
-              description: 'Search term (matches name, description, filenames, content)',
+              description:
+                'Search term (matches name, description, tags, filenames, content). A match in the name ranks highest.',
             },
             { name: 'tag', in: 'query', schema: { type: 'string' }, description: 'Filter by tag' },
             {
@@ -486,14 +526,15 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
             {
               name: 'limit',
               in: 'query',
-              schema: { type: 'integer', default: 50 },
-              description: 'Results per page',
+              schema: { type: 'integer', default: 50, maximum: 1000 },
+              description: 'Results per page (default 20 with `search`)',
             },
+            ...LIST_PARAMS,
           ],
           responses: {
             200: {
               description:
-                'List of stashes. When `search` query is provided, returns FTS5-ranked results with additional `query`, `relevance`, and `snippets` fields on each stash item.',
+                'List of stashes. When `search` query is provided, returns ranked results with `query` and `match`, and `relevance`, `snippets` and `places` on each stash item.',
               content: {
                 'application/json': {
                   schema: {
@@ -501,24 +542,35 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
                     properties: {
                       stashes: {
                         type: 'array',
-                        items: { $ref: '#/components/schemas/StashListItem' },
+                        items: {
+                          allOf: [
+                            { $ref: '#/components/schemas/StashListItem' },
+                            { $ref: '#/components/schemas/StashExtras' },
+                          ],
+                        },
                       },
                       total: { type: 'integer' },
                       query: {
                         type: 'string',
-                        description: 'Sanitized FTS5 query (only present when search is used)',
+                        description: 'The search as sent (only present when search is used)',
                       },
+                      ...LIST_ANSWER,
                     },
                   },
                 },
               },
+            },
+            400: {
+              description: 'A parameter that cannot be used; the message names it',
+              content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } },
             },
           },
         },
         post: {
           tags: ['Stashes'],
           summary: 'Create a new stash',
-          description: 'Create a new stash with one or more files. Supports tags and metadata.',
+          description:
+            'Create a new stash with one or more files. Supports tags, metadata, a state and links.',
           requestBody: {
             required: true,
             content: {
@@ -530,7 +582,9 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
           responses: {
             201: {
               description: 'Created stash',
-              content: { 'application/json': { schema: { $ref: '#/components/schemas/Stash' } } },
+              content: {
+                'application/json': { schema: { $ref: '#/components/schemas/WrittenStash' } },
+              },
             },
             400: {
               description: 'Validation error',
@@ -546,7 +600,16 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
           responses: {
             200: {
               description: 'Statistics',
-              content: { 'application/json': { schema: { $ref: '#/components/schemas/Stats' } } },
+              content: {
+                'application/json': {
+                  schema: {
+                    allOf: [
+                      { $ref: '#/components/schemas/Stats' },
+                      { $ref: '#/components/schemas/StoreHints' },
+                    ],
+                  },
+                },
+              },
             },
           },
         },
@@ -644,12 +707,13 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
         get: {
           tags: ['Stashes'],
           summary: 'Get a single stash',
-          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          parameters: [STASH_ID_PARAM],
           responses: {
             200: {
               description: 'Stash details',
               content: { 'application/json': { schema: { $ref: '#/components/schemas/Stash' } } },
             },
+            400: AMBIGUOUS_ID,
             404: {
               description: 'Not found',
               content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } },
@@ -659,7 +723,8 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
         patch: {
           tags: ['Stashes'],
           summary: 'Update a stash',
-          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          description: `Every update makes a new version, with one exception. ${NOTES_RULE}`,
+          parameters: [STASH_ID_PARAM],
           requestBody: {
             content: {
               'application/json': { schema: { $ref: '#/components/schemas/UpdateStashInput' } },
@@ -668,7 +733,13 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
           responses: {
             200: {
               description: 'Updated stash',
-              content: { 'application/json': { schema: { $ref: '#/components/schemas/Stash' } } },
+              content: {
+                'application/json': { schema: { $ref: '#/components/schemas/WrittenStash' } },
+              },
+            },
+            400: {
+              description: 'Validation error, an ambiguous ID, or a link that does not fit',
+              content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } },
             },
             404: {
               description: 'Not found',
@@ -679,9 +750,10 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
         delete: {
           tags: ['Stashes'],
           summary: 'Delete a stash',
-          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          parameters: [STASH_ID_PARAM],
           responses: {
             204: { description: 'Deleted' },
+            400: AMBIGUOUS_ID,
             404: {
               description: 'Not found',
               content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } },
@@ -696,7 +768,7 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
           description:
             'Text files are served inline as `text/plain; charset=utf-8`. Base64 files (`encoding: "base64"`) are served as their decoded bytes with `Content-Disposition: attachment` and a Content-Type from the extension (png, jpg/jpeg, gif, webp, pdf, zip, gz, tar, json, txt; everything else — SVG included — `application/octet-stream`).',
           parameters: [
-            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+            STASH_ID_PARAM,
             { name: 'filename', in: 'path', required: true, schema: { type: 'string' } },
           ],
           responses: {
@@ -707,6 +779,7 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
                 'application/octet-stream': { schema: { type: 'string', format: 'binary' } },
               },
             },
+            400: AMBIGUOUS_ID,
             404: { description: 'Not found' },
           },
         },
@@ -716,7 +789,7 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
           tags: ['Stashes'],
           summary: 'Get access log for a stash',
           parameters: [
-            { name: 'id', in: 'path', required: true, schema: { type: 'string' } },
+            STASH_ID_PARAM,
             {
               name: 'limit',
               in: 'query',
@@ -733,10 +806,12 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
                 },
               },
             },
+            400: AMBIGUOUS_ID,
             404: { description: 'Not found' },
           },
         },
       },
+      ...knowledgePaths,
       '/api/tokens': {
         get: {
           tags: ['Tokens'],
@@ -1227,7 +1302,7 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
                 schema: {
                   type: 'object',
                   properties: {
-                    stashId: { type: 'string' },
+                    stashId: { type: 'string', description: STASH_ID_PARAM.description },
                     force: {
                       type: 'boolean',
                       description: 'Re-push even when the content is unchanged',
@@ -1244,7 +1319,7 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
                 'application/json': { schema: { $ref: '#/components/schemas/BackupRunResult' } },
               },
             },
-            400: { description: 'Backup not configured' },
+            400: { description: 'Backup not configured, or an ambiguous stash ID' },
             404: { description: 'Stash not found' },
           },
         },
@@ -1259,10 +1334,10 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
               name: 'stashId',
               in: 'query',
               schema: { type: 'string' },
-              description: 'Limit the states list to one stash',
+              description: `Limit the states list to one stash. ${STASH_ID_PARAM.description}`,
             },
           ],
-          responses: { 200: { description: 'Status' } },
+          responses: { 200: { description: 'Status' }, 400: AMBIGUOUS_ID },
         },
       },
       '/api/backup/log': {
@@ -1271,10 +1346,15 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
           summary: 'Recent backup sync log',
           security: [{ bearerAuth: [] }],
           parameters: [
-            { name: 'stashId', in: 'query', schema: { type: 'string' } },
+            {
+              name: 'stashId',
+              in: 'query',
+              schema: { type: 'string' },
+              description: STASH_ID_PARAM.description,
+            },
             { name: 'limit', in: 'query', schema: { type: 'integer', default: 50, maximum: 200 } },
           ],
-          responses: { 200: { description: 'Log entries' } },
+          responses: { 200: { description: 'Log entries' }, 400: AMBIGUOUS_ID },
         },
       },
     },

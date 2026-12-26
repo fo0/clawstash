@@ -5,5 +5,6 @@ import { checkScope } from '@/app/api/_helpers';
 export async function GET(req: NextRequest) {
   const scope = checkScope(req, 'read');
   if (!scope.ok) return scope.response;
-  return NextResponse.json(getDb().getStats());
+  const db = getDb();
+  return NextResponse.json({ ...db.getStats(), ...db.getStoreHints() });
 }

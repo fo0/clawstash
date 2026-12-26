@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/server/singleton';
-import { requireScopeAuth, requireAdminAuth, extractToken } from '@/server/auth';
+import { callerLabel, requireScopeAuth, requireAdminAuth, extractToken } from '@/server/auth';
 import { isTrustedProxy, extractClientIp } from '@/server/auth-rate-limit';
 import { isAmbiguousStashIdError } from '@/server/db';
 import type { TokenScope } from '@/server/db';
+import { isLinkError } from '@/server/knowledge/link-store';
+import { MomentSchema } from '@/server/validation';
 
 // Canonical auth error responses. Centralised so checkScope / checkAdmin
 // cannot drift in capitalisation/punctuation (Backlog #90). Use these
@@ -41,10 +43,11 @@ function forbiddenResponse(message: string) {
   return NextResponse.json({ error: message }, { status: 403 });
 }
 
+/** `client` is the caller's name for `logAccess`; see `callerLabel` before sending it anywhere. */
 export function checkScope(req: NextRequest, scope: TokenScope) {
   const db = getDb();
   const auth = requireScopeAuth(db, req, scope);
-  if (auth) return { ok: true as const };
+  if (auth) return { ok: true as const, auth, client: callerLabel(db, auth) };
   const token = extractToken(req);
   if (!token) {
     return { ok: false as const, response: unauthenticatedResponse() };
@@ -108,7 +111,7 @@ const DECIMAL_INT_PATTERN = /^\d+$/;
 export function parsePositiveInt(value: string | null): number | undefined {
   if (!value || !DECIMAL_INT_PATTERN.test(value)) return undefined;
   const num = Number.parseInt(value, 10);
-  return Number.isInteger(num) && num > 0 ? num : undefined;
+  return Number.isSafeInteger(num) && num > 0 ? num : undefined;
 }
 
 /**
@@ -125,7 +128,7 @@ export function parsePositiveInt(value: string | null): number | undefined {
 export function parseNonNegativeInt(value: string | null): number | undefined {
   if (value === null || !DECIMAL_INT_PATTERN.test(value)) return undefined;
   const num = Number.parseInt(value, 10);
-  return Number.isInteger(num) && num >= 0 ? num : undefined;
+  return Number.isSafeInteger(num) && num >= 0 ? num : undefined;
 }
 
 /**
@@ -169,6 +172,49 @@ export function requireStashId(
     return { error: NextResponse.json({ error: notFoundMessage }, { status: 404 }) };
   }
   return { id: resolved.id };
+}
+
+/**
+ * The full IDs behind a list of full or short ones. An ID nobody has (any more)
+ * is left out, an ambiguous one is a 400.
+ */
+export function resolveStashIds(ids: string[]): { ids: string[] } | { error: NextResponse } {
+  const found = new Set<string>();
+  for (const id of ids) {
+    const resolved = resolveStashId(id);
+    if ('error' in resolved) return resolved;
+    if (resolved.id !== null) found.add(resolved.id);
+  }
+  return { ids: [...found] };
+}
+
+/** Runs a write that may store links; one that does not fit is a 400 that names it. */
+export function writeWithLinks<T>(write: () => T): { written: T } | { error: NextResponse } {
+  try {
+    return { written: write() };
+  } catch (err) {
+    if (!isLinkError(err)) throw err;
+    return { error: NextResponse.json({ error: err.message }, { status: 400 }) };
+  }
+}
+
+/**
+ * The date of a `since` parameter in stored form: a date, or `seen` for what
+ * the store was last marked as seen until. Undefined when there is none.
+ */
+export function parseSince(
+  value: string | null,
+): { since: string | undefined } | { error: NextResponse } {
+  if (value === null) return { since: undefined };
+  if (value === 'seen') return { since: getDb().knowledge.since() };
+  const parsed = MomentSchema.safeParse(value);
+  if (parsed.success) return { since: parsed.data };
+  return {
+    error: NextResponse.json(
+      { error: "Invalid 'since' value. Use an ISO 8601 date or 'seen'." },
+      { status: 400 },
+    ),
+  };
 }
 
 /**

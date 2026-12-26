@@ -35,6 +35,13 @@ export async function GET(req: NextRequest, { params }: Params) {
     return NextResponse.json({ error: 'One or both versions not found' }, { status: 404 });
   }
   const { ip, userAgent } = getRequestInfo(req);
-  db.logAccess(id, getAccessSource(req), `read_version_diff:${v1}..${v2}`, ip, userAgent);
+  db.logAccess(
+    id,
+    getAccessSource(req),
+    `read_version_diff:${v1}..${v2}`,
+    ip,
+    userAgent,
+    scope.client,
+  );
   return NextResponse.json({ v1: version1, v2: version2 });
 }

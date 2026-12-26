@@ -1,3 +1,14 @@
+import type {
+  AnswerRow,
+  CheckRow,
+  LinkInput,
+  StashExtras,
+  StashLink,
+  Tie,
+} from './knowledge-types';
+
+export type * from './knowledge-types';
+
 /**
  * How a file's `content` is stored. `utf8` is plain text; `base64` is the
  * standard base64 encoding of arbitrary bytes (images, PDFs, archives, …).
@@ -51,7 +62,19 @@ export interface Stash {
   backup_enabled: boolean;
   created_at: string;
   updated_at: string;
+  /** What is true now, as an agent wrote it; absent without one. */
+  state?: string;
+  /** Links set by an agent; absent without any. */
+  links?: StashLink[];
   files: StashFile[];
+}
+
+/** The answer to a create or update; both lists are missing when no version was written. */
+export interface WrittenStash extends Stash {
+  /** What it belongs to, the closest five. */
+  related?: Tie[];
+  /** Other stashes that name an older version of something in it: a hint, not a finding. */
+  check?: CheckRow[];
 }
 
 export interface StashListItem {
@@ -73,19 +96,119 @@ export interface StashListResponse {
   total: number;
 }
 
+// === The list with everything the table shows ===
+
+/**
+ * `sign` is the short name, as the table shows it. `changed` is `changed_at`, the
+ * newest file date; `updated` also moves with a new name or new tags.
+ */
+export type StashSort = 'updated' | 'changed' | 'created' | 'name' | 'sign' | 'size' | 'reads';
+
+export interface StashQuery {
+  tag?: string;
+  /** Omitted: archived ones and the others. */
+  archived?: boolean;
+  /** Archived, replaced by another stash, or named so. */
+  ended?: boolean;
+  /** At most 100; one that no longer exists is left out, an empty list finds nothing. */
+  ids?: string[];
+  /** ISO date or `seen`: rows changed since then carry `change`. */
+  since?: string;
+  /** Only stashes changed since then (`false`: only the others). */
+  changed?: boolean;
+  /** Default `changed`. */
+  sort?: StashSort;
+  /** Default `asc` for `name` and `sign`, else `desc`. */
+  dir?: 'asc' | 'desc';
+  /** Default 50, at most 200. */
+  limit?: number;
+  /** `next` of the page before; paging this way loses no row while others write. */
+  after?: string;
+}
+
+export type StashRow = StashListItem & StashExtras;
+
+export interface StashQueryResponse {
+  stashes: StashRow[];
+  total: number;
+  /** `null` on the last page. */
+  next: string | null;
+  /** The date behind `since` or `changed`, also for `seen`. */
+  since?: string;
+}
+
+// === Search ===
+
+/** A line of a file that answers a search, with the heading it stands under. */
+export interface SearchPlace {
+  file: string;
+  /** 1-based line in the stored file. */
+  line: number;
+  heading?: string;
+  text: string;
+}
+
+export type SearchHit = StashRow & {
+  relevance: number;
+  /** By field, matched words in `**…**`. */
+  snippets?: Record<string, string>;
+  /** Where the words stand, best first; absent when only name, description or tags match. */
+  places?: SearchPlace[];
+};
+
+export interface SearchQuery {
+  tag?: string;
+  archived?: boolean;
+  /** ISO date or `seen` (default): hits changed since then carry `change`. */
+  since?: string;
+  page?: number;
+  /** Default 20. */
+  limit?: number;
+}
+
+export interface SearchResponse {
+  stashes: SearchHit[];
+  total: number;
+  query: string;
+  /** `any`: no stash holds every word, these hold at least one. */
+  match?: 'all' | 'any';
+  /** Table rows that answer the search; first page only, absent without any. */
+  rows?: AnswerRow[];
+  since: string;
+}
+
+// === "Seen until", one value for the whole store ===
+
+export interface SeenState {
+  /** What was set; `null` while nothing is. */
+  until: string | null;
+  /** The date "changed" counts from: `until`, else the last 7 days. */
+  since: string;
+}
+
 export interface CreateStashInput {
   name?: string;
   description?: string;
   tags?: string[];
   metadata?: Record<string, unknown>;
+  /** At most 500 characters; wins over `metadata.state`. */
+  state?: string;
+  links?: LinkInput[];
   files: StashFileInput[];
 }
 
+/** State, links and flags alone write no new version. */
 export interface UpdateStashInput {
   name?: string;
   description?: string;
   tags?: string[];
   metadata?: Record<string, unknown>;
+  /** `''` removes it. */
+  state?: string;
+  /** Replaces the whole set, like tags. */
+  links?: LinkInput[];
+  archived?: boolean;
+  backup_enabled?: boolean;
   files?: StashFileInput[];
 }
 
@@ -97,6 +220,8 @@ export interface AccessLogEntry {
   timestamp: string;
   ip?: string;
   user_agent?: string;
+  /** Label of the API token that called; `null` for a session, open mode and older rows. */
+  client?: string | null;
 }
 
 export interface TagInfo {
@@ -110,6 +235,13 @@ export interface Stats {
   /** Total content size across all stash files, in bytes (`LENGTH(content)`). */
   totalBytes: number;
   topLanguages: { language: string; count: number }[];
+  // Optional below only because the screens of before #860 build such an object without them.
+  /** Stashes whose state an agent wrote. */
+  with_state?: number;
+  /** Named as ended, but not archived. */
+  named_ended?: { id: string; name: string }[];
+  /** Tags that differ only in case, separators or a plural s; the most used first. */
+  similar_tags?: TagInfo[][];
 }
 
 export interface FileInput {
@@ -246,8 +378,13 @@ export interface StashVersionListItem {
   name: string;
   description: string;
   version: number;
+  /** Who wrote the *next* version; `written_by` is the author of this one. */
   created_by: string;
   created_at: string;
+  /** When this version began; `null` when unknown. */
+  started_at?: string | null;
+  /** `ui`, `api`, `mcp`, …; `null` when unknown. */
+  written_by?: string | null;
   file_count: number;
   total_size: number;
 }
@@ -384,4 +521,21 @@ export interface BackupRunResult {
   synced: number;
   removed: number;
   commitSha: string | null;
+}
+
+// === Import ===
+
+export interface ImportResult {
+  message: string;
+  imported: {
+    stashes: number;
+    files: number;
+    versions: number;
+    versionFiles: number;
+    // Optional for the same reason as in `Stats`.
+    links?: number;
+    places?: number;
+    /** Rows of the two that could not be kept, such as a link to a stash not in the file. */
+    skipped?: { links: number; places: number };
+  };
 }

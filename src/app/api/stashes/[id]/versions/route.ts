@@ -25,6 +25,6 @@ export async function GET(req: NextRequest, { params }: Params) {
   const offset = parseNonNegativeInt(req.nextUrl.searchParams.get('offset'));
   const versions = db.getStashVersions(id, { limit, offset });
   const { ip, userAgent } = getRequestInfo(req);
-  db.logAccess(id, getAccessSource(req), 'read_versions', ip, userAgent);
+  db.logAccess(id, getAccessSource(req), 'read_versions', ip, userAgent, scope.client);
   return NextResponse.json(versions);
 }

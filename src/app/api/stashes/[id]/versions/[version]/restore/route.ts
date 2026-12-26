@@ -29,6 +29,6 @@ export async function POST(req: NextRequest, { params }: Params) {
     return NextResponse.json({ error: 'Stash or version not found' }, { status: 404 });
   }
   const { ip, userAgent } = getRequestInfo(req);
-  db.logAccess(stash.id, source, `restore_version:${version}`, ip, userAgent);
+  db.logAccess(stash.id, source, `restore_version:${version}`, ip, userAgent, scope.client);
   return NextResponse.json(stash);
 }

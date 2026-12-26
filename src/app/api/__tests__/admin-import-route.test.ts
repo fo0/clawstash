@@ -166,7 +166,10 @@ describe('POST /api/admin/import', () => {
   });
 
   describe('refuses the whole ZIP and keeps the store', () => {
+    // An empty list with a lot of space in it: fine but for its size.
     const huge = Buffer.alloc(64 * 1024 * 1024 + 1, ' ');
+    huge.write('[');
+    huge.write(']', huge.length - 1);
     it.each<[string, Record<string, unknown>]>([
       ['links that are not JSON', { 'stash_links.json': '[{"stash_id":' }],
       ['links that are not a list', { 'stash_links.json': { a: 1 } }],

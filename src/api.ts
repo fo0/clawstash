@@ -25,6 +25,16 @@ import type {
   BackupLogEntry,
   BackupRunResult,
   VersionResponse,
+  Activity,
+  ImportResult,
+  Overview,
+  SearchQuery,
+  SearchResponse,
+  SeenState,
+  StashContext,
+  StashQuery,
+  StashQueryResponse,
+  WrittenStash,
 } from './types';
 
 const BASE = '/api/stashes';
@@ -207,6 +217,15 @@ async function request(url: string, init?: RequestInit, timeoutMs?: number): Pro
   return res.json();
 }
 
+/** `?a=1&b=2` of what is set, `''` without anything. */
+function queryString(params: object): string {
+  const qs = new URLSearchParams();
+  for (const [name, value] of Object.entries(params)) {
+    if (value !== undefined) qs.set(name, String(value));
+  }
+  return qs.size > 0 ? `?${qs}` : '';
+}
+
 export const api = {
   listStashes(params?: {
     search?: string;
@@ -224,15 +243,35 @@ export const api = {
     return request(`${BASE}${qs.toString() ? `?${qs}` : ''}`, { headers: getHeaders() });
   },
 
+  /** The list with filters, orders and what is known about each stash; pages follow `next`. */
+  findStashes(query: StashQuery = {}, signal?: AbortSignal): Promise<StashQueryResponse> {
+    // One of the new parameters has to be there for the rows to carry `StashExtras`;
+    // a cursor brings its own order.
+    const params = query.after ? query : { ...query, sort: query.sort ?? 'changed' };
+    return request(`${BASE}${queryString(params)}`, { headers: getHeaders(), signal });
+  },
+
+  /** Hits with their places and, on the first page, the table rows that answer the search. */
+  searchStashes(
+    search: string,
+    query: SearchQuery = {},
+    signal?: AbortSignal,
+  ): Promise<SearchResponse> {
+    return request(`${BASE}${queryString({ ...query, search, since: query.since ?? 'seen' })}`, {
+      headers: getHeaders(),
+      signal,
+    });
+  },
+
   getStash(id: string): Promise<Stash> {
     return request(`${BASE}/${seg(id)}`, { headers: getHeaders() });
   },
 
-  createStash(input: CreateStashInput): Promise<Stash> {
+  createStash(input: CreateStashInput): Promise<WrittenStash> {
     return request(BASE, { method: 'POST', headers: getHeaders(), body: JSON.stringify(input) });
   },
 
-  updateStash(id: string, input: UpdateStashInput): Promise<Stash> {
+  updateStash(id: string, input: UpdateStashInput): Promise<WrittenStash> {
     return request(`${BASE}/${seg(id)}`, {
       method: 'PATCH',
       headers: getHeaders(),
@@ -250,6 +289,34 @@ export const api = {
       headers: getHeaders(),
       body: JSON.stringify({ archived }),
     });
+  },
+
+  /** What belongs to a stash and why, and what changed in it since "seen until". */
+  getRelated(id: string): Promise<StashContext> {
+    return request(`${BASE}/${seg(id)}/related`, { headers: getHeaders() });
+  },
+
+  /** The map and what changed; ask again while `ready` is false. */
+  getOverview(since?: string): Promise<Overview> {
+    return request(`/api/overview${queryString({ since })}`, { headers: getHeaders() });
+  },
+
+  getSeen(): Promise<SeenState> {
+    return request('/api/seen', { headers: getHeaders() });
+  },
+
+  /** `until` is `as_of` of the overview that was looked at; `previous` undoes it. */
+  setSeen(until: string | null): Promise<SeenState & { previous: string | null }> {
+    return request('/api/seen', {
+      method: 'PUT',
+      headers: getHeaders(),
+      body: JSON.stringify({ until }),
+    });
+  },
+
+  /** Reads and writes by day, caller and stash; at most 90 days. */
+  getActivity(days?: number): Promise<Activity> {
+    return request(`${BASE}/activity${queryString({ days })}`, { headers: getHeaders() });
   },
 
   getTags(): Promise<TagInfo[]> {
@@ -412,10 +479,7 @@ export const api = {
   },
 
   // Data import (upload ZIP file)
-  async importData(file: File): Promise<{
-    message: string;
-    imported: { stashes: number; files: number; versions: number; versionFiles: number };
-  }> {
+  async importData(file: File): Promise<ImportResult> {
     const formData = new FormData();
     formData.append('file', file);
     const headers: Record<string, string> = {};

@@ -29,6 +29,6 @@ export async function GET(req: NextRequest, { params }: Params) {
     return NextResponse.json({ error: 'Version not found' }, { status: 404 });
   }
   const { ip, userAgent } = getRequestInfo(req);
-  db.logAccess(id, getAccessSource(req), `read_version:${version}`, ip, userAgent);
+  db.logAccess(id, getAccessSource(req), `read_version:${version}`, ip, userAgent, scope.client);
   return NextResponse.json(versionData);
 }

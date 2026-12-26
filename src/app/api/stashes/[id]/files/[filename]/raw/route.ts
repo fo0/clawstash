@@ -33,7 +33,7 @@ export async function GET(req: NextRequest, { params }: Params) {
     return NextResponse.json({ error: 'File not found' }, { status: 404 });
   }
   const { ip, userAgent } = getRequestInfo(req);
-  db.logAccess(id, getAccessSource(req), `read_file:${file.filename}`, ip, userAgent);
+  db.logAccess(id, getAccessSource(req), `read_file:${file.filename}`, ip, userAgent, scope.client);
   // Escape the filename for safe use in the header. The quoted `filename=`
   // fallback must be printable ASCII: a header value is a ByteString, so a
   // name like `日本.md` threw while building the response (500). The real name
