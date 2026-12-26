@@ -3,6 +3,7 @@ import { api } from '../../api';
 import MetadataEditor from '../../components/editor/MetadataEditor';
 import TagCombobox, { type TagComboboxHandle } from '../../components/editor/TagCombobox';
 import { useLoad } from '../app/useLoad';
+import { count } from '../shared/count';
 import { MAX_DESCRIPTION, MAX_NAME, MAX_STATE } from './form';
 import { LinksField } from './LinksField';
 import type { Editor } from './useEditor';
@@ -47,7 +48,7 @@ export function DetailsForm({ editor, tags }: Props) {
   const known = useLoad('tags', () => api.getTags()).data ?? [];
   const keys = useLoad('metadata-keys', () => api.getMetadataKeys()).data ?? [];
   const { length } = form.description;
-  const count = length.toLocaleString('en-US');
+  const written = count(length);
   return (
     <div className="ed-details t-scroll" data-scroll="details">
       <div className="ed-form">
@@ -69,7 +70,7 @@ export function DetailsForm({ editor, tags }: Props) {
             hint={
               length > 0 && (
                 <span className={length > LONG ? 'ed-warn' : ''}>
-                  {length > LONG ? `${count} / ${MAX_DESCRIPTION.toLocaleString('en-US')}` : count}
+                  {length > LONG ? `${written} / ${count(MAX_DESCRIPTION)}` : written}
                 </span>
               )
             }

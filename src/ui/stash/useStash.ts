@@ -8,11 +8,11 @@ import {
   recordRecentView,
   syncRecentViewTitle,
 } from '../../utils/recent-views';
-import { getHere } from '../app/nav';
+import { getHere, subscribe } from '../app/nav';
 import type { StashRoute } from '../app/route';
 import { setting } from '../app/setting';
 import { put, refresh, useLoad } from '../app/useLoad';
-import { go, replace, to } from '../app/useRoute';
+import { back, go, replace, to } from '../app/useRoute';
 import { fail, say } from '../app/toast';
 import { useRelated } from './useRelated';
 
@@ -102,10 +102,28 @@ export async function saveStash(id: string, input: UpdateStashInput): Promise<Wr
 export async function archive(stash: Stash, archived: boolean): Promise<void> {
   try {
     showStash(await api.archiveStash(stash.id, archived));
-    say(archived ? 'Archived' : 'Restored', { undo: () => void archive(stash, !archived) });
+    say(archived ? 'Archived' : 'Unarchived', { undo: () => void archive(stash, !archived) });
   } catch (error) {
     fail(error);
   }
+}
+
+/**
+ * Away from a stash that is gone: to where the reader came from, past other
+ * entries of the same stash. Who has gone on meanwhile stays there.
+ */
+function leave(id: string): void {
+  const step = () => {
+    const { route, from } = getHere();
+    if (!('id' in route) || !id.startsWith(route.id)) {
+      stop();
+      // Once its page has left the screen nothing of it is kept, so Forward finds out.
+      setTimeout(() => refresh(keyOf(id), keyOf(id)));
+    } else if (from) back();
+    else go(to.start(), { instead: true });
+  };
+  const stop = subscribe(step);
+  step();
 }
 
 export async function remove(stash: Stash): Promise<void> {
@@ -114,8 +132,7 @@ export async function remove(stash: Stash): Promise<void> {
     forgetRecentView(stash.id);
     refresh('', keyOf(stash.id));
     say(`Deleted ${titleOf(stash)}`);
-    // Back would lead to a page that is gone.
-    go(to.start(), { instead: true });
+    leave(stash.id);
   } catch (error) {
     fail(error);
   }

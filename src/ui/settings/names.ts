@@ -21,9 +21,3 @@ export interface PageProps {
    */
   active: boolean;
 }
-
-/** 1,174 */
-export const count = (n: number) => n.toLocaleString('en-US');
-/** "1 stash", "89 stashes" */
-export const some = (n: number, one: string, many = `${one}s`) =>
-  `${count(n)} ${n === 1 ? one : many}`;

@@ -1,4 +1,4 @@
-import { pluralize } from '../../utils/format';
+import { some } from '../shared/count';
 import { withPlainEnds } from '../shared/lines';
 import { fieldsChanged, sameFile, type Field, type Form, type Row } from './form';
 import { blocksOf, countOf, linesChanged, linesOf, type Block, type Count } from '../diff/blocks';
@@ -80,7 +80,7 @@ export function wordsFor(form: Form, start: Form, diffs: readonly FileDiff[]): s
   if (fields.includes('files')) {
     const changed = diffs.filter((it) => it.kind === 'changed');
     const lines = changed.reduce((sum, it) => sum + linesChanged(it.blocks), 0);
-    if (lines > 0) words.push(`${pluralize(lines, 'line')} changed`);
+    if (lines > 0) words.push(`${some(lines, 'line')} changed`);
     for (const { name, was, kind } of diffs) {
       if (kind === 'new' && name) words.push(`${name} added`);
       if (kind === 'gone') words.push(`${name} deleted`);

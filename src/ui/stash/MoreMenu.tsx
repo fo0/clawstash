@@ -73,7 +73,7 @@ export function MoreMenu({ stash, file }: Props) {
         hint={phone ? undefined : 'a'}
         onSelect={() => void archive(stash, !stash.archived)}
       >
-        {stash.archived ? 'Restore' : 'Archive'}
+        {stash.archived ? 'Unarchive' : 'Archive'}
       </MenuItem>
       <SureItem title="Deletes all versions, too" onSure={() => void removeIt()}>
         Delete

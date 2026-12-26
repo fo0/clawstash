@@ -2,6 +2,7 @@ import { memo, type MouseEvent } from 'react';
 import type { SearchHit } from '../../types';
 import { Link } from '../app/Link';
 import { to } from '../app/useRoute';
+import { count as written, some } from '../shared/count';
 import { splitName } from '../stash/name';
 import { Marked } from './Marked';
 import { plain, reach } from './passage';
@@ -74,8 +75,8 @@ export const HitRow = memo(function HitRow({ hit, words, spot, count, on, stop, 
         <Marked text={saysOf(hit, words)} words={words} />
       </span>
       {n !== 0 && (
-        <span className="sr-n" title={n === 1 ? '1 place' : `${n} places`}>
-          {n}
+        <span className="sr-n" title={n === '3+' ? '3+ places' : some(n, 'place')}>
+          {n === '3+' ? n : written(n)}
         </span>
       )}
     </Link>

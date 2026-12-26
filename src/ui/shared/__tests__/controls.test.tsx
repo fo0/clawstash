@@ -57,6 +57,20 @@ describe('Menu', () => {
     expect(modalOpen()).toBe(false);
   });
 
+  it('moves along when the window changes its size', () => {
+    const { button } = setup();
+    fireEvent.click(button);
+    const at = vi.spyOn(button, 'getBoundingClientRect');
+    const wrong = vi.fn();
+    window.addEventListener('error', wrong);
+    fireEvent(window, new Event('resize'));
+    window.removeEventListener('error', wrong);
+    expect(wrong).not.toHaveBeenCalled();
+    expect(at).toHaveBeenCalled();
+    fireEvent.scroll(screen.getByRole('menu'));
+    expect(at).toHaveBeenCalledTimes(1);
+  });
+
   it('closes after a choice, not after a switch', () => {
     const { run, button } = setup();
     fireEvent.click(button);

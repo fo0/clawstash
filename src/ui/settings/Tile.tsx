@@ -91,7 +91,7 @@ export function Missing({ of }: { of: Pick<Loaded<unknown>, 'data' | 'error' | '
     <div className="se-missing" role="alert">
       <span title={of.error.message}>Could not load</span>
       <button type="button" className="t-btn" onClick={of.reload}>
-        Retry
+        Try again
       </button>
     </div>
   );

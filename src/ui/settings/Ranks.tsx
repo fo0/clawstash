@@ -1,6 +1,6 @@
 import { Link } from '../app/Link';
 import type { Route } from '../app/route';
-import { count } from './names';
+import { count } from '../shared/count';
 
 /** Names with a thin bar and their number, the largest first. */
 export interface Rank {

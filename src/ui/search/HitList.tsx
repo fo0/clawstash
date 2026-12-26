@@ -1,5 +1,6 @@
 import { useEffect, useRef, type MouseEvent } from 'react';
 import type { SearchHit, Stash } from '../../types';
+import { count } from '../shared/count';
 import { HitRow, hitKey } from './HitRow';
 import { Places } from './Places';
 import type { Place, Spot } from './spots';
@@ -55,7 +56,7 @@ export function HitList(props: Props) {
       {ended.length > 0 && (
         <>
           <h2 className="sr-group">
-            Ended <small>{more ? '' : ended.length}</small>
+            Ended <small>{more ? '' : count(ended.length)}</small>
           </h2>
           {ended.map(row)}
         </>

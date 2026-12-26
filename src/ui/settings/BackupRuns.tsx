@@ -3,7 +3,7 @@ import { Link } from '../app/Link';
 import { to } from '../app/route';
 import { ago, day, full, useMinute } from '../shared/when';
 import { whatOf, whyOf, type Run } from './backupWords';
-import { count } from './names';
+import { count } from '../shared/count';
 import { RunButton } from './RunButton';
 import { Missing } from './Tile';
 import { useRuns, useStanding, useStatus } from './useBackup';
@@ -97,7 +97,7 @@ export function BackupRuns() {
       )}
       {!all && runs && runs.length > FIRST && (
         <button type="button" className="se-more" onClick={() => setAll(true)}>
-          All {runs.length}
+          All {count(runs.length)}
         </button>
       )}
     </section>

@@ -40,7 +40,7 @@ const saving = job(async (settings: BackupSettings, sent: Partial<Draft>) => {
     put('backup', saved);
     refresh('backup/');
   } catch (error) {
-    fail(`Backup settings not saved. ${reason(error)}`);
+    fail(`Backup settings not saved. ${reason(error)}`, error);
   }
 });
 

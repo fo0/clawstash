@@ -19,8 +19,8 @@
 }
 .in .heading-anchor {
   position: absolute;
-  right: 100%;
-  padding-right: 4px;
+  inset-inline-end: 100%;
+  padding-inline-end: 4px;
   color: var(--in-faint);
   font-weight: 400;
   text-decoration: none;

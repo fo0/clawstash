@@ -1,4 +1,5 @@
 import type { Stash } from '../../types';
+import { count } from '../shared/count';
 import { Icon } from '../shared/icons';
 import { Menu, MenuItem } from '../shared/Menu';
 import { useSize } from '../shared/useSize';
@@ -90,7 +91,9 @@ export function ReaderFiles({ stash: { files }, spot, places, onSpot }: Props) {
       </div>
       {places.length > 0 && (
         <div className="sr-step">
-          <span role="status">{at < 0 ? places.length : `${at + 1} of ${places.length}`}</span>
+          <span role="status">
+            {at < 0 ? count(places.length) : `${count(at + 1)} of ${count(places.length)}`}
+          </span>
           {step(-1, 'Previous place', 'left')}
           {step(1, 'Next place', 'right')}
         </div>

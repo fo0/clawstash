@@ -2,7 +2,7 @@ import { to } from '../app/route';
 import { Link } from '../app/Link';
 import { useApp } from '../app/store';
 import { Bars } from '../shared/Bars';
-import { ago, day, useMinute } from '../shared/when';
+import { agoText, day, useMinute } from '../shared/when';
 import { rhythm, runBars, whyOf } from './backupWords';
 import { BackupConnect } from './BackupConnect';
 import { BackupForm } from './BackupForm';
@@ -60,10 +60,7 @@ export function BackupTile() {
           {data.configured && !at?.failed && <RunButton />}
           {data.configured && (
             <span className="se-quiet">
-              {last
-                ? `Last run ${ago(last, now)}${ago(last, now) === 'now' ? '' : ' ago'}`
-                : 'No run yet'}
-              , {rhythm(data)}
+              {last ? `Last run ${agoText(last, now)}` : 'No run yet'}, {rhythm(data)}
             </span>
           )}
         </div>

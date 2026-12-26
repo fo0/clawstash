@@ -1,5 +1,6 @@
 import { useState, type KeyboardEvent, type RefObject } from 'react';
 import { api } from '../../api';
+import { some } from '../shared/count';
 import { Icon } from '../shared/icons';
 import { sendFieldKey } from './fieldKeys';
 import { back, getHere, go, notedElement, searchFor } from './nav';
@@ -29,8 +30,8 @@ export function SearchField({ field, onLeave }: Props) {
     // Spaces only is no search; they stay in the field.
     if (asked !== text && (asked || text.trim())) setText(asked);
   }
-  const count = useLoad('count', async () => (await api.listStashes({ limit: 1 })).total).data;
-  const words = count === 1 ? '1 stash' : count === undefined ? 'stashes' : `${count} stashes`;
+  const total = useLoad('count', async () => (await api.listStashes({ limit: 1 })).total).data;
+  const words = total === undefined ? 'stashes' : some(total, 'stash', 'stashes');
 
   const leave = () => {
     const from = notedElement();

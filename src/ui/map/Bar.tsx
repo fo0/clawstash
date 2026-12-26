@@ -6,6 +6,7 @@ import { getHere, replace } from '../app/nav';
 import { to } from '../app/route';
 import { fail, say } from '../app/toast';
 import { put, refresh } from '../app/useLoad';
+import { count } from '../shared/count';
 import { Seg } from '../shared/Seg';
 import { day, full, since } from '../shared/when';
 import { OVERVIEW } from './model';
@@ -14,14 +15,12 @@ import { OVERVIEW } from './model';
 const from = (iso: string) =>
   day(iso) === day(new Date().toISOString()) ? `since ${full(iso).split(', ')[1]}` : since(iso);
 
-const names = (count: number) => (count === 1 ? 'stash' : 'stashes');
-
 /** Shown at once; what changed after this answer came stays marked. */
 async function markSeen(shown: Overview): Promise<void> {
   put(OVERVIEW, { ...shown, since: shown.as_of, changed: [], changed_total: 0 });
   try {
     const { previous } = await api.setSeen(shown.as_of);
-    say(`Marked ${shown.changed_total} as seen`, {
+    say(`Marked ${count(shown.changed_total)} as seen`, {
       undo: () => {
         put(OVERVIEW, shown);
         api
@@ -36,34 +35,40 @@ async function markSeen(shown: Overview): Promise<void> {
   refresh(OVERVIEW);
 }
 
-/** How much changed since when, and the switch to the table. */
-export function Bar({ overview, children }: { overview: Overview; children?: ReactNode }) {
-  const { changed_total: changed, total } = overview;
-  const seen = (event: MouseEvent) => {
+/** How much changed since when, as soon as that is known, and the switch to the table. */
+export function Bar({ overview, children }: { overview?: Overview; children?: ReactNode }) {
+  const { changed_total: changed = 0, total = 0 } = overview ?? {};
+  const seen = (shown: Overview) => (event: MouseEvent) => {
     // The button goes; the keyboard stays in this row.
     event.currentTarget.parentElement
       ?.querySelector<HTMLElement>('[aria-pressed="true"]')
       ?.focus({ preventScroll: true });
-    void markSeen(overview);
+    void markSeen(shown);
   };
   return (
     <div className="mp-bar">
-      {changed > 0 ? (
+      {overview && changed > 0 && (
         <>
           <Link
             to={to.start({ view: 'table', only: 'changed' })}
             className="mp-count"
             title={`Changed ${from(overview.since)}, in the table`}
           >
-            <b>{changed}</b> changed {from(overview.since)}
+            <b>{count(changed)}</b> changed {from(overview.since)}
           </Link>
-          <button type="button" className="t-btn ghost" title="Mark all as seen" onClick={seen}>
+          <button
+            type="button"
+            className="t-btn ghost"
+            title="Mark all as seen"
+            onClick={seen(overview)}
+          >
             Seen
           </button>
         </>
-      ) : (
+      )}
+      {!changed && total > 0 && (
         <p className="mp-count">
-          <b>{total}</b> {names(total)}
+          <b>{count(total)}</b> {total === 1 ? 'stash' : 'stashes'}
         </p>
       )}
       {children}

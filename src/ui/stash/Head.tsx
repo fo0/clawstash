@@ -1,13 +1,14 @@
 import type { StashContext } from '../../knowledge-types';
 import type { Stash, StashFile } from '../../types';
 import { fileDataSize } from '../../utils/binary';
-import { formatBytes, pluralize } from '../../utils/format';
+import { formatBytes } from '../../utils/format';
 import { Link } from '../app/Link';
 import { useApp } from '../app/store';
 import { back, to } from '../app/useRoute';
 import { copy } from '../shared/copy';
+import { some } from '../shared/count';
 import { Icon } from '../shared/icons';
-import { ago, full, useMinute } from '../shared/when';
+import { agoText, full, useMinute } from '../shared/when';
 import { CopyMenu } from './CopyMenu';
 import { EditLink } from './EditLink';
 import { MoreMenu } from './MoreMenu';
@@ -32,7 +33,7 @@ export function Head({ stash, context, file }: Props) {
   const says = stash.state?.trim() || stash.description.trim();
   const next = successorOf(context);
   const size = formatBytes(files.reduce((sum, it) => sum + fileDataSize(it), 0));
-  const facts = `v${stash.version}, ${full(updated)}\n${pluralize(files.length, 'file')}, ${size}`;
+  const facts = `v${stash.version}, ${full(updated)}\n${some(files.length, 'file')}, ${size}`;
 
   return (
     <div className="sp-head">
@@ -72,8 +73,7 @@ export function Head({ stash, context, file }: Props) {
       {width !== 'phone' && (
         <>
           <span className="t-quiet sp-age" title={facts}>
-            {ago(updated)}
-            {ago(updated) !== 'now' && ' ago'}
+            {agoText(updated)}
           </span>
           <EditLink id={id} title="Edit (e)" />
           <CopyMenu stash={stash} file={file} />

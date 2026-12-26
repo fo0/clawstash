@@ -13,6 +13,7 @@ import type {
   UpdateStashInput,
 } from '../../types';
 import { formatBytes } from '../../utils/format';
+import { count } from '../shared/count';
 
 /**
  * What the editor holds and what of it is sent, without a browser. The limits
@@ -257,7 +258,7 @@ export function problemOf(form: Form): Problem | null {
   }
   if (form.description.length > MAX_DESCRIPTION) {
     return {
-      text: `The description has more than ${MAX_DESCRIPTION.toLocaleString('en-US')} characters`,
+      text: `The description has more than ${count(MAX_DESCRIPTION)} characters`,
     };
   }
   return null;

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { decorate, OWN } from '../decorate';
+import { renderPage } from '../markdown';
 
 /** One block of three lines, as the renderer hands it over: line 1 is marked. */
 function marked(code: string): HTMLElement {
@@ -34,5 +35,43 @@ describe('a marked line in a block of code', () => {
     expect(others).toHaveLength(0);
     expect(line!.textContent!.trim()).toBe('"a');
     expect(root.textContent!.trimEnd()).toBe('"a\nb"\n<img>');
+  });
+});
+
+describe('the direction of a text', () => {
+  const page = (text: string) => {
+    const root = document.createElement('div');
+    root.innerHTML = renderPage(text).html;
+    return root;
+  };
+  /** The one the browser sets it in. */
+  const dirOf = (el: Element | null | undefined) =>
+    el!.closest('[dir]')?.getAttribute('dir') ?? 'ltr';
+
+  it('is that of the first letter of each block', () => {
+    const root = page(
+      '# دليل Caddy 2.9\n\n`caddy` يعمل على Ubuntu\n\nOne word: مرحبا\n\n> ملاحظة\n\n- أولا\n- `npm install`\n- English',
+    );
+    expect(dirOf(root.querySelector('h1'))).toBe('rtl');
+    expect([...root.querySelectorAll('p')].map(dirOf)).toEqual(['rtl', 'ltr', 'rtl']);
+    expect(dirOf(root.querySelector('blockquote'))).toBe('rtl');
+    expect(dirOf(root.querySelector('ul'))).toBe('rtl');
+    // A list of commands only goes along with the list; the command itself does not turn.
+    expect([...root.querySelectorAll('li')].map(dirOf)).toEqual(['rtl', 'rtl', 'ltr']);
+    expect([...root.querySelectorAll('code')].map(dirOf)).toEqual(['ltr', 'ltr']);
+  });
+
+  it('turns the columns of a table, and keeps a number in its column', () => {
+    const root = page('| الاسم | المنفذ |\n| - | - |\n| الخادم | 443 |\n| proxy | 80 |');
+    expect(dirOf(root.querySelector('table'))).toBe('rtl');
+    expect(root.querySelector('.in-scroll')!.getAttribute('dir')).toBe('rtl');
+    expect([...root.querySelectorAll('td')].map(dirOf)).toEqual(['rtl', 'rtl', 'ltr', 'rtl']);
+  });
+
+  it('leaves code alone and writes nothing into a page without such a text', () => {
+    const code = page('مرحبا\n\n```bash\ncaddy run # تعليق\n```');
+    expect(dirOf(code.querySelector('pre'))).toBe('ltr');
+    const latin = page('# Größe\n\n- 80\n\n| a | b |\n| - | - |\n| 你好 | 1 |\n\n`x`');
+    expect(latin.querySelector('[dir]')).toBeNull();
   });
 });

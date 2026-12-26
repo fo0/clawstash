@@ -7,6 +7,7 @@ import type { TokenListItem, VersionResponse } from '../../../types';
 import App from '../../app/App';
 import { dismiss, getNotices } from '../../app/toast';
 import { forgetAll } from '../../app/useLoad';
+import { dayBeside } from '../About';
 
 vi.mock('../../../api', async (original) => {
   const real = await original<typeof import('../../../api')>();
@@ -141,7 +142,7 @@ describe('the board', () => {
   it('says of a tile alone that it could not load, and tries again', async () => {
     mocked.getOpenApiSchema.mockRejectedValueOnce(new Error('down'));
     await open('/settings');
-    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(screen.queryByText('Could not load')).toBeNull());
     expect(screen.getByText('1 call')).toBeTruthy();
   });
@@ -280,6 +281,14 @@ describe('about', () => {
     expect(screen.queryByText('Sign out')).toBeNull();
   });
 
+  it('tells two builds of one day apart', () => {
+    const now = new Date(2026, 11, 26, 20).getTime();
+    const at = (day: number, hour: number) => new Date(2026, 11, day, hour, 5).toISOString();
+    expect(dayBeside(at(26, 9), at(26, 14), now)).toBe('26 Dec, 09:05');
+    expect(dayBeside(at(25, 9), at(26, 14), now)).toBe('25 Dec');
+    expect(dayBeside(at(25, 9), null, now)).toBe('25 Dec');
+  });
+
   it('signs out where there is a session', async () => {
     mocked.adminCheckSession.mockResolvedValue({
       authenticated: true,
@@ -293,10 +302,43 @@ describe('about', () => {
   });
 });
 
-it('applies theme and start at once', async () => {
-  await open('/settings/general');
-  fireEvent.click(button('Light'));
-  fireEvent.click(button('Table'));
-  expect(localStorage.getItem('clawstash_theme')).toBe('light');
-  expect(localStorage.getItem('clawstash_start')).toBe('table');
+describe('general', () => {
+  const kept = () => ['clawstash_theme', 'clawstash_start'].map((key) => localStorage.getItem(key));
+  // What an earlier test chose is known without the storage, too.
+  beforeEach(() => {
+    localStorage.setItem('clawstash_theme', 'dark');
+    localStorage.setItem('clawstash_start', 'map');
+  });
+  const pressed = (name: string) => button(name).getAttribute('aria-pressed');
+
+  it('stages theme and start until Save', async () => {
+    await open('/settings/general');
+    expect(screen.queryByText('Save')).toBeNull();
+    fireEvent.click(button('Light'));
+    fireEvent.click(button('Table'));
+    expect(kept()).toEqual(['dark', 'map']);
+    expect(document.documentElement.classList.contains('t-light')).toBe(false);
+    fireEvent.click(button('Cancel'));
+    expect(pressed('Dark')).toBe('true');
+
+    fireEvent.click(button('Light'));
+    fireEvent.click(button('Table'));
+    fireEvent.click(button('Save'));
+    expect(kept()).toEqual(['light', 'table']);
+    expect(document.documentElement.classList.contains('t-light')).toBe(true);
+    expect(screen.queryByText('Save')).toBeNull();
+  });
+
+  it('drops a choice that is left behind, or taken back', async () => {
+    await open('/settings/general');
+    fireEvent.click(button('Light'));
+    fireEvent.click(button('Dark'));
+    expect(screen.queryByText('Save')).toBeNull();
+    fireEvent.click(button('Light'));
+    fireEvent.click(screen.getByRole('link', { name: 'All settings' }));
+    fireEvent.click(await screen.findByRole('link', { name: 'Open General' }));
+    expect(pressed('Dark')).toBe('true');
+    expect(screen.queryByText('Save')).toBeNull();
+    expect(kept()).toEqual(['dark', 'map']);
+  });
 });

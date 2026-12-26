@@ -8,7 +8,7 @@ const exporting = job(async () => {
   try {
     saveBlob(await api.exportData(), `clawstash-export-${formatExportTimestamp()}.zip`);
   } catch (error) {
-    fail(`Not exported. ${reason(error)}`);
+    fail(`Not exported. ${reason(error)}`, error);
   }
 });
 

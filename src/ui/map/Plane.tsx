@@ -55,7 +55,7 @@ export function Plane({ overview, data, frame, measure }: Props) {
   const { id, handlers } = useChoice(plane);
   const related = useRelated(id);
   // After the first picture. Without it the map stays as it is; the next visit asks again.
-  const closer = closerPart.use(useShown(), false);
+  const closer = closerPart.use(useShown());
   const chosen = useMemo(() => {
     if (!id || !closer || !plan.keys.includes(id)) return null;
     return closer.chosenOf(id, plan, related, measure);

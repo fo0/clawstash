@@ -1,7 +1,7 @@
 import type { AccessLogEntry } from '../../types';
 import { ACCESS_LOG_CSV_COLUMNS, csvCell } from '../../utils/access-log-csv';
 import { userAgentLabel } from '../../utils/user-agent';
-import { some } from '../settings/names';
+import { some } from '../shared/count';
 import { day } from '../shared/when';
 
 /** Who read and wrote a stash, without a browser. */

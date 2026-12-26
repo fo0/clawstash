@@ -7,6 +7,8 @@ export interface Outcome {
   gone: string[];
   /** What the first failure said. */
   reason: string;
+  /** What was thrown, for `fail`: the notice goes when all of it has worked after all. */
+  errors: unknown[];
 }
 
 /** The server does one thing at a time; a few under way only hide the way there. */
@@ -18,7 +20,7 @@ export async function each<T extends { id: string }>(
   run: (item: T) => Promise<unknown>,
   onStep?: (done: number) => void,
 ): Promise<Outcome> {
-  const outcome: Outcome = { done: [], failed: [], gone: [], reason: '' };
+  const outcome: Outcome = { done: [], failed: [], gone: [], reason: '', errors: [] };
   const waiting = [...items];
   const work = async () => {
     for (let item = waiting.shift(); item; item = waiting.shift()) {
@@ -27,6 +29,7 @@ export async function each<T extends { id: string }>(
         outcome.done.push(item.id);
       } catch (error) {
         outcome.failed.push(item.id);
+        outcome.errors.push(error);
         if (isNotFoundError(error)) outcome.gone.push(item.id);
         outcome.reason ||= error instanceof Error ? error.message : String(error);
       }

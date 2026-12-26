@@ -210,8 +210,9 @@ describe('selection', () => {
   });
 
   it('says how many failed and keeps those selected', async () => {
+    const full = new Error('disk is full');
     mocked.archiveStash.mockImplementation(async (id, archived) => {
-      if (id === 'id-3') throw new Error('disk is full');
+      if (id === 'id-3') throw full;
       return change(id, { archived });
     });
     await open();
@@ -219,6 +220,8 @@ describe('selection', () => {
     fireEvent.click(button('Archive'));
     await screen.findByText('1 selected');
     expect(said()).toContain('1 of 3 not archived: disk is full');
+    // The notice goes once that one works after all.
+    expect(getNotices().error?.of).toEqual([full]);
     expect(said()).toContain('Archived 2 stashes');
     expect(line(3).getByRole('checkbox').getAttribute('aria-checked')).toBe('true');
   });

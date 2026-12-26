@@ -1,8 +1,9 @@
 import type { StashContext, Tie } from '../../knowledge-types';
 import { Link } from '../app/Link';
 import { to } from '../app/useRoute';
+import { count } from '../shared/count';
 import { useSize } from '../shared/useSize';
-import { ago } from '../shared/when';
+import { agoText } from '../shared/when';
 
 const MOST = 5;
 const LABEL = 98;
@@ -51,7 +52,7 @@ export function Band({ context, onMore }: Props) {
                 title={[
                   tie.name,
                   tie.state,
-                  changed && `Changed ${ago(tie.updated)} ago`,
+                  changed && `Changed ${agoText(tie.updated)}`,
                   tie.ended && 'Ended',
                 ]
                   .filter(Boolean)
@@ -71,11 +72,11 @@ export function Band({ context, onMore }: Props) {
             <button
               type="button"
               className="sp-tie sp-more"
-              aria-label={`${more} more that belong together`}
+              aria-label={`${count(more)} more that belong together`}
               title="All that belong together"
               onClick={onMore}
             >
-              +{more}
+              +{count(more)}
             </button>
           )}
           {building && <span className="sp-band-note">Still being built</span>}

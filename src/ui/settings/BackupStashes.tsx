@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from '../app/Link';
 import { to } from '../app/route';
+import { count } from '../shared/count';
 import { ago, full, useMinute } from '../shared/when';
 import { wordOf } from './backupWords';
 import { Commit } from './BackupRuns';
@@ -18,10 +19,10 @@ export function BackupStashes() {
   return (
     <section className="se-look" aria-label="Stashes in the backup">
       <div className="se-head">
-        <h2>{open.length ? `${open.length} not backed up` : 'Stashes'}</h2>
+        <h2>{open.length ? `${count(open.length)} not backed up` : 'Stashes'}</h2>
         {open.length < rows.length && (
           <button type="button" className="t-btn" aria-expanded={all} onClick={() => setAll(!all)}>
-            {all ? 'Show less' : `Show all ${rows.length}`}
+            {all ? 'Show less' : `Show all ${count(rows.length)}`}
           </button>
         )}
       </div>

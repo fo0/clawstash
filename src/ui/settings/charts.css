@@ -134,3 +134,12 @@
     text-overflow: ellipsis;
   }
 }
+@media (forced-colors: active) {
+  :is(.se-rank-bar, .se-parts) > i {
+    background: CanvasText !important;
+  }
+  /* No shades: the names stand in the order of the pieces. */
+  .se-legend > li > i {
+    display: none;
+  }
+}

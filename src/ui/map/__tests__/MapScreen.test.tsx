@@ -242,11 +242,14 @@ describe('without a map', () => {
     await open();
     expect(screen.getByText('No stashes yet')).toBeTruthy();
     expect(link('New stash').getAttribute('href')).toBe('/new');
+    expect(screen.getByRole('button', { name: 'Table' })).toBeTruthy();
+    expect(count()).toBeUndefined();
     cleanup();
     forgetAll();
-    store = overview({ ...nothing, loose, total: 4, ended: 4 });
+    store = overview({ ...nothing, loose, total: 1200, ended: 1200 });
     await open();
-    expect(link('4 ended').getAttribute('href')).toBe('/?view=table&only=ended');
+    expect(count()).toBe('1,200 stashes');
+    expect(link('1,200 ended').getAttribute('href')).toBe('/?view=table&only=ended');
   });
 
   it('says what went wrong and tries again', async () => {
@@ -254,6 +257,8 @@ describe('without a map', () => {
     history.replaceState(null, '', '/');
     render(<App />);
     await waitFor(() => expect(screen.getAllByText('Database is locked')).not.toHaveLength(0));
+    // The other view may still work.
+    expect(screen.getByRole('button', { name: 'Table' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(document.querySelectorAll('.mp-sign')).toHaveLength(20));
   });

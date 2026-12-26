@@ -15,10 +15,15 @@ export function base64DecodedSize(b64: string): number {
   return Math.max(0, Math.floor((clean.length * 3) / 4) - padding);
 }
 
-/** Size in bytes of a file's actual data: decoded bytes for base64, UTF-8 bytes otherwise. */
+/**
+ * Size of a file as the server reports it, so one stash has one size everywhere:
+ * decoded bytes for base64, characters for text (`fileSizeSql` on the server).
+ */
 export function fileDataSize(file: { content: string; encoding?: FileEncoding }): number {
   if (file.encoding === 'base64') return base64DecodedSize(file.content);
-  return new TextEncoder().encode(file.content).length;
+  // SQLite counts an emoji once, a string in the browser twice.
+  const pairs = file.content.match(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g);
+  return file.content.length - (pairs?.length ?? 0);
 }
 
 /** Decode base64 into bytes. Throws on malformed input (via `atob`). */

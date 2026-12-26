@@ -1,6 +1,6 @@
 import type { ImportResult, Stats } from '../../types';
 import type { Rank } from './Ranks';
-import { some } from './names';
+import { some } from '../shared/count';
 
 /** What the storage answers mean, without a browser. */
 

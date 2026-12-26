@@ -187,3 +187,16 @@ a.mp-leaf:hover {
 .mp-plate b {
   color: var(--t-text);
 }
+
+@media (forced-colors: active) {
+  .mp-sign.hot {
+    outline: 1px solid;
+  }
+  .mp-sign.lit {
+    outline: 2px dashed;
+  }
+  .mp-sign.on,
+  .mp-leaf.on {
+    outline: 3px solid Highlight;
+  }
+}

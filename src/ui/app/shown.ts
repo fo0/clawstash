@@ -5,7 +5,7 @@ import { useSyncExternalStore } from 'react';
  * waits for it: before, it only takes the line and the processor from what the
  * reader waits for.
  *
- *     const closer = closerPart.use(useShown(), false);
+ *     const closer = closerPart.use(useShown());
  */
 let shown = false;
 /** So that it is on the screen and answers before anything else begins. */

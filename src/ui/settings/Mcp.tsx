@@ -10,7 +10,8 @@ import { Content } from '../app/parts';
 import { useLoad } from '../app/useLoad';
 import { Seg } from '../shared/Seg';
 import { copy } from '../shared/copy';
-import { some, type PageProps } from './names';
+import { some } from '../shared/count';
+import type { PageProps } from './names';
 import { CopyField, Missing, Tile } from './Tile';
 
 const useTools = () => useLoad('mcp-tools', () => api.getMcpTools());

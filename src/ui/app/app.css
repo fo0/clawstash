@@ -303,3 +303,9 @@
   flex-wrap: wrap;
   gap: 4px;
 }
+
+@media (forced-colors: active) {
+  .ap-dot::after {
+    background: CanvasText;
+  }
+}

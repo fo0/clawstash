@@ -1,13 +1,13 @@
 import { useMemo, useRef, useEffect, useState } from 'react';
 import { api, isNotFoundError } from '../../api';
 import type { StashRow } from '../../types';
-import { copyToClipboard } from '../../utils/clipboard';
-import { pluralize } from '../../utils/format';
 import { buildStashUrl } from '../../utils/stash-url';
 import { useApp } from '../app/store';
 import { fail, say } from '../app/toast';
 import { refresh } from '../app/useLoad';
 import type { StartRoute } from '../app/route';
+import { copy } from '../shared/copy';
+import { count, some } from '../shared/count';
 import { fits } from './queries';
 import { each, type Outcome } from './many';
 import { loadNow } from './rows';
@@ -26,7 +26,7 @@ export interface Actions {
 const nameOf = (rows: readonly StashRow[], ids: readonly string[]): string =>
   ids.length === 1
     ? (rows.find(({ id }) => id === ids[0])?.sign ?? '1 stash')
-    : pluralize(ids.length, 'stash', 'stashes');
+    : some(ids.length, 'stash', 'stashes');
 
 /** What can be done to rows. Changes the list here, says what happened, offers the way back. */
 export function useActions(route: StartRoute, list: Pick<RowList, 'change' | 'reload'>) {
@@ -44,18 +44,22 @@ export function useActions(route: StartRoute, list: Pick<RowList, 'change' | 're
       rows: readonly StashRow[],
       one: (row: StashRow) => Promise<unknown>,
     ): Promise<Outcome> => {
-      const step = (n: number) => rows.length > 1 && setProgress(`${word} ${n} of ${rows.length}`);
+      const step = (n: number) =>
+        rows.length > 1 && setProgress(`${word} ${count(n)} of ${count(rows.length)}`);
       step(0);
       const outcome = await each(rows, one, step);
       setProgress('');
       return outcome;
     };
     /** `what`: "archived", as in "2 of 5 not archived". */
-    const report = ({ done, failed, gone, reason }: Outcome, what: string) => {
+    const report = ({ done, failed, gone, reason, errors }: Outcome, what: string) => {
       if (failed.length === 0) return;
       latest.current.list.change((row) => (gone.includes(row.id) ? null : row));
       const all = done.length + failed.length;
-      fail(`${all > 1 ? `${failed.length} of ${all} not` : 'Not'} ${what}: ${reason}`);
+      fail(
+        `${all > 1 ? `${count(failed.length)} of ${count(all)} not` : 'Not'} ${what}: ${reason}`,
+        errors,
+      );
       latest.current.list.reload();
     };
 
@@ -157,10 +161,7 @@ export function useActions(route: StartRoute, list: Pick<RowList, 'change' | 're
 
     return {
       star: ({ id }) => latest.current.toggleFavorite(id),
-      copyLink: ({ id }) =>
-        void copyToClipboard(buildStashUrl(location.origin, id)).then((copied) =>
-          copied ? say('Copied link') : fail('The browser did not allow to copy'),
-        ),
+      copyLink: ({ id }) => copy(buildStashUrl(location.origin, id), 'link'),
       archive,
       tag,
       remove,

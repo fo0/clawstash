@@ -1,0 +1,47 @@
+/* Forced colours (high contrast): the browser drops every ground and shadow, so
+   what a screen says by them alone is said again here with a line or a colour of
+   the system. What belongs to one screen stands at the end of its own file.
+   In the layer of theme.css, so `!important` where a screen sets the same. */
+@layer base {
+  @media (forced-colors: active) {
+    /* Chosen: tab, row, file, choice. The ring of the focus goes before it. */
+    .t-root
+      :is([aria-current], [aria-pressed='true'], [role='option'][aria-selected='true']):not(
+        :focus-visible
+      ) {
+      outline: 1px solid;
+      outline-offset: -1px;
+    }
+    .t-btn.on {
+      outline: 1px solid;
+    }
+    .t-sw::after {
+      background: ButtonText;
+    }
+    .t-sw.on {
+      background: Highlight;
+    }
+    .t-sw.on::after {
+      background: HighlightText;
+    }
+    .t-dot {
+      background: CanvasText;
+    }
+    .t-toast {
+      border: 1px solid;
+    }
+    /* Found, new, the line a jump landed on. */
+    .t-root :is(mark, .in-hit, .in-hit *) {
+      background: Mark !important;
+      color: MarkText !important;
+    }
+    .t-w,
+    .t-root ins {
+      text-decoration: underline !important;
+    }
+    .t-root :is(.in-focus, .in-new) {
+      outline: 1px solid;
+      outline-offset: 2px;
+    }
+  }
+}

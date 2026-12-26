@@ -1,4 +1,5 @@
 import type { StashRow } from '../../types';
+import { count } from '../shared/count';
 import { Icon } from '../shared/icons';
 import { Menu } from '../shared/Menu';
 import { Sure } from '../shared/Sure';
@@ -27,7 +28,7 @@ export function SelectionBar({ rows, progress, onTag, onArchive, onRemove, onEnd
   return (
     <div className="tb-bar" role="toolbar" aria-label="Selection">
       <b className="tb-count" aria-live="polite">
-        {rows.length} selected
+        {count(rows.length)} selected
       </b>
       <Menu
         label="Tag"

@@ -215,3 +215,15 @@ a.mp-own:not(.hot, .on):hover {
   letter-spacing: -0.03em;
   pointer-events: none;
 }
+
+@media (forced-colors: active) {
+  .mp-own.hot {
+    outline: 1px solid;
+  }
+  .mp-own.lit {
+    outline: 1px dashed;
+  }
+  .mp-own.on {
+    outline: 2px solid Highlight;
+  }
+}

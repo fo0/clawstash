@@ -1,3 +1,4 @@
+import { count } from '../shared/count';
 import { HEADING, isCode, linesIn } from './pageParts';
 
 /** Leaves of a compared page only what stands around its changes. */
@@ -8,7 +9,7 @@ export const AROUND = 3;
 const NEAR = 8;
 const ROWS = 'ul, ol, tbody';
 
-export const unchanged = (n: number, word = 'unchanged') => `${n.toLocaleString('en-US')} ${word}`;
+export const unchanged = (n: number, word = 'unchanged') => `${count(n)} ${word}`;
 
 export function fold(box: Element, hot: ReadonlySet<Element>): void {
   const all = [...box.children];

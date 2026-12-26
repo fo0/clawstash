@@ -9,7 +9,7 @@ import { Icon } from '../shared/icons';
 import { Sure } from '../shared/Sure';
 import { full, useMinute } from '../shared/when';
 import { FreshToken } from './FreshToken';
-import { some } from './names';
+import { count, some } from '../shared/count';
 import { Missing, Tile } from './Tile';
 import { useTokenDesk } from './TokenDesk';
 import { TokenForm } from './TokenForm';
@@ -37,7 +37,7 @@ export function TokensLine() {
     return `${nameOf(first.token)} ends ${days === 0 ? 'today' : `in ${some(days, 'day')}`}`;
   }
   const ended = list.filter(({ end }) => end.state === 'ended').length;
-  return some(list.length, 'token') + (ended ? `, ${ended} ended` : '');
+  return some(list.length, 'token') + (ended ? `, ${count(ended)} ended` : '');
 }
 
 function Ending({ token, end }: { token: TokenListItem; end: End }) {
@@ -99,7 +99,7 @@ export function TokensTile() {
           {others.length > shown.length && (
             <li className="se-line">
               <Link to={to.settings('tokens')} data-key="more-tokens" className="se-more">
-                {others.length - shown.length} more
+                {count(others.length - shown.length)} more
               </Link>
             </li>
           )}

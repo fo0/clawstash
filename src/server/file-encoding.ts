@@ -78,7 +78,10 @@ export function base64DecodedSize(content: string): number {
  * (the same `LENGTH(content)` measure every listing has always used).
  */
 export function contentSize(content: string, encoding: FileEncoding): number {
-  return encoding === 'base64' ? base64DecodedSize(content) : content.length;
+  if (encoding === 'base64') return base64DecodedSize(content);
+  // SQLite counts an emoji once, a string here twice.
+  const pairs = content.match(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g);
+  return content.length - (pairs?.length ?? 0);
 }
 
 /**

@@ -158,7 +158,19 @@
   }
 }
 
+/* Beside its word a row of five terms is cut. */
+@container app (width < 860px) {
+  .se-form.se-box > :is(label, .se-row) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+}
+
 @container app (width < 700px) {
+  .se-form > :is(label, .se-row) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
   .se-strip {
     display: none;
   }
@@ -174,10 +186,6 @@
   }
   .se-form.se-box {
     padding: 14px;
-  }
-  .se-form > :is(label, .se-row) {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
   }
   /* Five terms in one row of 375 px. */
   .se-form .t-seg-b {

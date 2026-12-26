@@ -1,5 +1,5 @@
 import { api } from '../../api';
-import { fail, say } from '../app/toast';
+import { fail, over, say } from '../app/toast';
 import { refresh } from '../app/useLoad';
 import { cell, reason } from './cell';
 import { elsewhere } from './useBackup';
@@ -9,6 +9,9 @@ export interface Pending {
   code: string;
   uri: string;
 }
+
+/** Signing in or a token: what one could not do the other makes good. */
+export const CONNECT = 'connect';
 
 /** GitHub's documented minimum. */
 const MIN_SECONDS = 5;
@@ -35,7 +38,7 @@ export async function signIn(clientId: string): Promise<void> {
     session = start.sessionId;
     seconds = Math.max(start.interval, MIN_SECONDS);
   } catch (error) {
-    fail(`Sign-in not started. ${reason(error)}`);
+    fail(`Sign-in not started. ${reason(error)}`, CONNECT);
     return;
   }
   pending.set(mine);
@@ -54,12 +57,15 @@ async function waitFor(mine: Pending, session: string, seconds: number): Promise
       if (off()) return;
       failures = 0;
       if (status === 'pending') continue;
-      if (status === 'error') fail(`Not signed in. ${error || 'GitHub gave no reason'}`);
-      else if (elsewhere()) say(`Backup connected as ${login ?? 'GitHub user'}`);
+      if (status === 'error') fail(`Not signed in. ${error || 'GitHub gave no reason'}`, CONNECT);
+      else {
+        over(CONNECT);
+        if (elsewhere()) say(`Backup connected as ${login ?? 'GitHub user'}`);
+      }
     } catch (error) {
       if (off()) return;
       if (++failures < MAX_FAILURES) continue;
-      fail(`Not signed in. ${reason(error)}`);
+      fail(`Not signed in. ${reason(error)}`, CONNECT);
     }
     pending.set(null);
     refresh('backup');

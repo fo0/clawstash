@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { SearchHit } from '../../types';
-import { pluralize } from '../../utils/format';
+import { count as written, some } from '../shared/count';
 import { Icon } from '../shared/icons';
 import { Menu, MenuItem } from '../shared/Menu';
 import type { Hits } from './useSearch';
@@ -30,7 +30,7 @@ export function Bar({ hits, tag, onTag }: Props) {
       <span role="status" className="sr-count">
         {!!hits?.total && (
           <>
-            <b>{pluralize(hits.total, 'stash', 'stashes')}</b>
+            <b>{some(hits.total, 'stash', 'stashes')}</b>
             {hits.match === 'any' && (
               <span title="These have some of the words"> none with all words</span>
             )}
@@ -63,7 +63,7 @@ export function Bar({ hits, tag, onTag }: Props) {
               <MenuItem
                 key={name}
                 // Counted in the hits that are here.
-                hint={hits?.next ? undefined : count}
+                hint={hits?.next ? undefined : written(count)}
                 onSelect={() => onTag(name)}
               >
                 {name}

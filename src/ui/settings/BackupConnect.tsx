@@ -1,12 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { api } from '../../api';
 import type { BackupSettingsResponse } from '../../types';
-import { fail } from '../app/toast';
+import { fail, over } from '../app/toast';
 import { put, refresh } from '../app/useLoad';
 import { Sure } from '../shared/Sure';
 import { reason } from './cell';
 import { copy } from '../shared/copy';
-import { cancelSignIn, pending, signIn, type Pending } from './signIn';
+import { cancelSignIn, CONNECT, pending, signIn, type Pending } from './signIn';
 
 /**
  * Forms of GitHub, filled in. What GitHub does not know in the address it
@@ -124,14 +124,15 @@ export function BackupConnect({ response }: { response: BackupSettingsResponse }
     try {
       take(await api.disconnectBackup());
     } catch (error) {
-      fail(`Not disconnected. ${reason(error)}`);
+      fail(`Not disconnected. ${reason(error)}`, error);
     }
   };
   const connect = async (token: string) => {
     try {
       take(await api.connectBackupPat(token));
+      over(CONNECT);
     } catch (error) {
-      fail(`Not connected. ${reason(error)}`);
+      fail(`Not connected. ${reason(error)}`, CONNECT);
     }
   };
   if (waiting) return <Code {...waiting} />;

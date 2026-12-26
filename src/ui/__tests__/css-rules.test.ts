@@ -34,6 +34,13 @@ describe('style sheets of src/ui', () => {
     );
   });
 
+  // Forced colours give the text its own colour back, and the hidden shows again.
+  it('hide nothing by a transparent colour', () => {
+    // The field over the coloured text has to be read there as well.
+    const hiding = sheets.filter((file) => /(?<![\w-])color:\s*transparent/.test(text(file)));
+    expect(hiding).toEqual(['edit/text.css']);
+  });
+
   it('have a prefix that belongs to one folder only', () => {
     const folders = new Map<string, Set<string>>();
     for (const [file, prefix] of Object.entries(PREFIXES)) {

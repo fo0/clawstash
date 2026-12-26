@@ -1,5 +1,5 @@
 import { useState, type RefObject } from 'react';
-import { pluralize } from '../../utils/format';
+import { count as written, some } from '../shared/count';
 import { Icon } from '../shared/icons';
 
 /** Lines that changed side by side are one stop, a changed field and a file not drawn yet too. */
@@ -54,7 +54,9 @@ export function Steps({ box, count }: Props) {
       >
         <Icon name="up" />
       </button>
-      <b role="status">{at < 0 ? pluralize(count, 'change') : `${at + 1} / ${count}`}</b>
+      <b role="status">
+        {at < 0 ? some(count, 'change') : `${written(at + 1)} / ${written(count)}`}
+      </b>
       <button
         type="button"
         className="t-ib"

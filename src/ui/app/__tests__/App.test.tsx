@@ -10,6 +10,7 @@ import { to, type Route, type SearchRoute, type StashRoute } from '../route';
 import { Screen } from '../Screen';
 import { FAVORITES_KEY } from '../../../utils/favorites';
 import { useApp } from '../store';
+import { say } from '../toast';
 import { forgetAll, useLoad } from '../useLoad';
 import { back, go } from '../useRoute';
 
@@ -347,8 +348,13 @@ describe('the session', () => {
 
     mocked.adminCheckSession.mockResolvedValue(SIGNED_OUT);
     localStorage.removeItem('clawstash_admin_token');
+    act(() => say('Draft kept', { undo: vi.fn() }));
+    expect(screen.getByText('Undo')).toBeTruthy();
     elsewhere('clawstash_admin_token');
     await heading('Sign in to ClawStash');
+    // It is said, but there is nowhere to go back to.
+    expect(screen.getByText('Draft kept')).toBeTruthy();
+    expect(screen.queryByText('Undo')).toBeNull();
     expect(screen.queryByText('Settings')).toBeNull();
 
     mocked.adminCheckSession.mockResolvedValue(SIGNED_IN);

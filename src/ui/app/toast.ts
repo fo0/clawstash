@@ -1,3 +1,5 @@
+import { onAnswered, redone } from '../../api';
+
 /**
  * Short notices at the bottom, from anywhere, also across a change of screen:
  *
@@ -7,11 +9,22 @@
  *
  * One notice and one error at a time. Success is a notice only when nothing on
  * the screen shows it already.
+ *
+ * An error goes when what it speaks of works after all. For a request that is
+ * seen here, as long as the notice has its error:
+ *
+ *     fail(`Not exported. ${reason(error)}`, error);
+ *
+ * An error of several has a list of them. Anything else has a name for it:
+ *
+ *      fail('Not copied', 'copy');  …  over('copy');
  */
 export interface Notice {
   id: number;
   text: string;
   undo?: () => void;
+  /** Of an error: what has to work for it to go. */
+  of?: unknown[];
 }
 export interface Notices {
   notice: Notice | null;
@@ -38,10 +51,20 @@ export function say(text: string, { undo }: { undo?: () => void } = {}): void {
 }
 
 /** `what` is a sentence, or what was thrown. */
-export function fail(what: unknown): void {
+export function fail(what: unknown, of: unknown = what): void {
   const text = what instanceof Error ? what.message : String(what);
-  set({ error: { id: ++ids, text } });
+  set({ error: { id: ++ids, text, of: [of].flat() } });
 }
+
+/** What failed under this name has worked. */
+export function over(name: string): void {
+  if (notices.error?.of?.includes(name)) set({ error: null });
+}
+onAnswered((asked) => {
+  const { error } = notices;
+  const of = error?.of?.filter((it) => !redone(it, asked));
+  if (of?.length !== error?.of?.length) set({ error: of?.length ? { ...error!, of } : null });
+});
 
 /** Closes one notice; a newer one stays. */
 export function dismiss(id: number): void {

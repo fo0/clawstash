@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Icon } from '../shared/icons';
-import { ago, full, useMinute } from '../shared/when';
+import { agoText, full, useMinute } from '../shared/when';
 import type { Editor } from './useEditor';
 
 function Note({
@@ -19,8 +19,6 @@ function Note({
     </div>
   );
 }
-
-const when = (time: string) => (ago(time) === 'now' ? 'just now' : `${ago(time)} ago`);
 
 interface Props {
   editor: Editor;
@@ -47,7 +45,7 @@ export function Notes({ editor, naming, onSee }: Props) {
                   ? `v${theirs.version} was saved meanwhile`
                   : 'The notes beside the text were changed meanwhile'}
               </b>{' '}
-              <small>{when(theirs.updated_at)}</small>
+              <small>{agoText(theirs.updated_at)}</small>
             </>
           }
         >
@@ -84,7 +82,7 @@ export function Notes({ editor, naming, onSee }: Props) {
           title={full(draftTime)}
           lines={
             <>
-              <b>Unsaved draft</b> <small>{when(draftTime)}</small>
+              <b>Unsaved draft</b> <small>{agoText(draftTime)}</small>
               {older && offer.draft.baseVersion !== undefined && (
                 <small>
                   , written on v{offer.draft.baseVersion}, now v{base.version}

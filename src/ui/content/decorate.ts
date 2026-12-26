@@ -1,5 +1,6 @@
 import { splitHighlightedLines } from '../../utils/code-lines';
 import { patternsOf } from '../shared/words';
+import { direct } from './direction';
 import { hitsIn, lineClass, HIT_CLASS, type LineRange, type Marks } from './marks';
 import { readOutline, type OutlineItem } from './outline';
 
@@ -37,6 +38,7 @@ export function decorate(
 ): { html: string; outline: OutlineItem[] } {
   const { body } = new DOMParser().parseFromString(html, 'text/html');
   dropForeign(body);
+  direct(body, html);
   body.querySelectorAll('table').forEach(dressTable);
   body.querySelectorAll('li input[type="checkbox"]').forEach(dressTask);
   const outline = readOutline(body);
@@ -69,6 +71,7 @@ function dressTable(table: HTMLTableElement): void {
   if (table.parentElement?.closest('table')) return;
   const scroll = document.createElement('div');
   scroll.className = 'in-scroll';
+  if (table.dir) scroll.dir = table.dir;
   table.replaceWith(scroll);
   scroll.append(table);
 

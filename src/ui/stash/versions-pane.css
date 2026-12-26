@@ -53,6 +53,7 @@
 
 /* === The chosen version === */
 .sv-pane {
+  container: sv-pane / inline-size;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -125,11 +126,29 @@
     display: none;
   }
   .sv-head {
-    flex-wrap: wrap;
     padding: 12px 10px 6px 12px;
   }
   .sv-pane > .sv-scroll {
     padding: 0 16px 0 12px;
+  }
+}
+/* What it is compared with goes below: the actions stay in one row. */
+@container sv-pane (width < 860px) {
+  .sv-head {
+    flex-wrap: wrap;
+  }
+  .sv-meta {
+    flex: 1;
+  }
+  .sv-against {
+    order: 9;
+    flex: 1 0 100%;
+  }
+}
+/* The list beside it says the same. */
+@container app (700px <= width < 800px) {
+  .sv-meta {
+    display: none;
   }
 }
 @container app (width < 700px) {
@@ -157,9 +176,6 @@
     gap: 4px 8px;
     padding: 4px 4px 0;
   }
-  .sv-meta {
-    flex: 1;
-  }
   .sv-tools {
     order: 8;
     flex: 1 0 100%;
@@ -180,8 +196,6 @@
     height: 44px;
   }
   .sv-against {
-    order: 9;
-    flex: 1 0 100%;
     padding: 0 12px 0 4px;
   }
 }

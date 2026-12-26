@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { copy } from '../shared/copy';
 import { Lines, PlusMinus } from '../diff/Lines';
+import { count as many } from '../shared/count';
 import { Icon } from '../shared/icons';
 import { hasPatch, patchOf, rowsOf, startOf, type Comparison, type FileChange } from './comparison';
 import type { PagePart } from './inPage';
@@ -16,7 +17,6 @@ const LONG_VALUE = 3000;
 const cut = (text: string) => (text.length > LONG_VALUE ? `${text.slice(0, LONG_VALUE)} …` : text);
 /** Old and new value fit side by side. */
 const isShort = (text: string) => text.length <= 80 && !text.includes('\n');
-const many = (n: number) => n.toLocaleString('en-US');
 
 export const copyPatch = (files: readonly FileChange[], what: string): void =>
   copy(files.map(patchOf).join(''), what);

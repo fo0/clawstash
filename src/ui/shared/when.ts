@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react';
  * Dates in words, everywhere the same, in English and in the time of the reader:
  *
  *     ago(iso)    "now" "12m" "3h" "5d" "6w" "4mo"   beside a name; put `full` in the tooltip
+ *     agoText(iso)  "now" "12m ago"          in a sentence
  *     day(iso)    "3 Dec", "3 Dec 2025" in another year
  *     full(iso)   "26 Dec 2026, 09:12"
  *     since(iso)  "since 3 Dec"
@@ -34,6 +35,11 @@ export function ago(iso: string, now = Date.now()): string {
   if (past < 14 * DAY) return `${Math.floor(past / DAY)}d`;
   if (past < 60 * DAY) return `${Math.floor(past / (7 * DAY))}w`;
   return `${Math.floor(past / (30.4 * DAY))}mo`;
+}
+
+export function agoText(iso: string, now = Date.now()): string {
+  const age = ago(iso, now);
+  return age === 'now' || age === iso ? age : `${age} ago`;
 }
 
 export function day(iso: string, now = Date.now()): string {

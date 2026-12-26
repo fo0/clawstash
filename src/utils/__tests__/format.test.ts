@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatBuildVersion, formatBytes, pluralize } from '../format';
+import { formatBuildVersion, formatBytes } from '../format';
 
 describe('formatBytes', () => {
   it('renders bytes with no decimals', () => {
@@ -50,23 +50,5 @@ describe('formatBuildVersion', () => {
   it('returns null for unparseable input', () => {
     expect(formatBuildVersion('not-a-date')).toBeNull();
     expect(formatBuildVersion('')).toBeNull();
-  });
-});
-
-describe('pluralize', () => {
-  it('uses the singular noun only when the count is exactly 1', () => {
-    expect(pluralize(1, 'file')).toBe('1 file');
-    expect(pluralize(0, 'file')).toBe('0 files');
-    expect(pluralize(2, 'file')).toBe('2 files');
-  });
-
-  it('honors an explicit plural for irregular nouns', () => {
-    expect(pluralize(1, 'stash', 'stashes')).toBe('1 stash');
-    expect(pluralize(3, 'stash', 'stashes')).toBe('3 stashes');
-  });
-
-  it('defaults the plural to the singular + "s"', () => {
-    expect(pluralize(5, 'connection')).toBe('5 connections');
-    expect(pluralize(1, 'tag')).toBe('1 tag');
   });
 });

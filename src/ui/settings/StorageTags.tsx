@@ -4,7 +4,7 @@ import type { TagInfo } from '../../types';
 import { Link } from '../app/Link';
 import { to } from '../app/route';
 import { useLoad } from '../app/useLoad';
-import { count } from './names';
+import { count } from '../shared/count';
 
 const FIRST = 40;
 
@@ -50,7 +50,7 @@ export function StorageTags() {
       {found.length === 0 ? <p className="se-none">No such tag</p> : <Words tags={shown} />}
       {found.length > shown.length && (
         <button type="button" className="se-more" onClick={() => setAll(true)}>
-          All {found.length}
+          All {count(found.length)}
         </button>
       )}
     </section>

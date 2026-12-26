@@ -7,6 +7,7 @@ import { useSize } from '../shared/useSize';
 import { Bar } from './Bar';
 import { BAR, frameOf, LEAST_WIDTH } from './layout';
 import { mapData, OVERVIEW } from './model';
+import { NoPart } from '../shared/NoPart';
 import { part } from '../shared/part';
 import { useMeasure } from './useMeasure';
 import './map.css';
@@ -56,32 +57,43 @@ export function MapScreen(_: { route: StartRoute }) {
   const { total = 0, ended = 0, ready, mains = [] } = overview ?? {};
   const none = !!overview && (total === 0 || (!!ready && mains.length === 0 && ended === total));
   const flat = !!size && !none && (!frame || ready === false);
-  const Empty = empty.use(none)?.Empty;
-  const List = list.use(flat)?.List;
-  const Plane = plane.use(!!size && !none && !flat)?.Plane;
+  const forNone = empty.useLoaded(none);
+  const forFlat = list.useLoaded(flat);
+  const forPlane = plane.useLoaded(!!size && !none && !flat);
+  const Empty = forNone.it?.Empty;
+  const List = forFlat.it?.List;
+  const Plane = forPlane.it?.Plane;
+  const again = forNone.again ?? forFlat.again ?? forPlane.again;
 
   let content = null;
   if (overview && map) {
-    if (Empty) content = <Empty overview={overview} />;
-    if (List) {
+    const rows = List && <List overview={overview} data={map} />;
+    const other = Empty ? (
+      <Empty overview={overview} />
+    ) : (
+      (rows ?? (again && <NoPart again={again} />))
+    );
+    if (Plane && frame && measure) {
+      content = <Plane overview={overview} data={map} frame={frame} measure={measure} />;
+    } else if (other) {
       content = (
         <>
           <Bar overview={overview} />
-          <List overview={overview} data={map} />
+          {other}
         </>
       );
     }
-    if (Plane && frame && measure) {
-      content = <Plane overview={overview} data={map} frame={frame} measure={measure} />;
-    }
   } else if (error) {
     content = (
-      <div className="t-none">
-        <p>{error.message}</p>
-        <button type="button" className="t-btn" onClick={reload}>
-          Try again
-        </button>
-      </div>
+      <>
+        <Bar />
+        <div className="t-none">
+          <p>{error.message}</p>
+          <button type="button" className="t-btn" onClick={reload}>
+            Try again
+          </button>
+        </div>
+      </>
     );
   }
   return (

@@ -233,3 +233,12 @@ a.mp-note:hover {
     font-size: 14px;
   }
 }
+
+@media (forced-colors: active) {
+  .mp-item.hot {
+    outline: 1px solid;
+  }
+  .mp-item.on {
+    outline: 3px solid Highlight;
+  }
+}

@@ -6,7 +6,7 @@ import type {
 } from '../../types';
 import type { Bar } from '../shared/Bars';
 import { full } from '../shared/when';
-import { some } from './names';
+import { count, some } from '../shared/count';
 
 /** What the backup answers mean, without a browser. */
 
@@ -76,8 +76,8 @@ export function runsOf(entries: readonly BackupLogEntry[]): Run[] {
 }
 
 /** "3 stashes", "No changes", "Failed" */
-export const whatOf = ({ status, count }: Run) =>
-  status === 'error' ? 'Failed' : count ? stashes(count) : 'No changes';
+export const whatOf = ({ status, count: n }: Run) =>
+  status === 'error' ? 'Failed' : n ? stashes(n) : 'No changes';
 
 /** What GitHub said, without the address that was asked; the whole goes into a tooltip. */
 export function whyOf(error: string): string {
@@ -113,7 +113,10 @@ export function standing(status: BackupStatusResponse, all: number): Standing {
   if (!status.configured) {
     return { failed: 0, done, text: status.repoFullName ? 'Not connected' : 'Not set up' };
   }
-  const said = done >= all && all > 0 ? `All ${all} backed up` : `${done} of ${all} backed up`;
+  const said =
+    done >= all && all > 0
+      ? `All ${count(all)} backed up`
+      : `${count(done)} of ${count(all)} backed up`;
   return { failed, done, text: failed ? `${some(failed, 'run')} failed` : said };
 }
 

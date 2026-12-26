@@ -236,3 +236,11 @@ it('lets nothing in that a page would not show', () => {
     'two <img src=x onerror=alert(1)>',
   ]);
 });
+
+it('shows a change in a text from right to left', () => {
+  const text = (port: string) =>
+    `- افتح المنفذ ${port}\n- English\n\n| الاسم | b |\n| - | - |\n| caddy | ${port} |`;
+  const { el } = pageOf(text('443'), text('8443'))!;
+  expect(texts(el, 'ins.sv-ins')).toEqual(['8443', '8443']);
+  expect(el.querySelector('.in-new')!.closest('[dir]')!.getAttribute('dir')).toBe('rtl');
+});

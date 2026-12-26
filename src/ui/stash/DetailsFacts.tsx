@@ -3,16 +3,16 @@ import { api } from '../../api';
 import CommitLink from '../../components/shared/CommitLink';
 import type { BackupStashState, Stash } from '../../types';
 import { fileDataSize } from '../../utils/binary';
-import { formatBytes, pluralize } from '../../utils/format';
+import { formatBytes } from '../../utils/format';
 import { buildCurlCommand } from '../../utils/stash-url';
 import { Link } from '../app/Link';
 import { useApp } from '../app/store';
 import { useLoad } from '../app/useLoad';
 import { to } from '../app/useRoute';
 import { VIA } from '../settings/activity';
-import { count } from '../settings/names';
+import { count, some } from '../shared/count';
 import { Dot } from '../shared/Dot';
-import { ago, full, useMinute } from '../shared/when';
+import { agoText, full, useMinute } from '../shared/when';
 import { callerOf, writerOf } from './access';
 import { useAccessLog } from './AccessPanel';
 import { rawPath } from './copies';
@@ -40,7 +40,7 @@ function Ties({ stash, context }: Pick<TabProps, 'stash' | 'context'>) {
             title="All that belong together"
             instead
           >
-            All {total}
+            All {count(total)}
           </Link>
         )
       }
@@ -101,7 +101,7 @@ export function Facts({ stash, context }: Pick<TabProps, 'stash' | 'context'>) {
           </Fact>
           <Fact label="Created">{full(created)}</Fact>
           <Fact label="Size">
-            {formatBytes(size)}, {pluralize(files.length, 'file')}
+            {formatBytes(size)}, {some(files.length, 'file')}
           </Fact>
           {row && (
             <Fact label="Read">
@@ -129,7 +129,7 @@ export function Facts({ stash, context }: Pick<TabProps, 'stash' | 'context'>) {
           ))}
         </dl>
         {files.length > shown.length && (
-          <p className="t-quiet sd-rest">and {files.length - shown.length} more files</p>
+          <p className="t-quiet sd-rest">and {count(files.length - shown.length)} more files</p>
         )}
       </Part>
     </div>
@@ -165,7 +165,7 @@ function backupWords(state: BackupStashState | undefined, now: number): string {
   if (state.state === 'error') return 'Failed';
   if (state.state === 'syncing') return 'Running';
   if (state.state === 'pending') return 'Pending';
-  return state.last_synced_at ? `${ago(state.last_synced_at, now)} ago` : 'Done';
+  return state.last_synced_at ? agoText(state.last_synced_at, now) : 'Done';
 }
 
 function Backup({ stash: { id, backup_enabled: on } }: { stash: Stash }) {

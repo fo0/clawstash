@@ -3,7 +3,7 @@ import { useApp } from '../app/store';
 import { back } from '../app/useRoute';
 import { Icon } from '../shared/icons';
 import { Menu } from '../shared/Menu';
-import { ago, full, useMinute } from '../shared/when';
+import { agoText, full, useMinute } from '../shared/when';
 import { CopyItems, CopyMenu } from '../stash/CopyMenu';
 import { splitName } from '../stash/name';
 import { MAX_NAME, type Row } from './form';
@@ -32,10 +32,9 @@ export function Head({ editor }: { editor: Editor }) {
     </button>
   );
   const written = draftAt ? new Date(draftAt).toISOString() : '';
-  const age = written && ago(written);
   const draft = written && (
     <span className="ed-draft" title={full(written)}>
-      Draft · {age === 'now' ? age : `${age} ago`}
+      Draft · {agoText(written)}
     </span>
   );
   if (!base) {

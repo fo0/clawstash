@@ -45,7 +45,12 @@ export function Says({ row }: { row: StashRow }) {
   }
   return (
     <>
-      {change?.kind === 'new' && <bdi className="tb-fresh">New</bdi>}
+      {change?.kind === 'new' && (
+        // The gap goes by the direction of the sentence, the word by its own.
+        <span className="tb-fresh">
+          <bdi>New</bdi>
+        </span>
+      )}
       {saysOf(row)}
     </>
   );

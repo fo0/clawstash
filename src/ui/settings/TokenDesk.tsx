@@ -94,7 +94,7 @@ export function TokenDesk({ children }: { children: ReactNode }) {
         if (here.current) go(to.settings('tokens'));
         else say(`Created ${nameOf(token)}, copy it in Settings`);
       } catch (error) {
-        fail(`Token not created. ${reason(error)}`);
+        fail(`Token not created. ${reason(error)}`, error);
       } finally {
         running.current = false;
         setBusy(false);
@@ -124,7 +124,7 @@ export function TokenDesk({ children }: { children: ReactNode }) {
           if (fresh?.token.id === id) held.set(null);
           else if (fresh?.old?.id === id) held.set({ ...fresh, old: undefined });
         } catch (error) {
-          fail(`${nameOf({ label })} not revoked. ${reason(error)}`);
+          fail(`${nameOf({ label })} not revoked. ${reason(error)}`, error);
         } finally {
           refresh('tokens');
         }

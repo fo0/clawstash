@@ -127,8 +127,8 @@ export function Menu({ label, button, children, side, worded, className }: MenuP
     };
     // The page moved under it, or the keyboard of a phone came up.
     const again = (event: Event) => {
-      // Its own list may scroll.
-      if (menuEl.current?.contains(event.target as Node)) return;
+      // Its own list may scroll. A resize comes from the window, which is no node.
+      if (event.target instanceof Node && menuEl.current?.contains(event.target)) return;
       if (menuEl.current && buttonEl.current) {
         place(menuEl.current, buttonEl.current, side ?? 'left');
       }

@@ -9,6 +9,12 @@ import { useLoad } from '../app/useLoad';
 import { day, full, useMinute } from '../shared/when';
 import { CopyField, Missing, Tile } from './Tile';
 
+/** The day of a build, with the time when the one beside it is of the same day. */
+export const dayBeside = (iso: string, other: string | null | undefined, now: number) =>
+  other && day(iso) === day(other)
+    ? `${day(iso, now)}, ${full(iso).split(', ')[1]}`
+    : day(iso, now);
+
 const NEWS = 5;
 /** The same key as in the top bar. */
 const useVersion = () => useLoad('version', () => api.getBuildVersion());
@@ -40,6 +46,7 @@ export function AboutTile() {
   const version = useVersion();
   const now = useMinute();
   const { current, latest, update_available: old } = version.data ?? {};
+  const newest = old ? latest?.commit_date : null;
   return (
     <Tile area="about">
       <Missing of={version} />
@@ -47,12 +54,14 @@ export function AboutTile() {
         <dl className="se-facts">
           <div>
             <dt>Running</dt>
-            <dd title={current?.version}>{current ? day(current.build_date, now) : 'Unknown'}</dd>
+            <dd title={current?.version}>
+              {current ? dayBeside(current.build_date, newest, now) : 'Unknown'}
+            </dd>
           </div>
-          {old && latest?.commit_date ? (
+          {newest ? (
             <div>
               <dt>Latest</dt>
-              <dd title={full(latest.commit_date)}>{day(latest.commit_date, now)}</dd>
+              <dd title={full(newest)}>{dayBeside(newest, current?.build_date, now)}</dd>
             </div>
           ) : (
             latest?.commit_sha && (

@@ -1,6 +1,7 @@
 import { highlightCode } from '../../languages';
 import { splitHighlightedLines } from '../../utils/code-lines';
 import { escapeHtml } from '../../utils/html';
+import { count } from '../shared/count';
 import { HIGHLIGHT_LIMIT } from './kind';
 import { lineClass, markLine, type LineRange } from './marks';
 
@@ -78,7 +79,7 @@ export function pieceHtml(
       let html = highlighted?.[n - 1] ?? escapeHtml(line);
       if (pattern) html = markLine(html, line, pattern);
       if (line !== full) {
-        const rest = (full.length - LINE_LIMIT).toLocaleString('en-US');
+        const rest = count(full.length - LINE_LIMIT);
         html += `<span class="in-more"> … ${rest} more characters</span>`;
       }
       const name = lineClass(ranges, n);

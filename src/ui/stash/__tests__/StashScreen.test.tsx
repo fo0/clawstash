@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api, ApiHttpError } from '../../../api';
 import type { StashContext, Tie } from '../../../knowledge-types';
@@ -10,6 +10,8 @@ import { dismiss, getNotices } from '../../app/toast';
 import { forgetAll, refresh } from '../../app/useLoad';
 import type { Book } from '../layout';
 import { dropPlace } from '../place';
+import { getHere } from '../../app/nav';
+import { go, to } from '../../app/useRoute';
 import { saveStash } from '../useStash';
 
 vi.mock('../../../api', async (original) => {
@@ -208,6 +210,83 @@ describe('the head', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(mocked.archiveStash).toHaveBeenLastCalledWith(ID, false));
     await waitFor(() => expect(document.querySelector('.sp-badge')).toBeNull());
+  });
+
+  it('says of archiving the same words as the table', async () => {
+    stash.archived = true;
+    await open();
+    fireEvent.click(button('More'));
+    fireEvent.click(item(/^Unarchive/));
+    expect(await screen.findByText('Unarchived')).toBeTruthy();
+  });
+
+  describe('goes back after deleting', () => {
+    const OTHER = '22222222-2222-4222-8222-222222222222';
+    const step = async (route: Parameters<typeof go>[0]) => {
+      act(() => go(route));
+      await waitFor(() => expect(getHere().route).toEqual(route));
+      if (route.screen === 'stash') await screen.findByRole('navigation', { name: 'Stash' });
+    };
+    const removeIt = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: 'More' }));
+      fireEvent.click(item('Delete'));
+      fireEvent.click(item(/again/));
+      await waitFor(() => expect(mocked.deleteStash).toHaveBeenCalledWith(ID));
+      mocked.getStash.mockClear();
+    };
+    beforeEach(() => {
+      mocked.getStash.mockImplementation(async (id) => {
+        if (mocked.deleteStash.mock.calls.some(([gone]) => gone === id)) {
+          throw new ApiHttpError('Stash not found', 404);
+        }
+        return { ...structuredClone(stash), id };
+      });
+    });
+
+    it.each([
+      ['the list it was opened from', [to.start({ view: 'map', tag: 'infra' })]],
+      ['the search', [to.start(), to.search('caddy')]],
+      ['the stash it was opened from', [to.start(), to.stash(OTHER)]],
+    ])('to %s', async (_, way) => {
+      history.replaceState(null, '', '/settings');
+      render(<App />);
+      await waitFor(() => expect(getHere().route.screen).toBe('settings'));
+      for (const route of way) await step(route);
+      const { length } = history;
+      act(() => go(to.stash(ID), { hit: true }));
+      await screen.findByRole('navigation', { name: 'Stash' });
+      await removeIt();
+      await waitFor(() => expect(getHere().route).toEqual(way.at(-1)));
+      expect(getHere().how).toBe('back');
+      expect(history.length).toBe(length + 1);
+      expect(mocked.getStash).not.toHaveBeenCalledWith(ID);
+      // Forward finds out that it is gone, however soon.
+      await act(async () => void setTimeout(() => history.forward()));
+      expect(await screen.findByText(/There is no stash with this ID/)).toBeTruthy();
+    });
+
+    it('past what else of it lies in between', async () => {
+      history.replaceState(null, '', '/?tag=infra');
+      render(<App />);
+      await waitFor(() => expect(getHere().route).toMatchObject({ tag: 'infra' }));
+      await step(to.stash(ID));
+      await step(to.edit(ID));
+      await step(to.stash(ID, { file: 'Caddyfile', line: 2 }));
+      await removeIt();
+      await waitFor(() => expect(url()).toBe('/?tag=infra'));
+      expect(mocked.getStash).not.toHaveBeenCalled();
+    });
+
+    it('not when the reader has gone on meanwhile', async () => {
+      await open();
+      let done = () => {};
+      mocked.deleteStash.mockReturnValueOnce(new Promise<void>((resolve) => (done = resolve)));
+      await removeIt();
+      await step(to.settings());
+      done();
+      expect(await screen.findByText(/^Deleted caddy/)).toBeTruthy();
+      expect(url()).toBe('/settings');
+    });
   });
 
   it('deletes on the second click, and leaves nothing behind', async () => {

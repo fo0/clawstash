@@ -14,15 +14,21 @@
 .in-md th {
   color: var(--in-muted);
   font-weight: 650;
-  text-align: left;
+  text-align: start;
 }
 .in-md :is(th, td) {
-  padding: 7px 22px 7px 0;
+  --in-gap: 22px;
+  padding-block: 7px;
+  padding-inline: 0 var(--in-gap);
   border-bottom: 1px solid var(--in-line);
   vertical-align: baseline;
 }
 .in-md :is(th, td):last-child {
-  padding-right: 0;
+  --in-gap: 0px;
+}
+/* A cell that reads the other way than its table: the gap is still that of the column. */
+.in-md :is(th, td)[dir] {
+  padding-inline: var(--in-gap) 0;
 }
 .in-md .in-nb {
   white-space: nowrap;
@@ -33,7 +39,7 @@
    table the width it needs; a container query cannot take it from a variable. */
 @container in-table (max-width: 560px) {
   .in-md :is(th, td) {
-    padding-right: 14px;
+    --in-gap: 14px;
   }
   .in-md td code {
     overflow-wrap: anywhere;

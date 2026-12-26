@@ -14,6 +14,7 @@ import { formatBytes } from '../../utils/format';
 import { format, type StashRoute, type Tab } from '../app/route';
 import { useApp } from '../app/store';
 import { Dot } from '../shared/Dot';
+import { count } from '../shared/count';
 import { Icon } from '../shared/icons';
 import { Menu, MenuItem } from '../shared/Menu';
 import { useSize } from '../shared/useSize';
@@ -71,7 +72,7 @@ export function Tabs({ stash, context, route, shown, hrefOf, onTab, onFile }: Pr
         {(ties > 0 || building || route.tab === 'belongs') &&
           tab(
             'belongs',
-            <>Belongs {(ties > 0 || !building) && <small>{ties}</small>}</>,
+            <>Belongs {(ties > 0 || !building) && <small>{count(ties)}</small>}</>,
             width === 'phone' ? '' : 'sp-instead',
           )}
       </div>

@@ -209,13 +209,52 @@ export function httpErrorMessage(status: number): string {
   return `${reason} (HTTP ${status})`;
 }
 
+type Asked = Pick<RequestInit, 'method' | 'body'> & { url: string };
+/** What was asked for when an error came, for as long as somebody holds the error. */
+const failures = new WeakMap<WeakKey, Asked>();
+let onAnswer: ((asked: Asked) => void) | null = null;
+/** For the notices: told of every request that worked. */
+export function onAnswered(listener: (asked: Asked) => void): void {
+  onAnswer = listener;
+}
+const fieldsOf = ({ body }: Asked): Record<string, unknown> =>
+  typeof body === 'string' ? JSON.parse(body) : {};
+
+/** Whether the request that worked now did what failed with this error. */
+export function redone(error: unknown, now: Asked): boolean {
+  const then = error instanceof Error && failures.get(error);
+  if (!then || then.url !== now.url || then.method !== now.method) return false;
+  const [failed, done] = [fieldsOf(then), fieldsOf(now)];
+  // One address for the backup of every stash, and one for all changes of a
+  // stash: a saved text does not make up for a tag that was not.
+  if (failed.stashId !== done.stashId) return false;
+  return now.method !== 'PATCH' || Object.keys(failed).every((field) => field in done);
+}
+
+/** An answer that is none of an error; anything else is thrown and remembered. */
+async function answerOf(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs?: number,
+): Promise<Response> {
+  const asked = { url, method: init.method, body: init.body };
+  try {
+    const res = await fetchWithTimeout(url, init, timeoutMs);
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new ApiHttpError(body.error || httpErrorMessage(res.status), res.status);
+    }
+    onAnswer?.(asked);
+    return res;
+  } catch (error) {
+    if (error instanceof Error) failures.set(error, asked);
+    throw error;
+  }
+}
+
 async function request<T>(url: string, init?: RequestInit, timeoutMs?: number): Promise<T>;
 async function request(url: string, init?: RequestInit, timeoutMs?: number): Promise<unknown> {
-  const res = await fetchWithTimeout(url, init, timeoutMs);
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new ApiHttpError(body.error || httpErrorMessage(res.status), res.status);
-  }
+  const res = await answerOf(url, init, timeoutMs);
   if (res.status === 204) return undefined;
   return res.json();
 }
@@ -423,11 +462,7 @@ export const api = {
       headers['Authorization'] = `Bearer ${_authToken}`;
     }
     // Whole-database ZIP — legitimately slow, so it gets the slow-call budget.
-    const res = await fetchWithTimeout('/api/admin/export', { headers }, SLOW_FETCH_TIMEOUT_MS);
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      throw new Error(body.error || httpErrorMessage(res.status));
-    }
+    const res = await answerOf('/api/admin/export', { headers }, SLOW_FETCH_TIMEOUT_MS);
     return res.blob();
   },
 
@@ -439,16 +474,11 @@ export const api = {
     if (_authToken) {
       headers['Authorization'] = `Bearer ${_authToken}`;
     }
-    const res = await fetchWithTimeout(
+    return request(
       '/api/admin/import',
       { method: 'POST', headers, body: formData },
       SLOW_FETCH_TIMEOUT_MS,
     );
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      throw new Error(body.error || httpErrorMessage(res.status));
-    }
-    return res.json();
   },
 
   // GitHub backup (refs #108)

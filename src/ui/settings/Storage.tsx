@@ -10,7 +10,8 @@ import { Sure } from '../shared/Sure';
 import { each } from '../table/many';
 import { job } from './cell';
 import { copy } from '../shared/copy';
-import { count, some, type PageProps } from './names';
+import { count, some } from '../shared/count';
+import { type PageProps } from './names';
 import { statePrompt, tagsPrompt } from './prompts';
 import { Ranks } from './Ranks';
 import { StorageImport } from './StorageImport';
@@ -33,8 +34,14 @@ type Ended = NonNullable<Stats['named_ended']>;
 
 const setArchived = job(async (stashes: Ended, on: boolean) => {
   const word = on ? 'archived' : 'unarchived';
-  const { done, failed, reason: why } = await each(stashes, ({ id }) => api.archiveStash(id, on));
-  if (failed.length) fail(`${failed.length} of ${stashes.length} not ${word}. ${why}`);
+  const {
+    done,
+    failed,
+    reason: why,
+    errors,
+  } = await each(stashes, ({ id }) => api.archiveStash(id, on));
+  if (failed.length)
+    fail(`${count(failed.length)} of ${count(stashes.length)} not ${word}. ${why}`, errors);
   if (done.length) {
     const undo = () =>
       void setArchived.start(

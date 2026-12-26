@@ -1,4 +1,5 @@
 import type { ChangedValue } from '../../knowledge-types';
+import { count } from '../shared/count';
 import type { Frame, Lettering } from './layout';
 import type { SignData, Small } from './model';
 import { balance, flow, shorten, widest, wrap, type Measure, type Type } from './words';
@@ -114,13 +115,13 @@ function bodiesOf(sign: SignData, frame: Frame, room: number, measure: Measure):
     return [...texts, { ...none, cut: !!said.trim(), loss: change ? 1.6 : 1 }];
   }
   const items = values.map((value, at) => valueItem(value, at, body, room, measure));
-  const count = (more: number): ValueItem[] => {
-    const now = `+${more}`;
+  const others = (more: number): ValueItem[] => {
+    const now = `+${count(more)}`;
     return more > 0
       ? [{ key: 'more', label: now, old: '', now: '', width: measure(now, body) }]
       : [];
   };
-  const all = flow([...items, ...count(change.more)], room, VALUE_GAP);
+  const all = flow([...items, ...others(change.more)], room, VALUE_GAP);
   const bodies: Body[] = [];
   if (all.length <= VALUE_ROWS) {
     const text = texts.find(({ cut }) => !cut)?.text;
@@ -131,7 +132,7 @@ function bodiesOf(sign: SignData, frame: Frame, room: number, measure: Measure):
     // As many as fit in so many rows, with the number of the others behind them.
     for (let shown = items.length; shown > 0; shown--) {
       const rows = flow(
-        [...items.slice(0, shown), ...count(change.more + items.length - shown)],
+        [...items.slice(0, shown), ...others(change.more + items.length - shown)],
         room,
         VALUE_GAP,
       );
@@ -166,23 +167,30 @@ function namesOf(
     const shown = shorten(text, type, room, measure);
     return { key, text: shown, stash, hot, width: measure(shown, type) };
   };
-  const make = (count: number): LeafItem[] => {
-    const rest = leaves.slice(count);
+  const make = (shown: number): LeafItem[] => {
+    const rest = leaves.slice(shown);
     const others = rest.length + more;
     return [
-      ...leaves.slice(0, count).map((leaf) => item(leaf.id, leaf.sign, leaf)),
+      ...leaves.slice(0, shown).map((leaf) => item(leaf.id, leaf.sign, leaf)),
       ...(others
-        ? [item('more', `+${others}`, undefined, moreChanged || rest.some((it) => it.change))]
+        ? [
+            item(
+              'more',
+              `+${count(others)}`,
+              undefined,
+              moreChanged || rest.some((it) => it.change),
+            ),
+          ]
         : []),
-      ...(ended ? [item('ended', `${ended} ended`)] : []),
+      ...(ended ? [item('ended', `${count(ended)} ended`)] : []),
     ];
   };
   const found: Names[] = [];
   for (const most of [2, 1]) {
-    for (let count = leaves.length; count > 0; count--) {
-      const rows = flow(make(count), room, LEAF_GAP);
+    for (let shown = leaves.length; shown > 0; shown--) {
+      const rows = flow(make(shown), room, LEAF_GAP);
       if (rows.length > most) continue;
-      const share = count / (leaves.length + (more ? 1 : 0));
+      const share = shown / (leaves.length + (more ? 1 : 0));
       if (most === 1 || rows.length === 2) {
         found.push({ rows, beside: 0, loss: (1 - share) * 0.9 });
       }

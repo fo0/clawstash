@@ -12,12 +12,13 @@ import { TopBar } from './TopBar';
 import { useEscape, useKeys } from './useKeys';
 import { useHere } from './useRoute';
 import { useSession } from './useSession';
-import { part } from '../shared/part';
+import { loadParts, part } from '../shared/part';
 import './theme.css';
 import './buttons.css';
 import './fields.css';
 import './layers.css';
 import './changes.css';
+import './forced.css';
 import './app.css';
 import './kept.css';
 
@@ -47,12 +48,11 @@ function Shell() {
   const [help, setHelp] = useState(false);
   useKeys({ n: () => go(to.fresh()), '?': () => setHelp(true) });
   useEscape(true);
-  // The other screens come a moment after the first one: then a click needs no network.
+  // Everything else comes a moment after the first screen.
   const shown = useShown();
   useEffect(() => {
     if (!shown) return;
-    const soon = () => [...Object.values(SCREENS), Help].forEach((it) => it.soon());
-    const timer = setTimeout(soon, 1000);
+    const timer = setTimeout(() => void loadParts(), 1000);
     return () => clearTimeout(timer);
   }, [shown]);
   return (
@@ -92,7 +92,7 @@ export default function App() {
     return stop;
   }, []);
   const root = useRef<HTMLDivElement>(null);
-  const keepFocus = focusPart.use(useShown(), false)?.keepFocus;
+  const keepFocus = focusPart.use(useShown())?.keepFocus;
   useEffect(() => keepFocus?.(root.current!), [keepFocus]);
   const locked = session?.authRequired && !session.authenticated;
   useEffect(() => {
@@ -107,7 +107,7 @@ export default function App() {
       )}
       {lost && <Lost onAgain={check} />}
       {locked && <Login onSignIn={signIn} />}
-      <Toasts />
+      <Toasts locked={locked} />
     </div>
   );
 }

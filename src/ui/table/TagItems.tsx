@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent } from 'react';
 import { api } from '../../api';
 import { useLoad } from '../app/useLoad';
+import { count as written } from '../shared/count';
 import { useMenu } from '../shared/menu-context';
 import { MenuItem } from '../shared/Menu';
 
@@ -61,7 +62,7 @@ export function TagItems({ onPick, current, create }: Props) {
       {hits.slice(0, SHOWN).map(({ tag, count }) => (
         <MenuItem
           key={tag}
-          hint={count}
+          hint={written(count)}
           title={tag}
           on={current === undefined ? undefined : tag === current}
           onSelect={() => onPick(tag)}

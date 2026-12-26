@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { api } from '../../api';
 import type { Stash } from '../../types';
-import { fail, say } from '../app/toast';
+import { fail, over, say } from '../app/toast';
 import { useLoad } from '../app/useLoad';
 import { wordOf } from '../settings/backupWords';
 import { MenuItem, MenuLine } from '../shared/Menu';
 import { SureItem } from '../shared/Sure';
-import { ago } from '../shared/when';
+import { agoText } from '../shared/when';
 import { showStash } from './useStash';
 
 /** GitHub backup of one stash, in "…". Nothing at all while no backup is set up. */
@@ -16,15 +16,15 @@ export function BackupItems({ stash }: { stash: Stash }) {
   const [busy, setBusy] = useState(false);
   if (!data?.configured) return null;
   const state = data.states.find((it) => it.stash_id === id);
-  const age = ago(state?.last_synced_at ?? '');
-  const done = age === 'now' ? age : `${age} ago`;
+  const done = agoText(state?.last_synced_at ?? '');
 
-  const run = async (action: () => Promise<void>) => {
+  /** `of`: the name of what fails, where that is not one request. */
+  const run = async (action: () => Promise<void>, of?: string) => {
     setBusy(true);
     try {
       await action();
     } catch (error) {
-      fail(error);
+      fail(error, of);
     }
     setBusy(false);
     reload();
@@ -32,9 +32,10 @@ export function BackupItems({ stash }: { stash: Stash }) {
   const backUp = () =>
     run(async () => {
       const { status, message } = await api.triggerBackupSync({ stashId: id });
-      if (status === 'error') fail(message);
-      else say(status === 'skipped' ? 'The backup is up to date' : message);
-    });
+      if (status === 'error') return fail(message, 'backup');
+      over('backup');
+      say(status === 'skipped' ? 'The backup is up to date' : message);
+    }, 'backup');
   const include = (next: boolean) =>
     run(async () => {
       showStash(await api.setStashBackupEnabled(id, next));

@@ -4,6 +4,7 @@ import type { StashQuery } from '../../types';
 import { ONLY, type StartRoute } from '../app/route';
 import { useApp } from '../app/store';
 import { useLoad } from '../app/useLoad';
+import { count } from '../shared/count';
 import { Icon } from '../shared/icons';
 import { Menu, MenuItem, MenuLine } from '../shared/Menu';
 import { since as sinceDay } from '../shared/when';
@@ -19,14 +20,14 @@ const countOf = async (query: StashQuery) => (await api.findStashes({ ...query, 
 function Choices({ route, since, onChoose }: Omit<Props, 'total'>) {
   const { favorites } = useApp();
   const { data } = useLoad('table-counts', async () => {
-    const count = (only: StartRoute['only']) => countOf(queryOf({ only, tag: '' }));
+    const ask = (only: StartRoute['only']) => countOf(queryOf({ only, tag: '' }));
     const [all, changed, fav, archived, ended] = await Promise.all([
-      count(''),
-      count('changed'),
+      ask(''),
+      ask('changed'),
       // Not the number of stars: one may belong to a stash that is gone.
       favorites.size ? loadNow([...favorites]).then((rows) => rows.length) : 0,
-      count('archived'),
-      count('ended'),
+      ask('archived'),
+      ask('ended'),
     ]);
     return { '': all, changed, fav, archived, ended };
   });
@@ -39,7 +40,7 @@ function Choices({ route, since, onChoose }: Omit<Props, 'total'>) {
           <MenuItem
             key={only}
             on={on}
-            hint={data?.[only] ?? ''}
+            hint={data ? count(data[only]) : ''}
             disabled={!on && data?.[only] === 0}
             onSelect={() => onChoose({ only, tag: '' })}
           >
@@ -85,7 +86,7 @@ export function Filter({ route, total, since, onChoose }: Props) {
             <b className="t-cut" dir="auto">
               {word || 'All'}
             </b>
-            <span className="tb-total">{total}</span>
+            <span>{total !== undefined && count(total)}</span>
             <Icon name="down" size={13} />
           </button>
         )}

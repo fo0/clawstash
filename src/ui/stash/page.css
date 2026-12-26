@@ -64,7 +64,7 @@
 }
 /* Closer than on a wide page: what one word wraps costs the column a row. */
 .sp-view[data-mode='pages'] .in-md :is(th, td):not(:last-child) {
-  padding-right: 14px;
+  --in-gap: 14px;
 }
 /* What goes on in a second line of code stands further in. */
 .sp-view .in-wrap .in-t {

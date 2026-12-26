@@ -2,6 +2,7 @@ import { useMemo, type MouseEvent } from 'react';
 import type { Stash } from '../../types';
 import { Link } from '../app/Link';
 import { to } from '../app/useRoute';
+import { count } from '../shared/count';
 import { Marked } from './Marked';
 import { plain, reach } from './passage';
 import { around, isSame, passageOf, type Place, type Spot } from './spots';
@@ -73,9 +74,9 @@ export function Places({ id, stash, places, words, spot, all, onAll, onClick }: 
         <button type="button" className="sr-all" onClick={() => onAll(!all)}>
           {all
             ? places.length > MOST
-              ? `${MOST} of ${places.length} · Fewer`
+              ? `${MOST} of ${count(places.length)} · Fewer`
               : 'Fewer'
-            : `All ${places.length}`}
+            : `All ${count(places.length)}`}
         </button>
       )}
     </div>

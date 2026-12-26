@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../api';
 import type { Stash, StashVersion, StashVersionListItem } from '../../types';
-import { formatBytes, pluralize } from '../../utils/format';
+import { formatBytes } from '../../utils/format';
 import { getHere } from '../app/nav';
 import { fail, say } from '../app/toast';
 import { useLoad } from '../app/useLoad';
 import { replace } from '../app/useRoute';
+import { some } from '../shared/count';
 import { day, full } from '../shared/when';
 import {
   changeOf,
@@ -134,7 +135,7 @@ export function changeWords(
   const files = item.file_count - older.file_count;
   const size = item.total_size - older.total_size;
   return [
-    files && signed(files, pluralize(Math.abs(files), 'file')),
+    files && signed(files, some(Math.abs(files), 'file')),
     size && signed(size, formatBytes(Math.abs(size))),
     item.name !== older.name && 'renamed',
     item.description !== older.description && 'description',

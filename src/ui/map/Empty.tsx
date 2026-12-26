@@ -1,6 +1,7 @@
 import type { Overview } from '../../knowledge-types';
 import { Link } from '../app/Link';
 import { to } from '../app/route';
+import { count } from '../shared/count';
 import { Drop } from '../shared/Drop';
 
 /** Nothing to put on a map. */
@@ -14,7 +15,7 @@ export function Empty({ overview: { total, ended } }: { overview: Overview }) {
         </Link>
       ) : (
         <Link to={to.start({ view: 'table', only: 'ended' })} className="t-btn">
-          {ended} ended
+          {count(ended)} ended
         </Link>
       )}
       <Drop className="mp-drop" />

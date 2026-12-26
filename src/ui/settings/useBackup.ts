@@ -1,7 +1,7 @@
 import { api } from '../../api';
 import { getHere } from '../app/nav';
 import { useApp } from '../app/store';
-import { fail, say } from '../app/toast';
+import { fail, over, say } from '../app/toast';
 import { refresh, useLoad } from '../app/useLoad';
 import { runsOf, standing } from './backupWords';
 import { job, reason } from './cell';
@@ -37,14 +37,14 @@ export const backupRun = job(async () => {
   try {
     const { status, message } = await api.triggerBackupSync();
     if (status === 'error') {
-      if (elsewhere()) fail(`Backup failed. ${message}`);
-    } else if (status === 'success') {
-      if (elsewhere()) say('Backup done');
+      if (elsewhere()) fail(`Backup failed. ${message}`, 'backup');
     } else {
-      say(message);
+      over('backup');
+      if (status !== 'success') say(message);
+      else if (elsewhere()) say('Backup done');
     }
   } catch (error) {
-    fail(`Backup not started. ${reason(error)}`);
+    fail(`Backup not started. ${reason(error)}`, 'backup');
   } finally {
     refresh('backup');
   }

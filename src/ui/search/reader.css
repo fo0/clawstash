@@ -210,39 +210,47 @@
     display: grid;
   }
 }
-/* A low window: name and tabs share a line, the text gets the rest. */
+/* A low window: name and tabs share a line where both fit, the text gets the rest. */
 @media (height < 560px) {
-  .sr-top {
-    display: flex;
-    align-items: center;
-  }
   .sr-head {
-    order: 1;
-    flex: 1;
-    min-width: 0;
     height: 46px;
-    padding-left: 12px;
   }
-  .sr-tabs {
-    order: 0;
-    flex: none;
-    gap: 16px;
-    height: 46px;
-    padding-right: 0;
-  }
+  .sr-tabs,
   .sr-files {
     height: 36px;
   }
   .sr-view {
     padding-top: 12px;
   }
-}
-@media (height < 560px) {
-  @container sr-reader (width < 820px) {
+  @container sr-reader (width >= 600px) {
+    .sr-top {
+      display: flex;
+      align-items: center;
+    }
+    .sr-head {
+      order: 1;
+      flex: 1;
+      min-width: 0;
+      padding-left: 12px;
+    }
+    .sr-tabs {
+      order: 0;
+      flex: none;
+      gap: 16px;
+      height: 46px;
+      padding-right: 0;
+    }
+  }
+  @container sr-reader (600px <= width < 820px) {
     .sr-head > .t-ib,
     .sr-age,
     .sr-title > span {
       display: none;
     }
+  }
+}
+@media (forced-colors: active) {
+  .sr-tab.on::after {
+    background: CanvasText;
   }
 }

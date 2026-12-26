@@ -1,4 +1,5 @@
 import { useState, type KeyboardEvent } from 'react';
+import { count } from './count';
 import './bars.css';
 
 /**
@@ -79,7 +80,7 @@ export function Bars({ label, bars, from, to, numbers, className = '' }: Props) 
             className={`bc-bar ${bad ? 'hot' : value ? '' : 'off'} ${index === on ? 'on' : ''}`}
             onPointerEnter={() => setAt(index)}
           >
-            {numbers && value > 0 && <b>{value.toLocaleString('en-US')}</b>}
+            {numbers && value > 0 && <b>{count(value)}</b>}
             <i style={{ height: bad ? '100%' : height(value) }} />
           </span>
         ))}

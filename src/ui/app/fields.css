@@ -155,7 +155,10 @@
     height: 16px;
     border: 1.5px solid var(--t-faint);
     border-radius: 2px;
-    color: transparent;
+  }
+  /* Not by a colour: forced colours would show the tick in every box. */
+  .t-check:not(.on) > * {
+    visibility: hidden;
   }
   .t-check.on {
     background: var(--t-ink);

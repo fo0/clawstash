@@ -4,7 +4,7 @@ import type { ImportResult, Stats } from '../../types';
 import { formatBytes } from '../../utils/format';
 import { refresh } from '../app/useLoad';
 import { cell, job, reason } from './cell';
-import { some } from './names';
+import { some } from '../shared/count';
 import { importedLines } from './storageWords';
 import { ExportButton } from './ExportButton';
 

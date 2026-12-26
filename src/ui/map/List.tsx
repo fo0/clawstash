@@ -3,6 +3,7 @@ import type { Overview } from '../../knowledge-types';
 import { Link } from '../app/Link';
 import { getHere } from '../app/nav';
 import { to } from '../app/route';
+import { count } from '../shared/count';
 import { Drop } from '../shared/Drop';
 import { Icon } from '../shared/icons';
 import { Values } from '../shared/Values';
@@ -49,7 +50,7 @@ function Ties({ id }: { id: string }) {
       ))}
       {shown.length < related.length && (
         <button type="button" className="mp-tie" onClick={() => setAll(true)}>
-          <b>+{related.length - shown.length}</b>
+          <b>+{count(related.length - shown.length)}</b>
         </button>
       )}
     </>
@@ -154,7 +155,7 @@ export function List({ overview, data }: { overview: Overview; data: MapData }) 
       {news.length > 0 && rows(news)}
       {total > news.length && (
         <Link to={to.start({ view: 'table', only: 'changed' })} className="mp-note">
-          +{total - news.length} changed
+          +{count(total - news.length)} changed
         </Link>
       )}
       {calm.length > 0 && (
@@ -170,7 +171,7 @@ export function List({ overview, data }: { overview: Overview; data: MapData }) 
       {ready && others.length + more + ended > 0 && (
         <>
           <h2 className="mp-head">
-            Not on the map <small>{others.length + more}</small>
+            Not on the map <small>{count(others.length + more)}</small>
           </h2>
           <div className="mp-names">
             {others.map((stash) => (
@@ -186,12 +187,12 @@ export function List({ overview, data }: { overview: Overview; data: MapData }) 
             ))}
             {more > 0 && (
               <Link to={REST.more.route} title={REST.more.title} data-key="more">
-                +{more}
+                +{count(more)}
               </Link>
             )}
             {ended > 0 && (
               <Link to={REST.ended.route} title={REST.ended.title} data-key="ended">
-                {ended} ended
+                {count(ended)} ended
               </Link>
             )}
           </div>

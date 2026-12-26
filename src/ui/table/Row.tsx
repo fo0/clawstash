@@ -6,6 +6,7 @@ import { Link } from '../app/Link';
 import { go } from '../app/nav';
 import { to } from '../app/route';
 import { Icon } from '../shared/icons';
+import { count } from '../shared/count';
 import { ago, day, full } from '../shared/when';
 import { isQuiet, Marks, nameTip, pageOf, Says, saysTip, type RowProps } from './parts';
 import { RowMenu } from './RowMenu';
@@ -87,7 +88,7 @@ export const Row = memo(function Row(props: Props) {
         {shortDay(row.created_at, now)}
       </td>
       <td className="tb-n tb-size">{formatBytes(row.total_size)}</td>
-      <td className="tb-n tb-reads">{reads}</td>
+      <td className="tb-n tb-reads">{count(reads)}</td>
       <td className="tb-belongs">
         {belongs && (
           <Link

@@ -7,7 +7,8 @@ import { Seg } from '../shared/Seg';
 import { since } from '../shared/when';
 import { busyDays, dayBars, dayName, ranksOf, readers, VIA } from './activity';
 import { cell } from './cell';
-import { count, some, type PageProps } from './names';
+import { count, some } from '../shared/count';
+import { type PageProps } from './names';
 import { Ranks } from './Ranks';
 import { Figure, Missing, Tile } from './Tile';
 

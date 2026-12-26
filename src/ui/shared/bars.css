@@ -83,3 +83,14 @@
     font-size: 13px;
   }
 }
+@media (forced-colors: active) {
+  .bc-bar > i {
+    background: CanvasText;
+  }
+  .bc-bar.off > i {
+    background: GrayText;
+  }
+  .bc-bar.on > i {
+    background: Highlight !important;
+  }
+}

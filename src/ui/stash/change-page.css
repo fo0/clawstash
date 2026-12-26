@@ -12,6 +12,13 @@
 .sv-page > .in-md > div > .in-scroll {
   max-width: 960px;
 }
+/* A letter is wider in a heading: from the right it would begin beside the text. */
+.sv-page > .in-md > div > :is(h1, h2, h3, h4, h5, h6)[dir='rtl'] {
+  max-width: 679px;
+}
+.sv-page > .in-md > div > .in-scroll[dir='rtl'] {
+  max-width: 691px;
+}
 .sv-page .sv-gap + :is(h1, h2, h3, h4, h5, h6) {
   margin-top: 0.5em;
 }
@@ -37,8 +44,12 @@
 :is(.sv-del, .sv-gone) * {
   color: inherit;
 }
+/* Two numbers side by side would else read as one, from left to right in any text. */
+:is(.sv-del, .sv-ins) {
+  unicode-bidi: isolate;
+}
 .sv-del + .sv-ins {
-  margin-left: 0.28em;
+  margin-inline-start: 0.28em;
 }
 /* Where a link led and leads now, behind it. */
 .sv-to {

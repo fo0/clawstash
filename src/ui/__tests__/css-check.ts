@@ -11,6 +11,7 @@ export const PREFIXES: Record<string, string> = {
   'app/layers.css': 't',
   'app/changes.css': 't',
   'app/kept.css': 't',
+  'app/forced.css': 't',
   'app/app.css': 'ap',
   'shared/bars.css': 'bc',
   'content/content.css': 'in',

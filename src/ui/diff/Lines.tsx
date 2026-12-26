@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { count } from '../shared/count';
 import { wordsOf, type Block, type Count, type Piece } from './blocks';
 
 /** +12 −3; nothing where nothing changed. */
@@ -90,7 +91,7 @@ export function Lines({ before, after, blocks }: LinesProps) {
           </span>
         </div>
       ))}
-      {over > 0 && <div className="t-dl t-gap">{over.toLocaleString('en-US')} more lines</div>}
+      {over > 0 && <div className="t-dl t-gap">{count(over)} more lines</div>}
     </div>
   );
 }

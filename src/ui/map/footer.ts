@@ -1,4 +1,5 @@
 import type { ChangedValue } from '../../knowledge-types';
+import { count } from '../shared/count';
 import type { Frame } from './layout';
 import { bold, NEW, valueItem } from './look';
 import type { Small } from './model';
@@ -44,21 +45,21 @@ export function footOf(
     text,
     width: measure(text, bold(type, weight)),
   });
-  const make = (count: number) => {
-    const others = all.length - count + more;
+  const make = (shown: number) => {
+    const others = all.length - shown + more;
     return flow(
       [
         words('title', title, 700),
-        ...all.slice(0, count),
-        ...(others ? [words('more', `+${others}`, 600)] : []),
-        ...(ended ? [words('ended', `${ended} ended`, 400)] : []),
+        ...all.slice(0, shown),
+        ...(others ? [words('more', `+${count(others)}`, 600)] : []),
+        ...(ended ? [words('ended', `${count(ended)} ended`, 400)] : []),
       ],
       width - 32,
       FOOT_GAP,
     );
   };
   if (all.length + more + ended === 0) return [];
-  let count = all.length;
-  while (count > 0 && make(count).length > foot.rows) count--;
-  return make(count);
+  let shown = all.length;
+  while (shown > 0 && make(shown).length > foot.rows) shown--;
+  return make(shown);
 }

@@ -2,7 +2,7 @@ import { buildAgentOnboardingPrompt } from '../../components/api/api-data';
 import type { NewlyCreatedToken, TokenListItem, TokenScope } from '../../types';
 import { endingSoon } from '../app/useCare';
 import { day, daysLeft } from '../shared/when';
-import { some } from './names';
+import { some } from '../shared/count';
 
 const DAY = 86_400_000;
 /** The longest term the server takes (`CreateTokenSchema`). */

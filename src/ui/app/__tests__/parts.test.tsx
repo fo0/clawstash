@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { api } from '../../../api';
 import { begin, useBegun, type Begun } from '../begin';
 import { bootScript } from '../boot';
 import { start } from '../nav';
 import { PlusMenu } from '../PlusMenu';
 import { startSetting } from '../theme';
-import { fail, say } from '../toast';
+import { fail, over, say } from '../toast';
 import { Toasts } from '../Toasts';
 import { tokenCare } from '../useCare';
 import { useUnsaved } from '../useUnsaved';
@@ -60,6 +61,70 @@ describe('notices', () => {
     fireEvent.pointerLeave(toast);
     pass(3100);
     expect(screen.queryByText('Archived')).toBeNull();
+  });
+});
+
+describe('an error', () => {
+  const answer = (status: number) =>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        if (!status) throw new TypeError('Failed to fetch');
+        return Response.json({}, { status });
+      }),
+    );
+  const failing = async (ask: () => Promise<unknown>, words?: string) => {
+    answer(0);
+    await ask().catch((error: unknown) => act(() => fail(words ?? error, error)));
+    answer(200);
+  };
+  const shown = () => screen.getByRole('alert').textContent;
+  const file = { filename: 'a.md', content: 'a' };
+  afterEach(() => act(() => fail('')));
+
+  it('goes when the same request works', async () => {
+    render(<Toasts />);
+    await failing(() => api.createStash({ files: [file] }), 'Not created');
+    expect(shown()).toBe('Not created');
+    await act(() => api.createStash({ files: [file], name: 'Notes' }));
+    expect(shown()).toBe('');
+  });
+
+  it('stays when something else works', async () => {
+    render(<Toasts />);
+    await failing(() => api.archiveStash('1a', true), 'Not archived');
+    await act(() => api.archiveStash('1b', true));
+    await act(() => api.updateStash('1a', { tags: ['x'] }));
+    act(() => say('Saved'));
+    expect(shown()).toBe('Not archived');
+    await act(() => api.archiveStash('1a', true));
+    expect(shown()).toBe('');
+
+    await failing(() => api.triggerBackupSync({ stashId: '1a' }), 'Not backed up');
+    await act(() => api.triggerBackupSync({ stashId: '1b' }));
+    expect(shown()).toBe('Not backed up');
+  });
+
+  it('of several stays until all of it works', async () => {
+    render(<Toasts />);
+    const errors: unknown[] = [];
+    answer(0);
+    for (const id of ['1a', '1b']) await api.deleteStash(id).catch((it) => errors.push(it));
+    answer(200);
+    act(() => fail('2 of 5 not deleted', errors));
+    await act(() => api.deleteStash('1b'));
+    expect(shown()).toBe('2 of 5 not deleted');
+    await act(() => api.deleteStash('1a'));
+    expect(shown()).toBe('');
+  });
+
+  it('that is none of a request goes by its name', () => {
+    render(<Toasts />);
+    act(() => fail('Not copied', 'copy'));
+    act(() => over('connect'));
+    expect(shown()).toBe('Not copied');
+    act(() => over('copy'));
+    expect(shown()).toBe('');
   });
 });
 
@@ -140,6 +205,15 @@ describe('unsaved text', () => {
     act(() => again.unmount());
     expect(keep).toHaveBeenCalledOnce();
   });
+});
+
+it('offers nothing to take back over the login', () => {
+  vi.useFakeTimers();
+  render(<Toasts locked />);
+  act(() => say('Draft kept', { undo: vi.fn() }));
+  expect(screen.getByRole('status').textContent).toBe('Draft kept');
+  pass(3100);
+  expect(screen.getByRole('status').textContent).toBe('');
 });
 
 describe('before the first paint', () => {

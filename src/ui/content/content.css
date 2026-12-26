@@ -46,7 +46,11 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 0.3em;
   margin: 0 0 1em;
-  padding-left: 1.35em;
+  padding-inline-start: 1.35em;
+}
+/* An item that reads the other way than its list: room for its mark on that side. */
+.in-md li[dir] {
+  margin-inline-start: 1.35em;
 }
 /* The reset of the app takes the markers off every list. */
 .in-md ul {
@@ -75,17 +79,20 @@
   font-variant-numeric: normal;
 }
 .in-md .in-tasks {
-  padding-left: 0;
+  padding-inline-start: 0;
   list-style: none;
 }
 .in-md .in-tasks > li {
   position: relative;
-  padding-left: 27px;
+  padding-inline-start: 27px;
+}
+.in-md .in-tasks > li[dir] {
+  margin-inline-start: 0;
 }
 .in-md .in-task input {
   position: absolute;
   top: 0.3em;
-  left: 0;
+  inset-inline-start: 0;
   width: 15px;
   height: 15px;
   margin: 0;

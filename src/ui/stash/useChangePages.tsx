@@ -24,12 +24,13 @@ export function InPage({ html }: { html: string }) {
 const sizeOf = ({ before, after }: FileChange) =>
   [...before, ...after].reduce((sum, it) => sum + it.length + 1, 0);
 
-/** Undefined while the pages are on their way; empty where the reader wants lines. */
+/** Undefined while the pages are on their way; empty for lines: the reader wants them, or the code for pages did not come. */
 export function useChangePages(what: Comparison | undefined): Pages | undefined {
   const as = showAs.use();
   const files = useMemo(() => what?.files.filter((it) => it.page) ?? [], [what]);
   const wanted = as === 'page' && files.length > 0;
-  const inPage = lib.use(wanted)?.inPage;
+  const { it, again } = lib.useLoaded(wanted);
+  const inPage = it?.inPage;
   const quick = useMemo(() => {
     if (!inPage || files.reduce((sum, it) => sum + sizeOf(it), 0) > AT_ONCE) return;
     const pages = new Map<FileChange, PagePart>();
@@ -65,7 +66,7 @@ export function useChangePages(what: Comparison | undefined): Pages | undefined 
   }, [inPage, quick, files]);
 
   if (!what) return;
-  if (!wanted) return NONE;
+  if (!wanted || again) return NONE;
   return quick ?? (late?.files === files ? late.pages : undefined);
 }
 

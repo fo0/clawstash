@@ -12,7 +12,7 @@ import {
 import { downloadTextFile } from '../../utils/download';
 import { useLoad } from '../app/useLoad';
 import { VIA } from '../settings/activity';
-import { count } from '../settings/names';
+import { count } from '../shared/count';
 import { Bars } from '../shared/Bars';
 import { Icon } from '../shared/icons';
 import { ago, full, useMinute } from '../shared/when';

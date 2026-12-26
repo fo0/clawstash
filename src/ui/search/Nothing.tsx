@@ -1,5 +1,6 @@
 import { Link } from '../app/Link';
 import { back, to } from '../app/useRoute';
+import { count } from '../shared/count';
 import { partsOf } from '../shared/words';
 import type { Hits } from './useSearch';
 
@@ -8,8 +9,7 @@ const MAX_LENGTH = 2000;
 const MAX_WORDS = 50;
 
 function limitOf(query: string): string {
-  if (query.length > MAX_LENGTH)
-    return `Too long: at most ${MAX_LENGTH.toLocaleString('en-US')} characters`;
+  if (query.length > MAX_LENGTH) return `Too long: at most ${count(MAX_LENGTH)} characters`;
   const words = Math.max(query.split(/\s+/).length, partsOf(query).length);
   return words > MAX_WORDS ? `Too long: at most ${MAX_WORDS} words` : '';
 }

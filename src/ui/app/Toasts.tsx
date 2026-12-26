@@ -44,13 +44,20 @@ function Toast({ notice, stays = false }: { notice: Notice; stays?: boolean }) {
   );
 }
 
-/** Both regions stand from the start: a region that appears with its text is not read out. */
-export function Toasts() {
+/**
+ * Both regions stand from the start: a region that appears with its text is not
+ * read out. `locked`: over the login nothing can be taken back, it is only said.
+ */
+export function Toasts({ locked }: { locked?: boolean }) {
   const { notice, error } = useSyncExternalStore(subscribeNotices, getNotices, getNotices);
   return (
     <div className="t-toasts">
       <div role="alert">{error && <Toast key={error.id} notice={error} stays />}</div>
-      <div role="status">{notice && <Toast key={notice.id} notice={notice} />}</div>
+      <div role="status">
+        {notice && (
+          <Toast key={notice.id} notice={locked ? { ...notice, undo: undefined } : notice} />
+        )}
+      </div>
     </div>
   );
 }
