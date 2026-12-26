@@ -17,6 +17,18 @@ import { fileInfoColumnsSql, indexableContent, rowToFileInfo } from '../file-enc
 const FTS_SNIPPET_OPEN = '';
 const FTS_SNIPPET_CLOSE = '';
 
+// Every token of a phrase opens its own index iterator, so the limit counts the
+// parts FTS5 will look up, not the words the user typed: a single dotted word
+// can hold hundreds of parts.
+const MAX_QUERY_LENGTH = 2000;
+const MAX_QUERY_TOKENS = 50;
+
+// Runs of characters the `unicode61` tokenizer keeps together. An approximation:
+// SQLite's older Unicode table also counts newer symbols (many emoji) as token
+// characters. It only counts and measures the parts of a query word -- what a
+// word is split into, and whether it holds a token at all, is left to FTS5.
+const TOKEN_RUNS = /[\p{L}\p{N}\p{Co}]+/gu;
+
 function formatSnippet(raw: string): string {
   // The snippet text may contain literal "**" that the user typed into their
   // content (markdown bold, `**kwargs`, …). When such literal markers sit
@@ -48,11 +60,10 @@ export function tagLikePattern(tag: string): string {
 /**
  * FTS5 search + LIKE-fallback (refs #144).
  *
- * Extracted from ClawStashDB as the third of three store splits. The
- * behaviour is bit-for-bit identical to the prior inlined implementation
- * — characterization tests in src/server/__tests__/db-search.test.ts
- * pin the contract (BM25 ranking, prefix matching, sentinel-leak
- * protection, tag / archived filters, pagination clamping).
+ * Extracted from ClawStashDB as the third of three store splits. Tests in
+ * src/server/__tests__/db-search.test.ts pin the contract (BM25 ranking,
+ * prefix matching, punctuated words, sentinel-leak protection, tag /
+ * archived filters, pagination clamping).
  *
  * `searchStashes` falls back to a LIKE search via `listStashes` on
  * malformed FTS5 input. That call has to round-trip through ClawStashDB
@@ -169,32 +180,44 @@ export class SearchStore {
 
   // === Query parsing ===
 
+  /**
+   * Turn user input into an FTS5 MATCH expression: one quoted string per word,
+   * implicitly AND-combined. FTS5 splits each string with the index's own
+   * tokenizer, so `ai.example.com` becomes the phrase `ai example com` and
+   * matches the text as it was indexed. Inside quotes no FTS5 operator or
+   * keyword is active, and FTS5 ignores a string without any token (`"..."`).
+   * Returns '' for empty input or when a limit is exceeded.
+   */
   buildFtsQuery(input: string): string {
     // Guard against excessively long queries
     const trimmed = input.trim();
-    if (trimmed.length > 2000) return '';
+    if (!trimmed || trimmed.length > MAX_QUERY_LENGTH) return '';
 
-    const tokens = trimmed.split(/\s+/).filter(Boolean);
-    if (tokens.length === 0 || tokens.length > 50) return '';
-
-    return tokens
-      .map((t) => {
-        // Strip FTS5 special syntax characters (including +/- operators) to prevent
-        // query errors. Strip C0 controls (\x00-\x1F, \x7F), backtick, and the FTS
-        // snippet sentinels (U+E000 / U+E001) — defense-in-depth so a query
-        // containing the sentinel cannot survive into the prepared statement and
-        // confuse downstream snippet detection.
+    let tokenCount = 0;
+    const phrases: string[] = [];
+    for (const word of trimmed.split(/\s+/)) {
+      // Strip the snippet sentinels (U+E000 / U+E001) so a query cannot carry
+      // them into snippet detection. `"` would end the string and NUL would
+      // truncate it; the tokenizer splits at both and at every other control
+      // character, so a space is equivalent.
+      const text = word
+        .replaceAll(FTS_SNIPPET_OPEN, '')
+        .replaceAll(FTS_SNIPPET_CLOSE, '')
         // eslint-disable-next-line no-control-regex
-        const cleaned = t.replace(/['"()*{}[\]:^~!@#$%&\\<>+\-,;./|`\x00-\x1F\x7F]/g, '');
-        if (!cleaned) return null;
-        // Prefix matching: "pyth" matches "python".
-        // Skip 1-char prefix scans — `a*` matches every word starting with `a` and
-        // can produce a very expensive scan with huge result sets on big DBs.
-        if (cleaned.length < 2) return cleaned;
-        return cleaned + '*';
-      })
-      .filter(Boolean)
-      .join(' ');
+        .replace(/["\x00-\x1F\x7F]/g, ' ');
+      // NFC: a decomposed accent must not count as a split.
+      const parts = text.normalize('NFC').match(TOKEN_RUNS) ?? [];
+      tokenCount += Math.max(parts.length, 1);
+
+      // Prefix matching: "pyth" matches "python". In a phrase the star applies
+      // to the last part. Skip 1-char prefix scans — `a*` matches every word
+      // starting with `a` and can produce a very expensive scan with huge
+      // result sets on big DBs.
+      const isPrefix = [...(parts.at(-1) ?? '')].length >= 2;
+      phrases.push(`"${text}"${isPrefix ? '*' : ''}`);
+    }
+
+    return tokenCount > MAX_QUERY_TOKENS ? '' : phrases.join(' ');
   }
 
   // === Search ===

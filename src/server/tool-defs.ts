@@ -326,6 +326,7 @@ Search features:
 - Multi-word: "python config" finds stashes containing both words (AND logic).
 - Stemming: "running" also matches "run", "runs", "runner" (Porter stemmer).
 - Prefix matching: partial words match automatically (e.g. "pyth" matches "python").
+- Punctuation inside a word: host names, IP addresses, versions and file names match as one phrase (e.g. "ai.example.com", "docker-compose.yml").
 - Ranked results: most relevant stashes appear first (BM25 scoring).
 
 Each result includes a relevance score and match snippets (with **highlighted** terms) showing where and why the stash matched. Use these to decide which stashes to read in detail.

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ClawStashDB } from '../db';
 
 /**
@@ -10,6 +10,7 @@ import { ClawStashDB } from '../db';
  * - FTS5 MATCH path with BM25 ranking (`relevance > 0`)
  * - Prefix match (`pyth` -> `python`)
  * - Special-character handling (no throw)
+ * - Words with punctuation inside match as a phrase (#850)
  * - LIKE-fallback path when buildFtsQuery returns an empty string
  * - Filter combinations (tag, archived)
  */
@@ -109,7 +110,7 @@ describe('ClawStashDB searchStashes', () => {
         name: 'whatever',
         files: [{ filename: 'a.txt', content: 'x' }],
       });
-      // All chars stripped by buildFtsQuery sanitizer
+      // No word holds a token, and FTS5 ignores strings without one
       const r = db.searchStashes('()+-*"');
       expect(r.total).toBe(0);
       expect(r.stashes).toEqual([]);
@@ -120,15 +121,13 @@ describe('ClawStashDB searchStashes', () => {
         name: 'specialchars',
         files: [{ filename: 'a.txt', content: 'searchable content here' }],
       });
-      // Operators / quotes / NOT / parens inside the query — the sanitizer
-      // strips them so FTS5 MATCH never sees a malformed expression. The
-      // sanitizer must not throw or return malformed SQL — `total` may be
-      // 0 because FTS5 implicit-AND requires every cleaned token to match.
+      // Operators / quotes / parens never reach FTS5 MATCH as syntax, so the
+      // expression cannot be malformed and the search cannot throw.
       expect(() => {
         db.searchStashes('"" + () - * ^ ~');
       }).not.toThrow();
-      // A query with only operators yields an empty cleaned-query and
-      // therefore an empty result set (not a thrown error).
+      // A query with only operators holds no token and therefore yields an
+      // empty result set (not a thrown error).
       const r = db.searchStashes('"" + () - * ^ ~');
       expect(r.total).toBe(0);
     });
@@ -197,6 +196,127 @@ describe('ClawStashDB searchStashes', () => {
       // Private-use sentinels must never leak
       expect(json).not.toContain('');
       expect(json).not.toContain('');
+    });
+  });
+
+  describe('words with punctuation inside (#850)', () => {
+    const CONTENT = [
+      'proxy for ai.example.com behind caddy',
+      'listens on 192.0.2.10 only',
+      'pinned to 2.11.9 for now',
+      'runs on web-01 with docker-compose installed',
+    ].join('\n');
+
+    /** Names of the hits, sorted: these tests are about matching, not ranking. */
+    const search = (query: string) =>
+      db
+        .searchStashes(query)
+        .stashes.map((s) => s.name)
+        .sort();
+
+    beforeEach(() => {
+      db.createStash({ name: 'target', files: [{ filename: 'notes.md', content: CONTENT }] });
+      // Holds the parts of every query below, but never next to each other.
+      db.createStash({
+        name: 'decoy',
+        files: [
+          {
+            filename: 'decoy.md',
+            content: 'ai com example 192 2 0 10 2 9 11 compose docker web x 01 yml',
+          },
+        ],
+      });
+    });
+
+    it.each([
+      ['host name', 'ai.example.com'],
+      ['IPv4 address', '192.0.2.10'],
+      ['version number', '2.11.9'],
+      ['hyphenated word', 'docker-compose'],
+      ['hyphenated word with a number', 'web-01'],
+    ])('finds a %s as one phrase and marks it whole in the snippet', (_kind, query) => {
+      const r = db.searchStashes(query);
+      expect(r.stashes.map((s) => s.name)).toEqual(['target']);
+      expect(r.total).toBe(1);
+      expect(r.stashes[0].snippets?.file_content).toContain(`**${query}**`);
+    });
+
+    it('finds a file name and marks it in the filenames snippet', () => {
+      db.createStash({
+        name: 'stack',
+        files: [{ filename: 'docker-compose.yml', content: 'services: {}' }],
+      });
+      const r = db.searchStashes('docker-compose.yml');
+      expect(r.stashes.map((s) => s.name)).toEqual(['stack']);
+      expect(r.stashes[0].snippets?.filenames).toBe('**docker-compose.yml**');
+    });
+
+    it('matches the last part as a prefix, except when it is one character', () => {
+      expect(search('ai.exam')).toEqual(['target']);
+      expect(search('192.0.2.10')).toEqual(['target']);
+      // `1*` would scan every term starting with 1, so it is an exact part.
+      expect(search('192.0.2.1')).toEqual([]);
+    });
+
+    it('ignores punctuation around a word and combines words with AND', () => {
+      expect(search('(ai.example.com), "caddy"!')).toEqual(['target']);
+      expect(search('caddy - docker-compose')).toEqual(['target']);
+      expect(search('ai.example.com missingword')).toEqual([]);
+    });
+
+    it.each(['...', '- . /', '"', '"" \'\'', '?=', '\u0000', '\uE000\uE001'])(
+      'returns nothing for the punctuation-only query %j',
+      (query) => {
+        expect(db.searchStashes(query)).toEqual({ stashes: [], total: 0, query });
+      },
+    );
+
+    it('treats FTS5 syntax in user input as plain text', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        for (const query of [
+          'caddy" OR "decoy',
+          'caddy NOT missingword',
+          'NEAR(caddy proxy)',
+          'name:decoy',
+          '^caddy AND',
+          'caddy\u0000"decoy',
+        ]) {
+          expect(search(query), query).toEqual([]);
+        }
+        expect(search('caddy?')).toEqual(['target']);
+        // The LIKE fallback only runs (and warns) on an FTS5 syntax error.
+        expect(warn).not.toHaveBeenCalled();
+      } finally {
+        warn.mockRestore();
+      }
+    });
+
+    it('strips the snippet sentinels from a query', () => {
+      expect(search('cad\uE000dy\uE001')).toEqual(['target']);
+    });
+
+    it('keeps a word with combining marks together', () => {
+      db.createStash({
+        name: 'accents',
+        files: [{ filename: 'a.txt', content: 'man\u0303ana' }],
+      });
+      expect(search('man\u0303a')).toEqual(['accents']);
+    });
+
+    it('keeps a word made only of newer symbols in the query', () => {
+      // SQLite's tokenizer indexes them as words, unlike `\p{L}` / `\p{N}`.
+      db.createStash({ name: 'robot', files: [{ filename: 'a.txt', content: '🤖 generated' }] });
+      expect(search('🤖')).toEqual(['robot']);
+      expect(search('🤖 generated')).toEqual(['robot']);
+      expect(search('caddy 🤖')).toEqual([]);
+    });
+
+    it('counts the parts of a word against the token limit', () => {
+      const parts = (n: number) => Array.from({ length: n }, (_, i) => `p${i}`).join('.');
+      db.createStash({ name: 'long', files: [{ filename: 'a.txt', content: parts(60) }] });
+      expect(search(parts(50))).toEqual(['long']);
+      expect(search(parts(51))).toEqual([]);
     });
   });
 
