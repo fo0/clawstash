@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { StashFile } from '../../types';
 import type { StashRoute } from '../app/route';
 import { useHere } from '../app/useRoute';
 import { useSize } from '../shared/useSize';
@@ -9,13 +10,11 @@ import type { PageView } from './useStash';
 
 /** While a file scrolls, its place is written down this often at most. */
 const NOTE_MS = 150;
-/** Texts that took too long to lay out; they scroll until they change. */
-const slow = new Set<string>();
 
 interface Options {
   route: StashRoute;
-  phone: boolean;
-  /** What the reader wants; the phone, a low window and a slow text scroll all the same. */
+  files: readonly StashFile[];
+  /** What the reader wants; a low window and a slow text turn no pages all the same. */
   choice: PageView;
   /** Names the content: another one is laid out anew. */
   version: string;
@@ -25,12 +24,26 @@ interface Options {
   onFront: (file: string, shown: readonly string[]) => void;
 }
 
+const has = (files: readonly StashFile[], name: string) =>
+  files.some((file) => file.filename === name);
+
+/** Where the reader was, else where the address leads, else the first file. */
+function aimOf(route: StashRoute, files: readonly StashFile[]): Place {
+  const first = files[0]?.filename ?? '';
+  const kept = placeOf(route);
+  if (kept && has(files, kept.file)) return kept;
+  const file = route.file || first;
+  return has(files, file) ? { file, line: route.line } : { file: first, line: 0 };
+}
+
 /**
- * Turns the mounted files into pages and keeps the reader at their place: the
- * place is a line, so a new size, a drawing that arrives or another font only
- * changes the number of its page.
+ * Which files are mounted, and the reader's place in them: what scrolls is one
+ * file, what turns pages is all of them. The place is a line of a file, so
+ * another view, a new size, a drawing that arrives or another font only change
+ * where it stands.
  */
-export function usePages({ route, phone, choice, version, wish, onFront }: Options) {
+export function usePages(options: Options) {
+  const { route, files, choice, version, wish, onFront } = options;
   const [sizeRef, size] = useSize<HTMLDivElement>();
   const view = useRef<HTMLDivElement | null>(null);
   const [book, setBook] = useState<Book | null>(null);
@@ -38,6 +51,21 @@ export function usePages({ route, phone, choice, version, wish, onFront }: Optio
   /** Counts what may have moved a heading: a new layout, a scroll. */
   const [moved, setMoved] = useState(0);
   const { visit } = useHere();
+
+  const key = `${route.id} ${version}`;
+  /** The content that took too long to lay out: it scrolls until it changes or Split is chosen anew. */
+  const [long, setLong] = useState('');
+  if (long && choice !== 'split') setLong('');
+  const low = !!size && size.height < LOW;
+  const slow = long === key;
+  const roll = choice !== 'split' || low || slow;
+  const [front, setFront] = useState(() => aimOf(route, files).file);
+  // A new version may come without it.
+  const file = has(files, front) ? front : aimOf(route, files).file;
+  const shown = useMemo(
+    () => (roll ? files.filter(({ filename }) => filename === file) : files),
+    [roll, files, file],
+  );
 
   // For handlers of the browser, which outlive a render.
   const now = useRef({
@@ -50,11 +78,11 @@ export function usePages({ route, phone, choice, version, wish, onFront }: Optio
     top: NaN,
     timer: 0,
     route,
+    files,
     onFront,
   });
   useLayoutEffect(() => {
-    now.current.route = route;
-    now.current.onFront = onFront;
+    Object.assign(now.current, { route, files, onFront });
   });
 
   const ref = useCallback(
@@ -74,6 +102,7 @@ export function usePages({ route, phone, choice, version, wish, onFront }: Optio
       keepPlace(it.route, place);
     }
     if (!view.current || !it.place) return;
+    setFront(it.place.file);
     const shown = it.book.mode === 'pages' ? filesOn(view.current, it.book, next) : [];
     it.onFront(it.place.file, shown);
   }, []);
@@ -85,7 +114,7 @@ export function usePages({ route, phone, choice, version, wish, onFront }: Optio
     return to;
   }, []);
 
-  /** Goes to a line. A very long file draws it only once its page is near. */
+  /** Goes to a line. In a file that is not mounted yet, `lay` does once it is. */
   const open = useCallback(
     (place: Place) => {
       if (!view.current) return;
@@ -108,38 +137,33 @@ export function usePages({ route, phone, choice, version, wish, onFront }: Optio
     [settle],
   );
 
-  const low = !!size && size.height < LOW;
   const lay = useCallback(() => {
     if (!view.current) return;
     const it = now.current;
-    const key = `${it.route.id} ${version}`;
-    const roll = phone || low || choice === 'single' || slow.has(key);
-    const most = choice === 'split' ? 2 : Infinity;
-    let next = roll ? rollOut(view.current) : layOut(view.current, most);
-    if (next.slow) {
-      slow.add(key);
-      next = rollOut(view.current);
-    }
+    const next = roll ? rollOut(view.current) : layOut(view.current);
+    if (next.slow) return setLong(key);
+    const gone = !!it.place && !has(it.files, it.place.file);
+    if (gone) Object.assign(it, { place: aimOf(it.route, it.files), asked: true });
     // A report has no lines: who reads deep in it stays there, not at its start.
     const deep = it.book.mode === 'roll' && next.mode === 'roll' && !it.asked && !it.place?.line;
     it.book = next;
     setBook(next);
     setMoved((n) => n + 1);
-    if (it.place) settle(deep ? 0 : reach(view.current, it.place), null);
-  }, [phone, low, choice, version, reach, settle]);
+    if (it.place) settle(deep ? 0 : reach(view.current, it.place), gone ? it.place : null);
+  }, [roll, key, reach, settle]);
 
-  // Before the first paint, and again for a new size or another choice.
+  // Before the first paint, and again for a new size, another view or another file alone.
+  const alone = roll ? file : '';
   useLayoutEffect(() => {
     if (size) lay();
-  }, [size, lay]);
+  }, [size, lay, alone, choice]);
 
   // Where the address says, or where the reader was.
   const goal = `${visit} ${wish} ${route.file} ${route.line}`;
   const ready = book !== null;
   useLayoutEffect(() => {
     if (!ready) return;
-    const { route: at } = now.current;
-    open(placeOf(at) ?? { file: at.file, line: at.line });
+    open(aimOf(now.current.route, now.current.files));
   }, [ready, goal, open]);
 
   // Content that arrives later: the file itself, drawings, pictures, fonts.
@@ -201,7 +225,7 @@ export function usePages({ route, phone, choice, version, wish, onFront }: Optio
       it.timer ||= window.setTimeout(() => {
         it.timer = 0;
         if (!view.current || (it.book.mode === 'pages') !== inside) return;
-        // Where `reach` left it: a short last file is in front, though it does not get to the top.
+        // Where `reach` left it: a line near the end is meant, though it does not get to the top.
         const own = !inside && Math.abs(view.current.scrollTop - it.top) <= 1;
         if (!own) {
           it.top = NaN;
@@ -235,8 +259,23 @@ export function usePages({ route, phone, choice, version, wish, onFront }: Optio
     [turnTo, onMove],
   );
 
-  /** The place asked for, as long as the reader has not moved since. */
-  const asked = useCallback(() => (now.current.asked ? now.current.place : null), []);
-
-  return { ref, view, book, page, moved, asked, open, turnTo, onScroll, onFocus, onMove };
+  const pages = !roll;
+  /** Why the pages that were chosen do not show. */
+  const lack =
+    choice !== 'split' || pages ? '' : slow ? 'Too long for Split' : 'Window too low for Split';
+  return {
+    ref,
+    view,
+    pages,
+    lack,
+    shown,
+    book,
+    page,
+    moved,
+    open,
+    turnTo,
+    onScroll,
+    onFocus,
+    onMove,
+  };
 }

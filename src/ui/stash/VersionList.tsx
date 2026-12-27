@@ -101,7 +101,7 @@ export function VersionList(props: Props) {
           );
         })}
       </ol>
-      {complete && list.at(-1)!.version > 1 && (
+      {complete && (list.at(-1)?.version ?? 1) > 1 && (
         <p className="sv-end">Older versions are no longer kept</p>
       )}
     </nav>

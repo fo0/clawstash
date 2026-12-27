@@ -220,7 +220,7 @@ describe('HTML and SVG', () => {
     const { srcdoc } = container.querySelector('iframe')!;
     const lightFrame = container.querySelector('.in-page-light iframe') !== null;
     unmount();
-    if (!srcdoc.includes('max-width:860px')) return lightFrame ? 'light frame only' : 'none';
+    if (!srcdoc.includes('padding:26px 30px')) return lightFrame ? 'light frame only' : 'none';
     const themed = srcdoc.includes(':root{color-scheme:light dark}');
     expect(srcdoc.includes('body{background:#21201e;color:#f4f3f0}')).toBe(themed);
     expect(srcdoc.includes(':root{color-scheme:light}body')).toBe(!themed);

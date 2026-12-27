@@ -3,41 +3,36 @@ import { columnsFor, GAP, pack, startOf, type Columns } from './pack';
 import type { PartKind } from './parts';
 
 /**
- * The mounted page of a stash as a book: columns side by side, turned page by
- * page, or one column that scrolls. All sizes are written straight to the
+ * The mounted files of a stash as a book: at most two columns side by side,
+ * turned page by page, or one file that scrolls. All sizes are written straight to the
  * boxes, before the browser paints; React only learns what came out.
  *
- *     [data-view]            the window; its `scrollLeft` is the page. No transform:
+ *     .sp-view               the window; its `scrollLeft` is the page. No transform:
  *       .sp-strip            a drawing in full screen could not leave one
  *         [data-part=kind]   a multi-column box, or a sheet over some columns
  *           [data-file=name]
  */
 export interface Book {
-  /** `roll`: one column that scrolls. */
+  /** `roll`: one file that scrolls. */
   mode: 'pages' | 'roll';
   pages: number;
-  across: number;
-  /** From one column to the next, and from one page to the next. */
-  pitch: number;
+  /** From one page to the next. */
   turn: number;
   /** Laying it out keeps the reader waiting. */
   slow: boolean;
 }
-export const ROLL: Book = { mode: 'roll', pages: 1, across: 1, pitch: 0, turn: 0, slow: false };
+export const ROLL: Book = { mode: 'roll', pages: 1, turn: 0, slow: false };
 
 /** Lower than this a page holds a few lines only: it scrolls instead. */
 export const LOW = 380;
 /** Longest a text may take to measure; the reader waits for it on every change of size. */
-const SLOW_MS = 50;
+const SLOW_MS = 200;
 /** A text of fewer pieces is never slow, whatever else the machine is doing. */
 const FEW = 400;
 /** Free space left and right of the text inside the window, for marks that stick out. */
 export const EDGE = 20;
-/** Sizes of a text that does not fill its page. */
-const ZOOMS = [1.4, 1.3, 1.2, 1.1];
-/** How wide a sheet wants to be beside others, and when there is nothing else. */
+/** How wide a sheet wants to be beside others; alone it takes the whole page. */
 const SHEET: Record<PartKind, number> = { flow: 0, html: 760, draw: 560, long: Infinity };
-const ALONE: Record<PartKind, number> = { flow: 0, html: 1100, draw: Infinity, long: Infinity };
 
 const cleared = new WeakMap<HTMLElement, (() => void)[]>();
 const partsIn = (view: HTMLElement) => [...view.querySelectorAll<HTMLElement>('[data-part]')];
@@ -93,18 +88,17 @@ function lineUp(parts: HTMLElement[], columns: number[], across: number) {
   return { starts, used, pages: Math.max(1, Math.ceil(used / across)) };
 }
 
-function read(view: HTMLElement, columns: Columns, height: number, zoom: number): Laid {
+function read(view: HTMLElement, columns: Columns, height: number): Laid {
   const { across } = columns;
   const parts = partsIn(view);
   cleared.get(view)?.forEach((run) => run());
   const undo: (() => void)[] = [];
   cleared.set(view, undo);
-  view.style.setProperty('--sp-h', `${Math.floor(height / zoom)}px`);
+  view.style.setProperty('--sp-h', `${height}px`);
 
-  const sheet = parts.length > 1 ? SHEET : ALONE;
   const flows = parts.filter((part) => kindOf(part) === 'flow');
   for (const part of flows) {
-    part.style.cssText = `zoom:${zoom};width:${columns.width / zoom}px;height:auto`;
+    part.style.cssText = `width:${columns.width}px;height:auto`;
   }
   // Code higher than a column goes on in the next one, so its lines have to break.
   for (const code of view.querySelectorAll<HTMLElement>("[data-part='flow'] .code-block")) {
@@ -136,7 +130,8 @@ function read(view: HTMLElement, columns: Columns, height: number, zoom: number)
       next += count;
     } else {
       const pitch = columns.width + GAP;
-      while (count < across && count * pitch - GAP < sheet[kindOf(part)]) count++;
+      const wish = parts.length > 1 ? SHEET[kindOf(part)] : Infinity;
+      while (count < across && count * pitch - GAP < wish) count++;
       next = startOf(next, count, across) + count;
     }
     return count;
@@ -147,7 +142,7 @@ function read(view: HTMLElement, columns: Columns, height: number, zoom: number)
 }
 
 /** Writes the sizes. What the browser makes of them counts: a line more or less may move a column. */
-function write(view: HTMLElement, columns: Columns, laid: Laid, height: number, zoom: number) {
+function write(view: HTMLElement, columns: Columns, laid: Laid, height: number) {
   const parts = partsIn(view);
   const { across } = columns;
   const width = view.clientWidth - 2 * EDGE;
@@ -158,12 +153,11 @@ function write(view: HTMLElement, columns: Columns, laid: Laid, height: number, 
     const { starts, pages } = lineUp(parts, counts, across);
     parts.forEach((part, i) => {
       const flow = kindOf(part) === 'flow';
-      const z = flow ? zoom : 1;
       const gap = flow ? pitch - columns.width : GAP;
       part.style.cssText =
-        `zoom:${z};left:${(starts[i] * pitch + (flow ? aside : lone)) / z}px;` +
-        `width:${(counts[i] * pitch - gap) / z}px;height:${height / z}px;` +
-        (flow ? `column-count:${counts[i]};column-gap:${gap / z}px` : '');
+        `left:${starts[i] * pitch + (flow ? aside : lone)}px;` +
+        `width:${counts[i] * pitch - gap}px;height:${height}px;` +
+        (flow ? `column-count:${counts[i]};column-gap:${gap}px` : '');
     });
     view
       .querySelector<HTMLElement>('.sp-strip')
@@ -178,61 +172,35 @@ function write(view: HTMLElement, columns: Columns, laid: Laid, height: number, 
     return Math.max(1, Math.ceil((end - 1) / pitch));
   });
   if (real.some((count, i) => count !== laid.columns[i])) pages = put(real);
-  return { mode: 'pages' as const, pages, across, pitch, turn: across * pitch };
+  return { mode: 'pages' as const, pages, turn: across * pitch };
 }
 
-/**
- * Lays the mounted files out in columns for the size the window has now. With
- * `most` the reader has chosen the columns: a short text is not fitted to its page.
- */
-export function layOut(view: HTMLElement, most = Infinity): Book {
+/** Lays the mounted files out in columns for the size the window has now. */
+export function layOut(view: HTMLElement): Book {
   clear(view);
   view.dataset.mode = 'pages';
   const width = view.clientWidth - 2 * EDGE;
   const height = view.clientHeight;
   let need = Math.max(tableNeed(view), codeNeed(view, width));
-  let zoom = 1;
-  let columns = columnsFor(width, need, zoom, most);
+  let columns = columnsFor(width, need);
   const began = performance.now();
-  let laid = read(view, columns, height, zoom);
+  let laid = read(view, columns, height);
   const slow = laid.blocks > FEW && performance.now() - began > SLOW_MS;
 
   // A table that still sticks out gets a wider column, up to the whole page.
   while (laid.tight && (columns.across > 1 || columns.width < width)) {
-    need = columns.across > 1 ? needFor(width, columns.across - 1) : width;
-    columns = columnsFor(width, need, zoom, most);
-    laid = read(view, columns, height, zoom);
+    // One column first, then that one as wide as the page.
+    need = columns.across > 1 ? Math.floor(width / 2) : width;
+    columns = columnsFor(width, need);
+    laid = read(view, columns, height);
   }
-  // A text of one page is set larger while it stays one, and in few, wide columns.
-  const fitted = most === Infinity && partsIn(view).every((part) => kindOf(part) === 'flow');
-  if (fitted && laid.pages === 1) {
-    const fits = (next: Columns, z: number): boolean => {
-      const tried = read(view, next, height, z);
-      if (tried.pages > 1 || (tried.tight && !laid.tight)) return false;
-      [columns, laid, zoom] = [next, tried, z];
-      return true;
-    };
-    const larger = ZOOMS.some((z) => fits(columnsFor(width, need, z), z));
-    let fewer = larger || columns.across > 1;
-    while (fewer && columns.across > 1) {
-      const least = needFor(width, columns.across - 1) / zoom;
-      fewer = fits(columnsFor(width, Math.max(need, least), zoom), zoom);
-    }
-    // The last try did not fit: back to the one that did.
-    laid = read(view, columns, height, zoom);
-  }
-  return { ...write(view, columns, laid, height, zoom), slow };
+  return { ...write(view, columns, laid, height), slow };
 }
 
-/** Smallest need that leaves at most `across` columns. */
-function needFor(width: number, across: number): number {
-  return Math.floor((width + GAP) / (across + 1) - GAP) + 1;
-}
-
-/** One column that scrolls: by choice, the phone, a low window, a text that takes too long to lay out. */
+/** One file that scrolls. Its width is a matter of `page.css`; what fills the window needs its height. */
 export function rollOut(view: HTMLElement): Book {
   clear(view);
-  view.style.removeProperty('--sp-h');
+  view.style.setProperty('--sp-h', `${view.clientHeight}px`);
   view.querySelector<HTMLElement>('.sp-strip')?.style.removeProperty('width');
   view.dataset.mode = 'roll';
   // A new one each time, as from `layOut`: what hangs on the layout looks again.

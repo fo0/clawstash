@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import type { StashFile } from '../../types';
 import { Content } from '../content/Content';
 import type { OutlineItem } from '../content/outline';
 import { useApp } from '../app/store';
 import { FileHead } from './FileHead';
 import { Foot } from './Foot';
-import { partsOf, type Part } from './parts';
+import { fitOf, partsOf, type Part } from './parts';
 import { SectionMenu, sectionsOf, type Section } from './SectionMenu';
 import { pageOf, rollOf } from './spots';
 import { usePages } from './usePages';
@@ -19,46 +20,61 @@ interface Props extends TabProps {
   onFront: (file: string, shown: readonly string[]) => void;
 }
 
+/** The headings of a file, and the text they were read from. */
+interface Outline {
+  of: string;
+  items: OutlineItem[];
+}
+
 /**
- * The files of a stash as one column that scrolls, or as pages of columns,
- * turned sideways, where the reader wants them and they work. What goes where
- * is decided in `pack.ts`, sizes are set in `layout.ts`.
+ * One file of a stash, which scrolls, or all of them on pages of two columns,
+ * turned sideways, where the reader wants that and it works. What goes where
+ * on a page is decided in `pack.ts`, sizes are set in `layout.ts`.
  */
 export function PageTab({ stash, route, wish, onFront }: Props) {
   const { width } = useApp();
   const phone = width === 'phone';
   const wrap = wrapLines.use() === 'true';
   const numbers = lineNumbers.use() === 'true';
-  const choice = pageView.use();
+  const chosen = pageView.use();
+  const choice = phone ? 'auto' : chosen;
   const { files, id } = stash;
-  const parts = useMemo(() => partsOf(files), [files]);
   const names = files.map((file) => file.filename).join('/');
   const version = [stash.version, stash.updated_at, names, wrap, numbers].join('|');
 
-  const it = usePages({ route, phone, choice, version, wish, onFront });
-  const { view, book, page, moved, asked, open, turnTo } = it;
-  const pages = book?.mode !== 'roll';
-  const count = book?.pages ?? 1;
+  const it = usePages({ route, files, choice, version, wish, onFront });
+  const { view, pages, lack, shown, book, page, moved, open, turnTo } = it;
+  const parts = useMemo(() => partsOf(shown), [shown]);
+  const count = (pages && book?.pages) || 1;
 
-  const [outlines, setOutlines] = useState<Record<string, OutlineItem[]>>({});
-  const onOutline = useCallback((file: string, outline: OutlineItem[]) => {
-    setOutlines((old) => ({ ...old, [file]: outline }));
+  // A file tells its headings once it is mounted; until then it is listed by its name only.
+  const [outlines, setOutlines] = useState<Record<string, Outline>>({});
+  const onOutline = useCallback((file: StashFile, items: OutlineItem[]) => {
+    setOutlines((old) => ({ ...old, [file.filename]: { of: file.content, items } }));
   }, []);
-  const sections = useMemo(() => sectionsOf(files, outlines), [files, outlines]);
+  const sections = useMemo(() => {
+    const known = files.flatMap((file) => {
+      const its = outlines[file.filename];
+      return its && (shown.includes(file) || its.of === file.content)
+        ? [[file.filename, its.items] as const]
+        : [];
+    });
+    return sectionsOf(files, Object.fromEntries(known));
+  }, [files, shown, outlines]);
 
-  const { at, now } = useSpots(view, book, page, moved, sections, asked);
+  const { at, now } = useSpots(view, book, page, moved, sections);
 
   const [near, setNear] = useState<ReadonlySet<number>>(new Set());
   useEffect(() => {
     // A report or a very long file is only loaded when its page is the next one.
     const box = view.current;
-    if (!box || !book) return;
+    if (!box || !book || !pages) return;
     const on = [...box.querySelectorAll('[data-part]')].flatMap((el, i) => {
       const at = pageOf(box, book, el.getBoundingClientRect().left);
-      return Math.abs(at - page) <= 1 || book.mode === 'roll' ? [i] : [];
+      return Math.abs(at - page) <= 1 ? [i] : [];
     });
     setNear((old) => (on.every((i) => old.has(i)) ? old : new Set([...old, ...on])));
-  }, [view, book, page]);
+  }, [view, book, pages, page]);
 
   const { leaf, on: turning } = useTurning({
     pages,
@@ -90,8 +106,9 @@ export function PageTab({ stash, route, wish, onFront }: Props) {
   const draw = (part: Part, i: number) =>
     part.files.map((file) => (
       <div key={file.filename} className="sp-file" data-file={file.filename}>
-        {files.length > 1 && <FileHead id={id} file={file} />}
-        {(part.kind === 'flow' || near.has(i)) && (
+        {/* On the phone the menu above says the name, and "…" has all the rest. */}
+        {files.length > 1 && !phone && <FileHead id={id} file={file} />}
+        {(!pages || part.kind === 'flow' || near.has(i)) && (
           <FileText
             file={file}
             prefix={files.length > 1 ? `f${files.indexOf(file)}-` : ''}
@@ -111,7 +128,7 @@ export function PageTab({ stash, route, wish, onFront }: Props) {
       <div
         ref={it.ref}
         className="sp-view"
-        data-view={choice}
+        data-fit={pages || !shown[0] ? undefined : fitOf(shown[0], choice)}
         data-scroll={pages ? undefined : 'page'}
         tabIndex={-1}
         onScrollCapture={(event) => it.onScroll(event.target)}
@@ -140,6 +157,7 @@ export function PageTab({ stash, route, wish, onFront }: Props) {
       </div>
       <Foot
         pages={pages && count > 1 ? { page, count, onTurn: leaf } : null}
+        lack={lack}
         phone={phone}
         id={id}
         front={fileOf(stash, { file: sections[now]?.file ?? route.file })}
@@ -162,20 +180,25 @@ export function PageTab({ stash, route, wish, onFront }: Props) {
 }
 
 interface TextProps {
-  file: TabProps['stash']['files'][number];
+  file: StashFile;
   prefix: string;
   wrap: boolean;
   numbers: boolean;
   line: number;
-  onOutline: (file: string, outline: OutlineItem[]) => void;
+  onOutline: (file: StashFile, items: OutlineItem[]) => void;
 }
 
 function FileText({ file, prefix, wrap, numbers, line, onOutline }: TextProps) {
-  const { filename } = file;
+  const last = useRef<OutlineItem[] | null>(null);
   const report = useCallback(
-    (outline: OutlineItem[]) => onOutline(filename, outline),
-    [onOutline, filename],
+    (items: OutlineItem[]) => {
+      last.current = items;
+      onOutline(file, items);
+    },
+    [onOutline, file],
   );
+  // The headings may stay the same in another text: they are told only when they change.
+  useEffect(() => void (last.current && onOutline(file, last.current)), [onOutline, file]);
   return (
     <Content
       file={file}

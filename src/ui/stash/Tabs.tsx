@@ -25,9 +25,10 @@ import { pageView, type PageView } from './useStash';
 export const OF_FILES: readonly Tab[] = ['page', 'source', 'changes'];
 
 const VIEWS: { value: PageView; label: string; title: string }[] = [
-  { value: 'single', label: 'Single', title: 'One column that scrolls' },
-  { value: 'split', label: 'Split', title: 'Two columns, pages turn sideways' },
-  { value: 'auto', label: 'Auto', title: 'As many columns as fit the window and the text' },
+  { value: 'auto', label: 'Auto', title: 'One file, as wide as suits it' },
+  { value: 'single', label: 'Single', title: 'One file in a narrow column' },
+  { value: 'full', label: 'Full', title: 'One file over the whole width' },
+  { value: 'split', label: 'Split', title: 'All files in two columns, pages turn' },
 ];
 
 interface Props {
@@ -88,12 +89,10 @@ export function Tabs(props: Props) {
             width === 'phone' ? '' : 'sp-instead',
           )}
       </div>
-      {/* On the phone the page lists its files under "Contents". */}
-      {(width === 'phone' ? several && route.tab !== 'page' : !listed) &&
-        OF_FILES.includes(route.tab) && (
-          <Files stash={stash} shown={shown} onFile={onFile} menu={width === 'phone'} />
-        )}
-      {/* The phone always scrolls. */}
+      {(width === 'phone' ? several : !listed) && OF_FILES.includes(route.tab) && (
+        <Files stash={stash} shown={shown} onFile={onFile} menu={width === 'phone'} />
+      )}
+      {/* The phone is always as with Auto. */}
       {width !== 'phone' && route.tab === 'page' && (
         <Seg
           small

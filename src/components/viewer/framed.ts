@@ -3,7 +3,9 @@
  * place of `document.body`, and any other member the same way; the fields of a
  * form do so with those of the form. So nothing is asked of either directly.
  */
-export const partOf = <K extends 'body' | 'defaultView' | 'documentElement' | 'head' | 'URL'>(
+export const partOf = <
+  K extends 'body' | 'defaultView' | 'documentElement' | 'head' | 'scrollingElement' | 'URL',
+>(
   doc: Document,
   name: K,
 ): Document[K] => Reflect.get(Document.prototype, name, doc) as Document[K];

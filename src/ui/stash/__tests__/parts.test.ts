@@ -3,7 +3,7 @@ import type { StashContext, Tie } from '../../../knowledge-types';
 import type { StashFile } from '../../../types';
 import { inOrder } from '../Band';
 import { splitName, successorOf } from '../name';
-import { FLOW_CHARS, FLOW_LINES, partsOf } from '../parts';
+import { fitOf, FLOW_CHARS, FLOW_LINES, partsOf } from '../parts';
 import { sectionsOf } from '../SectionMenu';
 
 const file = (filename: string, content = 'text', more: Partial<StashFile> = {}): StashFile => ({
@@ -20,6 +20,23 @@ const file = (filename: string, content = 'text', more: Partial<StashFile> = {})
 });
 const kinds = (files: StashFile[]) =>
   partsOf(files).map(({ kind, files }) => `${kind} ${files.map((it) => it.filename).join(',')}`);
+
+describe('fitOf', () => {
+  it.each([
+    ['a.md', 'wide', 'text', 'whole'],
+    ['a.html', 'edge', 'sheet', 'edge'],
+    ['a.svg', 'edge', 'sheet', 'edge'],
+    ['a.mmd', 'whole', 'sheet', 'whole'],
+    ['a.yml', 'whole', 'text', 'whole'],
+  ])('%s is %s with Auto, %s with Single, %s with Full', (name, auto, single, full) => {
+    const fits = (['auto', 'single', 'full'] as const).map((view) => fitOf(file(name), view));
+    expect(fits).toEqual([auto, single, full]);
+  });
+
+  it('keeps the margins of the pages with Split, or the window would turn between low and high', () => {
+    expect(fitOf(file('a.html'), 'split')).not.toBe('edge');
+  });
+});
 
 describe('partsOf', () => {
   it('lets texts flow together and gives a report and a drawing their own sheet', () => {

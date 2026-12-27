@@ -1,11 +1,10 @@
 import { useEffect, useState, type RefObject } from 'react';
 import type { Book } from './layout';
-import type { Place } from './place';
 import type { Section } from './SectionMenu';
 import { pageOf } from './spots';
 
 interface Spots {
-  /** Page of each section, from 0; its height in the window while the page scrolls. */
+  /** Page of each section, from 0; its height in the window while a file scrolls. */
   at: number[];
   /** Index of the section the reader is in. */
   now: number;
@@ -21,8 +20,6 @@ export function useSpots(
   page: number,
   moved: number,
   sections: readonly Section[],
-  /** The place asked for, null once the reader has moved. */
-  asked: () => Place | null,
 ): Spots {
   const [spots, setSpots] = useState<Spots>({ at: [], now: 0 });
   useEffect(() => {
@@ -32,7 +29,9 @@ export function useSpots(
     const { top } = box.getBoundingClientRect();
     const under: number[] = [];
     const at = sections.map(({ id, file }, i) => {
-      const el = box.querySelector(id ? `#${CSS.escape(id)}` : `[data-file="${CSS.escape(file)}"]`);
+      // Only inside its own file: the ids of one that is not mounted may be those of another by now.
+      const own = box.querySelector(`[data-file="${CSS.escape(file)}"]`);
+      const el = id ? own?.querySelector(`#${CSS.escape(id)}`) : own;
       const rect = el?.getClientRects()[0];
       under[i] = rect ? rect.top - top : Infinity;
       if (!rect || roll) return under[i];
@@ -48,17 +47,10 @@ export function useSpots(
       const passed = (i: number) => (roll || at[i] === page ? under[i] < UPPER : at[i] < page);
       at.forEach((_, i) => void (passed(i) && (now = i)));
     }
-    // A short file at the end does not get to the top; who asked for it is in it.
-    const place = roll ? asked() : null;
-    if (place?.file && sections[now]?.file !== place.file) {
-      sections.forEach((it, i) => {
-        if (it.file === place.file && it.line <= place.line) now = i;
-      });
-    }
     // A file and its first heading on one page: the heading says more, the file is marked above.
     const next = sections[now + 1];
     if (!roll && !sheet && !sections[now]?.id && next?.id && at[now + 1] === page) now++;
     setSpots({ at, now: Math.max(0, now) });
-  }, [view, book, page, moved, sections, asked]);
+  }, [view, book, page, moved, sections]);
   return spots;
 }

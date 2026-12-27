@@ -8,6 +8,8 @@ import { Maximize } from './frame';
 interface Props {
   /** Null while there is one page or none to turn. */
   pages: { page: number; count: number; onTurn: (by: number) => void } | null;
+  /** In the place of the pager: why there is none though the reader wants it. */
+  lack?: string;
   phone: boolean;
   id: string;
   /** The file the reader is in. */
@@ -17,11 +19,12 @@ interface Props {
 }
 
 /** Below the page: where one is and the way on; on the phone also what the thumb needs. */
-export function Foot({ pages, phone, id, front, children }: Props) {
+export function Foot({ pages, lack, phone, id, front, children }: Props) {
   const text = copyable(front);
   return (
     <footer className="sp-foot">
       {pages && <Pager {...pages} />}
+      {lack && <span className="sp-lack">{lack}</span>}
       {children}
       {phone ? (
         <span className="t-acts t-end">

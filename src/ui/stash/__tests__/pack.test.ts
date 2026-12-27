@@ -127,31 +127,19 @@ describe('pack', () => {
 });
 
 describe('columnsFor', () => {
-  it('has as many columns as can be read well', () => {
-    expect([500, 900, 1384, 1864, 2500].map((width) => columnsFor(width).across)).toEqual([
-      1, 2, 3, 4, 5,
+  it('has two columns where they can be read well, each as wide as there is room', () => {
+    expect([500, 780, 900, 1384, 2500].map((width) => columnsFor(width).across)).toEqual([
+      1, 1, 2, 2, 2,
     ]);
-    const { across, width } = columnsFor(1384);
-    expect(across * width + (across - 1) * GAP).toBeLessThanOrEqual(1384);
+    expect(columnsFor(1384)).toEqual({ across: 2, width: 670 });
+    expect(columnsFor(2500)).toEqual({ across: 2, width: (2500 - GAP) / 2 });
   });
 
-  it('takes fewer for a wide table, and lets one column grow for it only', () => {
+  it('has one for a wide table, which grows for it only', () => {
     expect(columnsFor(1384, 600).across).toBe(2);
-    expect(columnsFor(1100, 600)).toEqual({ across: 1, width: WIDEST });
+    expect(columnsFor(1384, 700)).toEqual({ across: 1, width: WIDEST });
+    expect(columnsFor(780)).toEqual({ across: 1, width: 780 });
     expect(columnsFor(1100, 1000)).toEqual({ across: 1, width: 1000 });
-  });
-});
-
-describe('columnsFor with a limit', () => {
-  it('has no more than that, and each as wide as there is room', () => {
-    expect(columnsFor(1384, 0, 1, 2)).toEqual({ across: 2, width: 670 });
-    expect(columnsFor(2 * WIDEST + GAP, 0, 1, 2)).toEqual({ across: 2, width: WIDEST });
-  });
-
-  it('has fewer where they do not fit or a table needs the width', () => {
-    expect(columnsFor(780, 0, 1, 2)).toEqual({ across: 1, width: 780 });
-    expect(columnsFor(1384, 700, 1, 2)).toEqual({ across: 1, width: WIDEST });
-    expect(columnsFor(900, 0, 1, 2)).toEqual(columnsFor(900));
   });
 });
 
