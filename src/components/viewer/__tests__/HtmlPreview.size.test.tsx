@@ -41,13 +41,29 @@ describe('a document as high as the frame', () => {
   /** Where the last line of text ends. */
   let end = 0;
   let resized: () => void;
+  let watched: Element[];
+  /** jsdom has no scrolling: one that jumps only when it is told to. */
+  const scroller = {
+    scrollTop: 0,
+    scrollTo({ top, behavior }: ScrollToOptions) {
+      if (behavior === 'instant') scroller.scrollTop = top!;
+    },
+  };
   beforeEach(() => {
     end = 0;
+    watched = [];
+    scroller.scrollTop = 0;
+    Object.defineProperty(Document.prototype, 'scrollingElement', {
+      configurable: true,
+      value: scroller,
+    });
     // jsdom has none.
     Range.prototype.getBoundingClientRect = () => ({ bottom: end }) as DOMRect;
   });
   afterEach(() => {
     Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect');
+    Reflect.deleteProperty(Document.prototype, 'scrollingElement');
+    Reflect.deleteProperty(Element.prototype, 'checkVisibility');
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -60,7 +76,9 @@ describe('a document as high as the frame', () => {
         constructor(tell: () => void) {
           resized = tell;
         }
-        observe() {}
+        observe(it: Element) {
+          watched.push(it);
+        }
         disconnect() {}
       },
     );
@@ -122,17 +140,61 @@ describe('a document as high as the frame', () => {
     const doc = iframe.contentDocument!;
     const picture = doc.body.appendChild(doc.createElement('img'));
     picture.getBoundingClientRect = () => ({ bottom: 5000 }) as DOMRect;
-    const scroller = { scrollTop: 0 };
-    Object.defineProperty(Document.prototype, 'scrollingElement', {
-      configurable: true,
-      value: scroller,
-    });
     fireEvent.load(iframe);
     expect(iframe.style.height).toBe('var(--in-room, 70vh)');
     scroller.scrollTop = 1234;
     act(() => resized());
     expect(scroller.scrollTop).toBe(1234);
-    Reflect.deleteProperty(Document.prototype, 'scrollingElement');
+  });
+
+  it('is measured from its top, wherever the reader is', () => {
+    text = 0;
+    const { iframe } = follows((high) => high + 3000);
+    Range.prototype.getBoundingClientRect = () =>
+      ({ bottom: 3300 - scroller.scrollTop }) as DOMRect;
+    scroller.scrollTop = 2000;
+    fireEvent.load(iframe);
+    expect(iframe.style.height).toBe('var(--in-room, 70vh)');
+  });
+
+  it('keeps the place of the reader when the same file comes with another text', () => {
+    text = 0;
+    end = 5000;
+    const { iframe } = follows((high) => high + 3000);
+    fireEvent.load(iframe);
+    scroller.scrollTop = 700;
+    fireEvent.scroll(iframe.contentDocument!);
+    scroller.scrollTop = 0;
+    fireEvent.load(iframe);
+    expect(scroller.scrollTop).toBe(700);
+  });
+
+  it('does not count what is closed as text below', () => {
+    text = 900;
+    end = 5000;
+    Element.prototype.checkVisibility = () => false;
+    const { iframe } = follows((high) => high + 24);
+    fireEvent.load(iframe);
+    expect(iframe.style.height).toBe('900px');
+  });
+
+  it('hears of a text that grows in a body that does not', () => {
+    const { iframe } = follows((high) => high);
+    iframe.contentDocument!.body.innerHTML = '<main><p>Text</p></main>';
+    fireEvent.load(iframe);
+    expect(watched.map((it) => it.localName)).toEqual(['body', 'main', 'p']);
+  });
+
+  it('gets lower again with the window when it is just as high', () => {
+    text = 0;
+    let least = 1000;
+    const { iframe } = follows((high) => Math.max(high, least));
+    least = 0;
+    fireEvent.load(iframe);
+    // The page around it makes the frame higher than its own height, and lower again.
+    iframe.style.height = '738px';
+    act(() => resized());
+    expect(iframe.style.height).toBe(`${HTML_PREVIEW_MIN_HEIGHT}px`);
   });
 
   it('grows with a picture that only takes a part of the frame, until that has its size', () => {

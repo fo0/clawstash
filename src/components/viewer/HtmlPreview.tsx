@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { allIn, partOf } from './framed';
+import { allIn, listen, parentOf, partOf } from './framed';
 import { bindHtmlPreviewCopy } from './html-preview-copy';
 
 /** Floor for the preview while its document has not reported a height yet. */
@@ -43,6 +43,8 @@ function readsBelow(doc: Document, line: number): boolean {
   while (texts.lastChild());
   for (let text: Node | null = texts.currentNode; text; text = texts.previousNode()) {
     if (text.nodeType !== Node.TEXT_NODE || !text.textContent?.trim()) continue;
+    // What a closed <details> holds has a box all the same.
+    if (Element.prototype.checkVisibility?.call(parentOf(text)) === false) continue;
     range.selectNodeContents(text);
     if (below(range)) return true;
   }
@@ -74,13 +76,16 @@ export default function HtmlPreview({ srcDoc, title }: Props) {
   const heightRef = useRef<number | null>(null);
   const observerRef = useRef<ResizeObserver | null>(null);
   const unbindCopyRef = useRef<(() => void) | null>(null);
+  const unbindReadRef = useRef<(() => void) | null>(null);
   const growsRef = useRef<number[]>([]);
   /** Width the height was worked out for. */
   const widthRef = useRef(0);
-  /** The document is as high as the iframe or higher (`min-height: 100vh`). */
+  /** The document may be as high as the iframe or higher (`min-height: 100vh`). */
   const followsRef = useRef(false);
   /** What the document itself says about scrolling down. */
   const overflowRef = useRef('');
+  /** Where the reader is in a document that scrolls in itself. */
+  const readRef = useRef({ title: '', top: 0 });
 
   /** False: we are feeding a growth loop, and the height stays. */
   const apply = useCallback((next: number) => {
@@ -110,7 +115,8 @@ export default function HtmlPreview({ srcDoc, title }: Props) {
       const [old, held] = [style.height, parent?.style.minHeight ?? ''];
       const scroller = partOf(doc, 'scrollingElement');
       const top = scroller?.scrollTop ?? 0;
-      if (scroller) scroller.scrollTop = 0;
+      // At once, also where the document wants to glide: everything below is measured from its top.
+      scroller?.scrollTo({ top: 0, behavior: 'instant' });
       if (parent) parent.style.minHeight = `${parent.offsetHeight}px`;
       const highIn = (height: number) => {
         style.height = `${height}px`;
@@ -121,8 +127,10 @@ export default function HtmlPreview({ srcDoc, title }: Props) {
       const first = highIn(HTML_PREVIEW_MIN_HEIGHT);
       const then = highIn(first);
       // One more is only the rounding of the two ways to measure.
-      followsRef.current = then > first + 1;
-      const cut = followsRef.current && readsBelow(doc, first);
+      const sticks = then > first + 1;
+      // At the floor it cannot be told: the document may be just as high as the iframe.
+      followsRef.current = sticks || first === HTML_PREVIEW_MIN_HEIGHT;
+      const cut = sticks && readsBelow(doc, first);
       if (cut && highIn(then) > then + 1) {
         growsRef.current = [];
         heightRef.current = null;
@@ -133,11 +141,11 @@ export default function HtmlPreview({ srcDoc, title }: Props) {
         const next = cut || then === first + 1 ? then : Math.min(first, then);
         style.height = apply(next) ? `${next}px` : old;
         // Only a margin sticks out: without this the wheel would stop there and not move the page.
-        if (followsRef.current && !cut) root.style.overflowY = 'hidden';
+        if (sticks && !cut) root.style.overflowY = 'hidden';
       }
       style.minHeight = '';
       if (parent) parent.style.minHeight = held;
-      if (scroller) scroller.scrollTop = top;
+      scroller?.scrollTo({ top, behavior: 'instant' });
     },
     [apply],
   );
@@ -162,6 +170,8 @@ export default function HtmlPreview({ srcDoc, title }: Props) {
     observerRef.current = null;
     unbindCopyRef.current?.();
     unbindCopyRef.current = null;
+    unbindReadRef.current?.();
+    unbindReadRef.current = null;
     const frame = iframeRef.current;
     const doc = frame?.contentDocument;
     if (frame && doc && partOf(doc, 'URL').split('#', 1)[0] === 'about:srcdoc') {
@@ -175,20 +185,31 @@ export default function HtmlPreview({ srcDoc, title }: Props) {
     followsRef.current = true;
     overflowRef.current = (doc && partOf(doc, 'documentElement')?.style.overflowY) || '';
     measure();
+    const scroller = doc && partOf(doc, 'scrollingElement');
+    if (doc && scroller) {
+      // The same file, edited: the reader stays where they were in it.
+      const { top } = readRef.current;
+      if (top && readRef.current.title === title) scroller.scrollTo({ top, behavior: 'instant' });
+      const note = () => (readRef.current = { title, top: scroller.scrollTop });
+      note();
+      unbindReadRef.current = listen(doc, 'scroll', note);
+    }
     const body = doc && partOf(doc, 'body');
     if (body && typeof ResizeObserver === 'function') {
       // Late layout changes: web fonts, images without dimensions, and the
       // reflow when the viewer's width changes.
       const observer = new ResizeObserver(() => measure());
-      observer.observe(body);
+      // What is inside, too: a body of `height: 100%` stays as high when its text grows.
+      for (const it of allIn(doc, 'body, body > *, body > * > *')) observer.observe(it);
       observerRef.current = observer;
     }
-  }, [measure, srcDoc]);
+  }, [measure, srcDoc, title]);
 
   useEffect(
     () => () => {
       observerRef.current?.disconnect();
       unbindCopyRef.current?.();
+      unbindReadRef.current?.();
     },
     [],
   );

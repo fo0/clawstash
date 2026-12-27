@@ -137,6 +137,10 @@
 .sp-view[data-mode='pages'] [data-part='draw'] {
   --in-draw-h: calc(var(--sp-h) - var(--sp-head, 0px) - 8px);
 }
+/* A report is at least as high as the window. */
+.sp-view [data-part='html'] iframe {
+  min-height: var(--in-room);
+}
 .sp-view[data-mode='pages'] [data-part='html'] {
   --in-room: calc(var(--sp-h) - var(--sp-head, 0px) - 32px);
 }
@@ -178,12 +182,8 @@
 .sp-view[data-mode='roll'] [data-part='draw'] {
   --in-draw-h: calc(var(--sp-room) - 32px);
 }
-/* A report is at least as high as the window. */
 .sp-view[data-mode='roll'] [data-part='html'] {
   --in-room: calc(var(--sp-room) - 32px);
-}
-.sp-view[data-mode='roll'] iframe {
-  min-height: var(--in-room);
 }
 /* === Narrow and phone === */
 @container app (width < 1100px) {

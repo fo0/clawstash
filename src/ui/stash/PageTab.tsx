@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import type { StashFile } from '../../types';
 import { Content } from '../content/Content';
 import type { OutlineItem } from '../content/outline';
@@ -189,7 +189,16 @@ interface TextProps {
 }
 
 function FileText({ file, prefix, wrap, numbers, line, onOutline }: TextProps) {
-  const report = useCallback((items: OutlineItem[]) => onOutline(file, items), [onOutline, file]);
+  const last = useRef<OutlineItem[] | null>(null);
+  const report = useCallback(
+    (items: OutlineItem[]) => {
+      last.current = items;
+      onOutline(file, items);
+    },
+    [onOutline, file],
+  );
+  // The headings may stay the same in another text: they are told only when they change.
+  useEffect(() => void (last.current && onOutline(file, last.current)), [onOutline, file]);
   return (
     <Content
       file={file}

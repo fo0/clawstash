@@ -65,7 +65,8 @@ export function fitOf(file: StashFile, view: PageView): Fit {
   const kind = kindOf(file, languageOf(file));
   const drawn = !!file.content.trim() && (kind === 'html' || kind === 'mermaid');
   if (view === 'single') return drawn ? 'sheet' : 'text';
-  if (drawn && kind === 'html') return 'edge';
+  // Split keeps its margins when it has to scroll: the window is as high as with pages, or it would flip.
+  if (drawn && kind === 'html') return view === 'split' ? 'whole' : 'edge';
   const read = kind === 'markdown' || kind === 'attachment';
   return read && view !== 'full' ? 'wide' : 'whole';
 }

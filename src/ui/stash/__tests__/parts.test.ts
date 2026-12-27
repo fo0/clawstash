@@ -32,6 +32,10 @@ describe('fitOf', () => {
     const fits = (['auto', 'single', 'full'] as const).map((view) => fitOf(file(name), view));
     expect(fits).toEqual([auto, single, full]);
   });
+
+  it('keeps the margins of the pages with Split, or the window would turn between low and high', () => {
+    expect(fitOf(file('a.html'), 'split')).not.toBe('edge');
+  });
 });
 
 describe('partsOf', () => {

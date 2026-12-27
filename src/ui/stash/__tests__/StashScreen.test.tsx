@@ -565,6 +565,17 @@ describe('the page', () => {
     expect(sections()).toEqual(['caddy.md', 'Caddyfile']);
   });
 
+  it('keeps the headings of a file in which only the text below them changed', async () => {
+    await open();
+    stash.files[0]!.content += '\nOne sentence more.\n';
+    stash.version = 8;
+    refresh('stash/');
+    await screen.findByText('One sentence more.');
+    fireEvent.click(inList(/^Caddyfile/));
+    await waitFor(() => expect(mounted()).toEqual(['Caddyfile']));
+    expect(sections()).toEqual(['caddy.md', 'Ports', 'Hosts', 'Caddyfile']);
+  });
+
   it('turns no pages in a low window, says so, and does again in a higher one', async () => {
     pageView.set('split');
     const high = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(300);
@@ -592,6 +603,18 @@ describe('the page', () => {
     fireEvent.click(button('Split'));
     expect(pager()).toBe('1 / 3');
     expect(laidOut).toHaveBeenCalledTimes(2);
+  });
+
+  it('tries a text that took too long again once it has changed', async () => {
+    await open();
+    laidOut.mockReturnValueOnce({ mode: 'pages', pages: 3, turn: 1000, slow: true });
+    fireEvent.click(button('Split'));
+    expect(pager()).toBeUndefined();
+    stash.files[0]!.content = '# Caddy\n\nShort.\n';
+    stash.version = 8;
+    refresh('stash/');
+    await waitFor(() => expect(pager()).toBe('1 / 3'));
+    expect(screen.queryByText(/for Split$/)).toBeNull();
   });
 
   it('shows another file when the one in front is gone', async () => {
