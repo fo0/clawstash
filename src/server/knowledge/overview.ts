@@ -7,6 +7,7 @@ import type {
   Overview,
 } from '../../knowledge-types';
 import type { MapTime } from '../../map-days';
+import type { SearchHits } from '../db-types';
 import type { StashCard } from './cards';
 import { changedAtSql } from './changed-at';
 import { endedSql } from './ended';
@@ -14,6 +15,7 @@ import type { Knowledge } from './index';
 import { LINE_WEIGHT } from './map-rank';
 import type { MainRow } from './map-store';
 import type { Running } from './map-times';
+import type { Hits } from './map-window';
 
 /** Changed stashes listed; `changed_total` counts all. */
 const MAX_CHANGED = 60;
@@ -65,22 +67,33 @@ export function buildOverview(knowledge: Knowledge, since: string, time?: MapTim
   })();
 }
 
-/** The same answer for every time in `MAP_TIMES` at once, each stash named only once. */
-export function buildLevels(knowledge: Knowledge, since: string): MapLevels {
+/**
+ * The same answer for every time in `MAP_TIMES` at once, each stash named only once.
+ * With `find` for the hits of a search alone, and with its own map for all time.
+ */
+export function buildLevels(
+  knowledge: Knowledge,
+  since: string,
+  find?: () => SearchHits,
+): MapLevels {
   return knowledge.db.transaction((): MapLevels => {
     const now = new Date();
-    const running = readRunning(knowledge);
+    const { hits, match } = find?.() ?? {};
+    const running = readRunning(knowledge, hits);
     const { window, readiness } = knowledge;
     const answer: MapLevels = {
       ready: readiness.ofStore(),
-      ...storeAt(knowledge, since, now, running.length),
+      ...(match && { match }),
+      ...storeAt(knowledge, since, now, running.length, hits),
       names: {},
       signs: {},
       levels: [],
     };
     if (!answer.ready) return answer;
 
-    const windows = [wholeMap(knowledge, running), ...window.all(running, now)];
+    const windows = hits
+      ? window.all(running, now, hits)
+      : [wholeMap(knowledge, running), ...window.all(running, now)];
     const cards = remember((ids) => knowledge.cards.read(ids));
     // In one query instead of one for each time.
     cards(windows.flatMap(({ mains }) => mains.map(({ id }) => id)));
@@ -107,14 +120,23 @@ export function buildLevels(knowledge: Knowledge, since: string): MapLevels {
         homes: Object.fromEntries(changed),
       };
     });
+    if (hits) {
+      const [{ homes }] = answer.levels;
+      answer.changed = answer.changed.map((it) => ({ ...it, main: homes[it.id] ?? null }));
+    }
     return answer;
   })();
 }
 
 /** The slow part of `buildLevels` ahead of it, in steps between which others are served. */
-export function* prepareLevels(knowledge: Knowledge): Generator<void, void> {
+export function* prepareLevels(
+  knowledge: Knowledge,
+  find?: () => SearchHits,
+): Generator<void, void> {
   if (!knowledge.readiness.ofStore()) return;
-  yield* knowledge.window.prepare(readRunning(knowledge), new Date());
+  const hits = find?.().hits;
+  if (hits) yield;
+  yield* knowledge.window.prepare(readRunning(knowledge, hits), new Date(), hits);
 }
 
 /** What the map holds when it looks at no time. */
@@ -122,15 +144,18 @@ function wholeMap({ map }: Knowledge, running: readonly Running[]) {
   return { window: null, mains: map.mains(), inside: running.map(({ id }) => id) };
 }
 
-/** What does not depend on the time the map looks at. */
+/** What does not depend on the time the map looks at; of a search about its hits alone. */
 function storeAt(
   { db, changes }: Knowledge,
   since: string,
   now: Date,
   running: number,
+  hits?: Hits,
 ): Pick<Overview, 'as_of' | 'since' | 'total' | 'ended' | 'changed' | 'changed_total'> {
-  const total = db.prepare('SELECT COUNT(*) FROM stashes').pluck().get() as number;
-  const changed: { items: ChangedStash[]; total: number } = changes.since(since, MAX_CHANGED);
+  const total = hits?.size ?? (db.prepare('SELECT COUNT(*) FROM stashes').pluck().get() as number);
+  const changed: { items: ChangedStash[]; total: number } = hits
+    ? changes.since(since, MAX_CHANGED, hits)
+    : changes.since(since, MAX_CHANGED);
   return {
     as_of: now.toISOString(),
     since,
@@ -217,14 +242,15 @@ function remember(read: Cards): Cards {
   };
 }
 
-/** Newest change first, so what changed leads the stashes on their own. */
-function readRunning({ db }: Knowledge): Running[] {
-  return db
+/** Newest change first, so what changed leads the stashes on their own; only those in `hits`. */
+function readRunning({ db }: Knowledge, hits?: Hits): Running[] {
+  const running = db
     .prepare(
       `SELECT s.id, ${changedAtSql('s')} AS changed_at FROM stashes s WHERE NOT ${endedSql('s')}
        ORDER BY changed_at DESC, s.id`,
     )
     .all() as Running[];
+  return hits ? running.filter(({ id }) => hits.has(id)) : running;
 }
 
 /** Of stashes that are not archived, as in the list of tags. */

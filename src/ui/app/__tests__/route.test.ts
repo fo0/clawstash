@@ -40,6 +40,12 @@ const KEPT: [string, Route][] = [
   ['/search', to.search()],
   ['/search?q=192.0.2.7', to.search('192.0.2.7')],
   ['/search?q=%22two+words%22+%2350%25', to.search('"two words" #50%')],
+  ['/search?q=tools&view=map', to.search('tools', { view: 'map' })],
+  [
+    '/search?q=tools&view=map&tag=c%2B%2B&days=30',
+    to.search('tools', { view: 'map', tag: 'c++', days: '30' }),
+  ],
+  ['/search?q=tools&tag=home', to.search('tools', { tag: 'home' })],
   ['/settings', to.settings()],
   ...AREAS.map((area): [string, Route] => [`/settings/${area}`, to.settings(area)]),
 ];
@@ -65,6 +71,9 @@ const MOVED: [string, string][] = [
   ['/stash/%E0%A4%A', '/'],
   ['/somewhere/else', '/'],
   ['/new?from=<b>&as=x', '/new'],
+  ['/search?q=a&view=table&days=31&only=x', '/search?q=a'],
+  ['/search?q=a&view=list&days=all', '/search?q=a'],
+  ['/search?days=7&tag=x&view=map&q=a', '/search?q=a&view=map&tag=x&days=7'],
 ];
 
 describe('route', () => {
@@ -81,6 +90,7 @@ describe('route', () => {
   it('keeps a screen mounted across its filters, tabs and letters, not across stashes', () => {
     expect(screenKey(to.stash(ID, { tab: 'source' }))).toBe(screenKey(to.stash(ID)));
     expect(screenKey(to.search('a'))).toBe(screenKey(to.search('ab')));
+    expect(screenKey(to.search('a', { view: 'map' }))).toBe(screenKey(to.search('a')));
     expect(screenKey(to.settings('tokens'))).toBe(screenKey(to.settings()));
     expect(screenKey(to.stash('1b2c3d4e'))).not.toBe(screenKey(to.stash(ID)));
     expect(screenKey(to.edit(ID))).not.toBe(screenKey(to.stash(ID)));

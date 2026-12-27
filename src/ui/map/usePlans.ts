@@ -2,7 +2,7 @@ import { startTransition, useEffect, useMemo, useState } from 'react';
 import type { Frame } from './layout';
 import type { MapData } from './model';
 import { planOf, type Plan } from './plan';
-import type { Shown } from './useOverview';
+import type { Shown } from './useKept';
 import type { Measure } from './words';
 
 /** Work in one go, so that a hand on the wheel or a key gets its frame. */

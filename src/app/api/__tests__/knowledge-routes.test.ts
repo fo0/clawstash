@@ -10,6 +10,7 @@ import { GET as ACCESS_LOG } from '@/app/api/stashes/[id]/access-log/route';
 import { GET as ACTIVITY } from '@/app/api/stashes/activity/route';
 import { GET as STATS } from '@/app/api/stashes/stats/route';
 import { POST as VALIDATE } from '@/app/api/tokens/validate/route';
+import type { MapLevels } from '@/knowledge-types';
 import { AUTO, daysOf, MAP_TIMES } from '@/map-days';
 import { runBuilderToEnd } from '@/server/knowledge/builder';
 import { getDb } from '@/server/singleton';
@@ -145,6 +146,42 @@ describe('GET /api/overview/levels', () => {
     );
     expect(names[id]).toMatchObject({ name: 'Proxy' });
   });
+
+  it('has the map of the hits that the list has for the same words and tag', async () => {
+    const add = (name: string, tags: string[]) =>
+      getDb().createStash({ name, tags, files: [{ filename: 'a.md', content: 'proxy' }] }).id;
+    const [tagged, other] = [add('Tagged', ['web']), add('Other', ['ops'])];
+    add('Something else', []);
+    getDb().updateStash(id, { tags: ['web'] });
+    const levels = async (query: string) =>
+      (await LEVELS(req(`/overview/levels${query}`))).json() as Promise<MapLevels>;
+    const named = async (query: string) => Object.keys((await levels(query)).names).sort();
+
+    expect(await levels('?search=tagged')).toMatchObject({ ready: false, total: 1, levels: [] });
+    runBuilderToEnd(getDb());
+    expect(await named('?search=tagged')).toEqual([tagged]);
+    expect(await named('?search=proxy&tag=web')).toEqual([id, tagged].sort());
+    expect(await levels('?search=proxy&tag=')).toMatchObject({ total: 4, match: 'all' });
+    expect(await levels('?search=other%20tagged')).toMatchObject({ total: 2, match: 'any' });
+    expect(await named('?search=other%20tagged')).toEqual([other, tagged].sort());
+    const nothing = await levels('?search=%20');
+    expect(nothing).toMatchObject({ total: 0, names: {} });
+    expect((await levels(`?search=${'proxy'.repeat(401)}`)).total).toBe(0);
+    for (const plain of ['', '?search=']) {
+      const whole = await levels(plain);
+      expect(whole).not.toHaveProperty('match');
+      expect(whole.total).toBe(4);
+    }
+    expect(getDb().getAccessLog(tagged)).toEqual([]);
+  });
+
+  it('refuses a tag alone: the whole map would pass for an answer to it', async () => {
+    for (const query of ['?tag=web', '?tag=web&search=']) {
+      const res = await LEVELS(req(`/overview/levels${query}`));
+      expect(res.status, query).toBe(400);
+      expect((await res.json()).error).toContain('search');
+    }
+  });
 });
 
 describe('GET /api/stashes/:id/related', () => {
@@ -199,6 +236,7 @@ describe('scopes', () => {
   const READS: Record<string, () => Promise<Response>> = {
     overview: () => OVERVIEW(req('/overview')),
     levels: () => LEVELS(req('/overview/levels')),
+    levelsOfSearch: () => LEVELS(req('/overview/levels?search=proxy')),
     seen: () => SEEN(req('/seen')),
     related: () => RELATED(req(`/stashes/${id}/related`), at(id)),
     activity: () => ACTIVITY(req('/stashes/activity')),

@@ -7,8 +7,15 @@ import type { Line } from './rules/placement';
  */
 
 /** Strongest ties that count for the rank, and how much. */
-const RANKED_TIES = 8;
+export const RANKED_TIES = 8;
 const TIE_SHARE = 1.5;
+/**
+ * What the best hit of a search counts for that: as much as five full ties. Of the
+ * others the third power of how well they match counts: a word in passing has about
+ * half the bm25() of one in the name, which a few ties would make up for, while
+ * between hits that match about equally well ties and reads still decide.
+ */
+const MATCH_SHARE = 5 * TIE_SHARE;
 
 /**
  * A stash that hangs on a main stash with weight 1 counts this much less, and a
@@ -27,7 +34,7 @@ export const LINE_WEIGHT = 0.25;
 /** A stash with what decides its place. */
 export interface Ranked {
   id: string;
-  /** What it counts by itself: reads and ties. */
+  /** What it counts by itself: reads and ties, in a search also how well it matches. */
   rank: number;
   /** Weight of its ties by stash, the strongest first. */
   near: ReadonlyMap<string, number>;
@@ -36,14 +43,18 @@ export interface Ranked {
 /** What a tie counts by. */
 type RankedTie = Pick<Tie, 'id' | 'weight'> & { ended?: boolean };
 
-/** Ties to ended stashes do not count: nothing of them is seen on the map. */
-export function rankOf(id: string, reads = 0, ties: readonly RankedTie[] = []): Ranked {
+/**
+ * Ties to ended stashes do not count: nothing of them is seen on the map. `match`
+ * is how well a hit of a search matches, 1 for the best one.
+ */
+export function rankOf(id: string, reads = 0, ties: readonly RankedTie[] = [], match = 0): Ranked {
   const near = ties
     .filter(({ ended }) => !ended)
     .sort((a, b) => b.weight - a.weight)
     .map((tie): [string, number] => [tie.id, tie.weight]);
   const sum = near.slice(0, RANKED_TIES).reduce((total, [, weight]) => total + weight, 0);
-  return { id, rank: Math.log2(1 + reads) + TIE_SHARE * sum, near: new Map(near) };
+  const rank = Math.log2(1 + reads) + TIE_SHARE * sum + MATCH_SHARE * match ** 3;
+  return { id, rank, near: new Map(near) };
 }
 
 export function byRank(a: Ranked, b: Ranked): number {

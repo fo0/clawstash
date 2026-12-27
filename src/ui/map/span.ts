@@ -1,7 +1,7 @@
 import { api } from '../../api';
 import type { MapLevels, Overview } from '../../knowledge-types';
 import { AUTO, MAP_TIMES, type MapTime } from '../../map-days';
-import { setting } from '../app/setting';
+import { setting, type Setting } from '../app/setting';
 
 /**
  * The time the map looks at: only what changed within it is shown, or, with `auto`,
@@ -19,7 +19,10 @@ export const SPANS: [string, ...string[]] = ['all', ...MAP_TIMES.map(String)];
 /** Those with a name people use: in the menu, and one step of a button or key. */
 export const NAMED = ['all', '730', AUTO, '90', '30', '7', '1'];
 
-/** Not the older `clawstash_map_days`: that holds `all` for many who never chose it. */
+/**
+ * The time of the start page; a search has one of its own (`search/address.ts`).
+ * Not the older `clawstash_map_days`: that holds `all` for many who never chose it.
+ */
 export const spanSetting = setting('clawstash_map_span', SPANS, AUTO);
 
 export const levelOf = (span: string) => SPANS.indexOf(span);
@@ -56,7 +59,7 @@ export function nextOf(span: string, way: Way): string | undefined {
 }
 
 /** One step; nothing at the ends. */
-export function zoom(way: Way): void {
-  const next = nextOf(spanSetting.get(), way);
-  if (next) spanSetting.set(next);
+export function zoom(time: Setting<string>, way: Way): void {
+  const next = nextOf(time.get(), way);
+  if (next) time.set(next);
 }

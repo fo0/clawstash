@@ -20,6 +20,7 @@ export const PREFIXES: Record<string, string> = {
   'map/map.css': 'mp',
   'map/list.css': 'mp',
   'map/sign.css': 'mp',
+  'map/hits.css': 'mp',
   'table/table.css': 'tb',
   'table/grid.css': 'tb',
   'stash/stash.css': 'sp',

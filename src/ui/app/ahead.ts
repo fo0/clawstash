@@ -1,6 +1,6 @@
 import { api } from '../../api';
 import { askOf, keyOf, spanSetting } from '../map/span';
-import { Content, PageTab, SCREENS, STASH_TABS, TextEditor } from './parts';
+import { Content, HitMap, PageTab, SCREENS, STASH_TABS, TextEditor } from './parts';
 import { parse, type Route } from './route';
 import { startSetting } from './theme';
 import { askAhead } from './useLoad';
@@ -29,8 +29,9 @@ function askFor(route: Route): void {
       return askStash(route.id);
     case 'search':
       SCREENS.search.soon();
+      if (route.q && route.view === 'map') HitMap.soon();
       // The text beside the list; the phone has none.
-      if (route.q && innerWidth >= 700) Content.soon();
+      else if (route.q && innerWidth >= 700) Content.soon();
       return;
     case 'edit':
     case 'new': {

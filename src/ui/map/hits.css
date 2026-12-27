@@ -1,0 +1,28 @@
+/* The map in a search: its row has the switch where the list has it (`.sr-bar`). */
+.mp-hits > * {
+  transition: opacity 0.15s;
+}
+/* The hits of the search before, for a moment. */
+.mp-hits[aria-busy='true'] > :is(.mp-plane, .mp-list, .t-none) {
+  opacity: 0.55;
+  transition-delay: 0.3s;
+}
+.mp-hits > .mp-bar > .t-seg + .mp-inside {
+  margin-left: 6px;
+}
+/* On the line of the words beside the large number. */
+.mp-hits .mp-news > .mp-count {
+  padding-top: 4px;
+}
+@container app (width < 700px) {
+  .mp-hits > .mp-bar {
+    min-height: 48px;
+    padding: 2px 8px;
+  }
+  .mp-hits .mp-news {
+    padding: 4px 0;
+  }
+  .mp-hits .mp-news > .mp-count {
+    padding: 0 10px;
+  }
+}

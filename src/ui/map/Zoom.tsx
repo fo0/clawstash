@@ -1,11 +1,13 @@
 import { AUTO } from '../../map-days';
 import { Icon } from '../shared/icons';
 import { Menu, MenuItem } from '../shared/Menu';
-import { NAMED, nameOf, nextOf, spanSetting, zoom, type Way } from './span';
+import { NAMED, nameOf, nextOf, zoom, type Way } from './span';
+import { useMapView } from './view';
 
 /** How long a time the map looks at. At an end the button stays, so the focus does too. */
 export function Zoom() {
-  const span = spanSetting.use();
+  const { time } = useMapView();
+  const span = time.use();
   const step = (way: Way, label: string, keys: string) => (
     <button
       type="button"
@@ -14,7 +16,7 @@ export function Zoom() {
       title={`${label} (${keys})`}
       aria-disabled={!nextOf(span, way)}
       data-focus={label}
-      onClick={() => zoom(way)}
+      onClick={() => zoom(time, way)}
     >
       <Icon name={way > 0 ? 'plus' : 'minus'} size={14} />
     </button>
@@ -44,7 +46,7 @@ export function Zoom() {
             key={it}
             on={it === span}
             hint={it === AUTO ? 'Recent first, filled up with older' : undefined}
-            onSelect={() => spanSetting.set(it)}
+            onSelect={() => time.set(it)}
           >
             {nameOf(it)}
           </MenuItem>

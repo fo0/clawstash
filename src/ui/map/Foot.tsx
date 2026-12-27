@@ -1,10 +1,10 @@
 import { memo } from 'react';
-import { Link } from '../app/Link';
 import { Values } from '../shared/Values';
 import type { Chosen } from './chosen';
 import type { FootItem } from './footer';
 import type { Frame } from './layout';
-import { placeOf, REST, tipOf } from './ways';
+import { RestLink, StashLink } from './Links';
+import { placeOf, tipOf } from './ways';
 import { homeOf, type Cast, type Piece } from './zoom/cast';
 
 interface Props {
@@ -34,17 +34,16 @@ function Own({
   }
   const tab = { 'data-key': key, 'data-focus': key, tabIndex: isHere && tabStop === key ? 0 : -1 };
   if (key === 'more' || key === 'ended') {
-    const { route, title } = REST[key];
     return (
-      <Link {...place} {...tab} to={route} className="mp-part mp-own mp-rest" title={title}>
+      <RestLink {...place} {...tab} of={key} className="mp-part mp-own mp-rest">
         {text}
-      </Link>
+      </RestLink>
     );
   }
   const mood =
     chosen && isHere && (chosen.id === key ? 'on' : chosen.reasons.has(key) ? 'lit' : 'dim');
   return (
-    <Link
+    <StashLink
       {...place}
       {...tab}
       to={placeOf(stash!)}
@@ -56,7 +55,7 @@ function Own({
     >
       <bdi>{text}</bdi>
       {value && <Values values={[value]} />}
-    </Link>
+    </StashLink>
   );
 }
 

@@ -272,6 +272,13 @@ export interface SearchStashesResult {
   match?: 'all' | 'any';
 }
 
+/** Every hit of a search, archived ones included. */
+export interface SearchHits {
+  /** The best first, each with how well it matches, in (0, 1]. */
+  hits: Map<string, number>;
+  match?: SearchStashesResult['match'];
+}
+
 export interface TagGraphOptions {
   tag?: string;
   depth?: number;

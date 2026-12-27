@@ -2,10 +2,18 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/server/singleton';
 import { checkScope } from '@/app/api/_helpers';
 
-// GET /api/overview/levels — the map for every time the web GUI zooms through, in one answer.
+// GET /api/overview/levels — the map for every time the web GUI zooms through, in one answer;
+// with `search` that of the hits which GET /api/stashes lists for the same `search` and `tag`.
 export async function GET(req: NextRequest) {
   const scope = await checkScope(req, 'read');
   if (!scope.ok) return scope.response;
 
-  return NextResponse.json(await getDb().knowledge.levels());
+  const search = req.nextUrl.searchParams.get('search') || undefined;
+  const tag = req.nextUrl.searchParams.get('tag') || undefined;
+  if (tag && !search) {
+    // The whole map would look like an answer for the tag.
+    return NextResponse.json({ error: "'tag' needs a 'search'." }, { status: 400 });
+  }
+  const { knowledge } = getDb();
+  return NextResponse.json(await (search ? knowledge.levelsOf(search, tag) : knowledge.levels()));
 }

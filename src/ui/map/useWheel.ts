@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 import { isBlocked } from '../app/useKeys';
 import { zoom } from './span';
+import { useMapView } from './view';
 
 /** One turn of the wheel in pixels, and the most one event may count: some mice add up. */
 const TURN_PX = 100;
@@ -45,11 +46,12 @@ export function useWheel(
 
 /** Where there is no picture to move, a turn of the wheel does what the keys do. */
 export function useSteps(element: RefObject<HTMLElement | null>): void {
+  const { time } = useMapView();
   const sum = useRef(0);
   useWheel(element, (turns) => {
     sum.current += turns;
     if (Math.abs(sum.current) < 1) return;
-    zoom(sum.current > 0 ? -1 : 1);
+    zoom(time, sum.current > 0 ? -1 : 1);
     sum.current = 0;
   });
 }

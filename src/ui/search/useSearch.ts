@@ -10,7 +10,7 @@ export const PAGE = 40;
 /** The server gives 1,000 at once at most. */
 const MOST_PAGES = 25;
 /** Between two letters no question is worth asking. */
-const PAUSE_MS = 120;
+export const PAUSE_MS = 120;
 
 export interface Hits {
   query: string;

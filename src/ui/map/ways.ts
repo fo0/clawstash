@@ -2,6 +2,7 @@ import { to } from '../app/route';
 import { full } from '../shared/when';
 import type { ChangedValue } from '../../knowledge-types';
 import type { Small } from './model';
+import type { MapView } from './view';
 
 /** Where the names on the map lead, and what their tooltips say. */
 
@@ -9,10 +10,11 @@ import type { Small } from './model';
 export const placeOf = ({ id, change }: Small) =>
   to.stash(id, change?.file ? { file: change.file, line: change.line ?? 0 } : {});
 
-/** The way to what the map only counts. */
-export const REST = {
+/** The way to what the map of the store only counts. */
+export const REST: MapView['rest'] = {
   more: { route: to.start({ view: 'table' }), title: 'All stashes in the table' },
   ended: { route: to.start({ view: 'table', only: 'ended' }), title: 'Ended stashes in the table' },
+  changed: { route: to.start({ view: 'table', only: 'changed' }) },
 };
 
 const valueText = ({ label, old, now }: ChangedValue): string =>

@@ -350,9 +350,12 @@ export const api = {
     return request(`/api/overview${queryString(params)}`, { headers: getHeaders() });
   },
 
-  /** The map at every time it can look at, each as `getOverview` answers for its days. */
-  getMapLevels(): Promise<MapLevels> {
-    return request('/api/overview/levels', { headers: getHeaders() });
+  /**
+   * The map at every time it can look at, each as `getOverview` answers for its days;
+   * with `search` the map of the hits that `searchStashes` lists for the same words.
+   */
+  getMapLevels(query: { search?: string; tag?: string } = {}): Promise<MapLevels> {
+    return request(`/api/overview/levels${queryString(query)}`, { headers: getHeaders() });
   },
 
   getSeen(): Promise<SeenState> {

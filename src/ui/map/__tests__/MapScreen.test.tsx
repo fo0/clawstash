@@ -170,6 +170,8 @@ describe('the map', () => {
   });
 
   it('keeps the focus and draws nothing anew when the same answer comes again', async () => {
+    // Else the answer for all times may take over first, and that is the one asked for again.
+    mocked.getMapLevels.mockReturnValue(new Promise(() => {}));
     await open();
     act(() => link('Photo archive in the cellar').focus());
     await waitFor(() => expect(picked()).toBe(true));
