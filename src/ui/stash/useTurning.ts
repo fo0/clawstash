@@ -85,7 +85,10 @@ export function useTurning({ pages, roll, turn, toEnd }: Options) {
   };
   /** Reads on: first down the sheet, then to the next page. */
   const leaf = (by: number) => {
-    const height = roll()?.clientHeight ?? 0;
+    const box = roll();
+    // Without what lies over its lower end.
+    const covered = box ? parseFloat(getComputedStyle(box).scrollPaddingBottom) || 0 : 0;
+    const height = (box?.clientHeight ?? 0) - covered;
     if (!scroll(by * height * 0.88) && pages) turn(by);
   };
   const side = (event: KeyboardEvent, by: number) => {

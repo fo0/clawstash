@@ -53,9 +53,10 @@ const KEYS: [string, [string[], string][]][] = [
   [
     'Page',
     [
-      [['←', '→', 'PgUp', 'PgDn'], 'Turn the page'],
+      [['PgUp', 'PgDn'], 'A page back, on'],
+      [['←', '→'], 'Turn the page in Split and Auto'],
       [['↑', '↓'], 'Scroll'],
-      [['Home', 'End'], 'First, last page'],
+      [['Home', 'End'], 'Start, end'],
     ],
   ],
   [

@@ -127,6 +127,10 @@ a.sp-badge:hover {
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
+.sp-views {
+  flex: none;
+  margin-left: auto;
+}
 .sp-files {
   flex: 1;
   min-width: 0;
@@ -166,12 +170,11 @@ a.sp-badge:hover {
   max-width: 460px;
 }
 
-/* === The sheet === */
+/* === The sheet: the files, and beside them what the tab shows === */
 .sp-sheet {
   position: relative;
   display: flex;
   flex: 1;
-  flex-direction: column;
   min-height: 0;
   overflow: hidden;
   border-radius: 0 3px 3px 3px;
@@ -182,6 +185,52 @@ a.sp-badge:hover {
   z-index: 25;
   inset: 0;
   border-radius: 0;
+}
+.sp-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.sp-list {
+  position: relative;
+  flex: none;
+  width: 220px;
+  padding: 10px 0;
+  border-right: 1px solid var(--t-line2);
+}
+.sp-list-item {
+  /* Over the mark. */
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  height: 31px;
+  padding: 0 12px 0 15px;
+  color: var(--t-faint);
+  font-size: 13.5px;
+  line-height: 30px;
+}
+.sp-list-item:is(:hover, .on) {
+  color: var(--t-text);
+}
+.sp-list-item[aria-current] {
+  font-weight: 600;
+}
+.sp-list-item:focus-visible {
+  outline-offset: -2px;
+}
+.sp-list-item > span {
+  flex: 1;
+}
+.sp-list-item > small {
+  flex: none;
+  color: var(--t-faint);
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
 }
 .sp-page {
   display: flex;

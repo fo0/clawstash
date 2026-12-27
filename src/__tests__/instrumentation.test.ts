@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { register } from '../instrumentation';
 import { closeDb, getDb } from '../server/singleton';
@@ -41,7 +42,8 @@ describe('register', () => {
 
   it('lets the server start without a database', async () => {
     vi.stubEnv('NEXT_RUNTIME', 'nodejs');
-    vi.stubEnv('DATABASE_PATH', '/dev/null/none.db');
+    // Below a file there is no room for a database, on no system.
+    vi.stubEnv('DATABASE_PATH', `${fileURLToPath(import.meta.url)}/none.db`);
     await expect(register()).resolves.toBeUndefined();
     expect(logged()).toContain('[knowledge] builder init failed:');
   });

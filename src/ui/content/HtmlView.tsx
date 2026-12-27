@@ -5,28 +5,74 @@ import { buildHtmlPreview } from '../../utils/html-preview';
 import { patternsOf } from '../shared/words';
 import { hitsIn, HIT_CLASS } from './marks';
 
-/** White paper in both themes: a report brings its own colours, made for paper. */
+/** What a page without a look of its own is laid out with. */
 const PAPER =
   'body{background:#fbfaf8;color:#1b1a18;font:15px/1.6 system-ui,sans-serif;padding:26px 30px;margin:0;max-width:860px;box-sizing:border-box;overflow-wrap:break-word}' +
   'body>:first-child{margin-top:0}h1{font-size:26px;line-height:1.2}h2{font-size:18px}h3{font-size:15px}' +
   'a{color:inherit}img,video,svg,canvas{max-width:100%;height:auto}' +
   'code{background:#efede8;border-radius:4px;padding:.12em .38em}pre{background:#efede8;border-radius:6px;padding:12px 14px;overflow-x:auto}pre code{padding:0}' +
   'table{border-collapse:collapse}td,th{border-bottom:1px solid #dcd9d2;padding:7px 22px 7px 0;text-align:left;vertical-align:baseline}';
-const MARK_STYLE = `::highlight(${HIT_CLASS}){background:#1b1a18;color:#fff}`;
+const LIGHT_PAPER = `<style>:root{color-scheme:light}${PAPER}</style>`;
+/** The frame has the theme of the app, and its page hears of it as `prefers-color-scheme`. */
+const THEMED_PAPER =
+  `<style>:root{color-scheme:light dark}${PAPER}` +
+  '@media (prefers-color-scheme:dark){body{background:#21201e;color:#f4f3f0}code,pre{background:#2c2b29}td,th{border-color:#3e3d3a}}</style>';
+/** Colours of its own, so that a hit can be read on a dark page and on a light one. */
+const MARK_STYLE = `::highlight(${HIT_CLASS}){background:#ffd54a;color:#141413}`;
 
-const STYLED_RE = /<style[\s>]|<link[^>]+stylesheet|\sstyle\s*=/i;
+const DOCUMENT_RE = /^\s*(<!doctype|<html[\s>])/i;
+/** These run over files of up to 10 MB: every open end has a bound or stops at the next tag. */
+const STYLED_RE = /<style[\s>]|<link[^<>]+stylesheet|\sstyle\s*=/i;
+const COLOURED_RE = /\sbgcolor\s*=|<font[\s>]|<svg[\s>]/i;
+/**
+ * Names a dark look, in CSS or as a `<meta>`; prose about it does not count. Nor does
+ * `color-scheme: light` alone: that page wants its paper white.
+ */
+const DARK_RE = new RegExp(
+  [
+    /\(\s*prefers-color-scheme\s*:/,
+    /light-dark\(/,
+    /color-scheme\s*:[^;}<>]{0,80}dark/,
+    /name\s*=\s*["']?color-scheme\b[^<>]{0,80}dark/,
+    /content\s*=[^<>]{0,80}dark[^<>]{0,80}color-scheme/,
+  ]
+    .map(({ source }) => source)
+    .join('|'),
+  'i',
+);
 
-/** A fragment, and a document that brings no style at all, becomes a sheet of paper. */
-function documentOf(content: string): string {
-  const style = `<style>${PAPER}</style>`;
-  if (!/^\s*(<!doctype|<html[\s>])/i.test(content)) {
-    return buildHtmlPreview(
-      `<!DOCTYPE html><html><head>${style}</head><body>${content}</body></html>`,
-    );
+/** By its name, or by its start: `<svg` or its doctype, after an XML prolog and comments. */
+function isSvg(name: string, content: string): boolean {
+  if (/\.svg$/i.test(name)) return true;
+  let rest = content.trimStart();
+  while (rest.startsWith('<?') || rest.startsWith('<!--')) {
+    const close = rest.startsWith('<?') ? '?>' : '-->';
+    const end = rest.indexOf(close);
+    if (end < 0) return false;
+    rest = rest.slice(end + close.length).trimStart();
   }
-  if (STYLED_RE.test(content)) return buildHtmlPreview(content);
+  return /^(<!doctype\s+svg|<svg)[\s>[]/i.test(rest);
+}
+
+/**
+ * The page of the frame. A document with a style of its own stays as it is. All
+ * else lies on paper, which follows the theme unless the content was drawn for
+ * white: an SVG, or colours without a word about a dark look. `light` then keeps
+ * the whole frame light, so a linked stylesheet is not asked for its dark rules.
+ */
+function pageOf(name: string, content: string): { srcDoc: string; light: boolean } {
+  const svg = isSvg(name, content);
+  const full = !svg && DOCUMENT_RE.test(content);
+  const styled = STYLED_RE.test(content);
+  if (full && styled) return { srcDoc: buildHtmlPreview(content), light: false };
+  const light = svg || ((styled || COLOURED_RE.test(content)) && !DARK_RE.test(content));
+  const paper = light ? LIGHT_PAPER : THEMED_PAPER;
+  if (!full) {
+    const page = `<!DOCTYPE html><html><head>${paper}</head><body>${content}</body></html>`;
+    return { srcDoc: buildHtmlPreview(page), light };
+  }
   const start = /^\s*(?:<!doctype[^>]*>\s*)?(?:<html[^>]*>\s*)?(?:<head[^>]*>)?/i;
-  return buildHtmlPreview(content.replace(start, (m) => m + style));
+  return { srcDoc: buildHtmlPreview(content.replace(start, (m) => m + paper)), light };
 }
 
 type FrameWindow = Window & typeof globalThis;
@@ -81,12 +127,12 @@ function markFrame(frame: HTMLIFrameElement | null | undefined, words: string | 
 /** An HTML or SVG file as its page, in the sandboxed frame of `HtmlPreview`. */
 export function HtmlView({ name, text, words }: { name: string; text: string; words?: string }) {
   const ref = useRef<HTMLDivElement>(null);
-  const srcDoc = useMemo(() => documentOf(text), [text]);
+  const { srcDoc, light } = useMemo(() => pageOf(name, text), [name, text]);
   const mark = useCallback(() => markFrame(ref.current?.querySelector('iframe'), words), [words]);
   useEffect(mark, [mark]);
   // `load` does not bubble, but it can be caught on its way down.
   return (
-    <div className="in-page" ref={ref} onLoadCapture={mark}>
+    <div className={light ? 'in-page in-page-light' : 'in-page'} ref={ref} onLoadCapture={mark}>
       <HtmlPreview srcDoc={srcDoc} title={`Preview of ${name}`} />
     </div>
   );

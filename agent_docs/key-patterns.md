@@ -203,7 +203,12 @@ Why it exists and why without a language model: `docs/adr/0003-knowledge-index-a
 
 ## Stash page (src/ui/stash/)
 
-- `parts.ts`, `measure.ts`, `pack.ts`, `layout.ts`: the finished page is measured and packed into columns, and pages are turned sideways; a phone scrolls. Turning keeps the place (`place.ts`).
+- The tab Page has three views (`pageView` in `useStash.ts`, kept in the browser): `single`, the default, is one column that scrolls (`rollOut`); `split` has at most two columns; `auto` as many as fit, and sets a short text larger. A phone, a low window and a text that is slow to lay out scroll whatever is chosen.
+- `parts.ts`, `measure.ts`, `pack.ts`, `layout.ts`: for `split` and `auto` the finished page is measured and packed into columns, and pages are turned sideways. Turning, scrolling and another view keep the place (`place.ts`), a line of a file. A report has no lines: a new size keeps the reader where they are in it, another tab, another view or a reload leads back to its start.
+- In one column only the view scrolls: a report or a very long file is a scrolling sheet of its own on turned pages only (`rollOf` in `spots.ts`).
+- Where the text scrolls (Single, Source with Wrap, Changes; not on a phone) the foot and the band lie over its lower end (`edges.css`, class `sp-over`), and `useAway.ts` takes them away while the reader scrolls down and brings them back as far as they scroll up (`--sp-there`, 0 to 1, set on foot and band only: on the screen every line of the text would inherit it). The box of the text never changes its size, or `usePages` would lay it out anew; `--sp-cover` is the space the text leaves at its end.
+- In Single, `useCue.ts` lights up the head of the file that comes to the front (`data-lit`, `cue.css`): once per change, colours only, so nothing is laid out anew.
+- Several files stand in `FileList.tsx` left of Page, Source and Changes in a wide window; else as chips or a menu in `Tabs.tsx`.
 - Changes of a Markdown file are shown inside the finished page (`inPage.ts` with `pageMerge.ts`, `pageWords.ts`, `pageFold.ts`); other files as lines (`ui/diff/`).
 - `useStash.ts` loads the stash, `useVersions.ts` its versions.
 
@@ -267,7 +272,7 @@ Why it exists and why without a language model: `docs/adr/0003-knowledge-index-a
 - Server rules live in `file-encoding.ts` only: base64 check + canonical form (whitespace stripped, padded), decoded size (JS + SQL), input normalisation, what FTS may index (never base64 content), raw-route content types (SVG/unknown → `application/octet-stream`, always `Content-Disposition: attachment` for base64). `size` / `total_size` = decoded bytes for base64. The index `idx_stash_files_info` (migration 18) holds the very expression of `fileSizeSql()`, so that lists need not read the files: changing the expression needs a new index.
 - Backup hash includes `attachment` / `encoding` only when they differ from the defaults, so pre-#802 stashes hash unchanged and do not re-sync.
 - Client: `src/utils/binary.ts` (decode, size, `decodeTextBytes`, `readFileForStash`, `toTextFile` / `toBinaryFile` behind the editor's per-file Binary toggle, `downloadStashFile`) is shared by the stash page, editor and version views — every file download goes through `downloadStashFile`.
-- HTML preview (`src/components/viewer/HtmlPreview.tsx`): `sandbox="allow-same-origin"` **without** `allow-scripts` so the parent can measure the framed page's height; never add `allow-scripts` next to it. A grow guard stops observing after repeated growth (`min-height: 100vh` pages).
+- HTML preview (`src/components/viewer/HtmlPreview.tsx`): `sandbox="allow-same-origin"` **without** `allow-scripts` so the parent can measure the framed page's height; never add `allow-scripts` next to it. A grow guard stops observing after repeated growth (`min-height: 100vh` pages). The frame inherits the `color-scheme` of the app, which its document sees as `prefers-color-scheme` (#864). `src/ui/content/HtmlView.tsx` leaves a document with a style of its own alone and lays the rest on paper that follows the theme; an SVG, and content with colours but no dark look, keep light paper in a light frame (`in-page-light`).
 
 ## Language Utility (src/languages.ts)
 

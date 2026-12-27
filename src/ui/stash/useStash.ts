@@ -146,3 +146,6 @@ const ON_OFF = ['true', 'false'] as const;
 /** Break long lines of code. */
 export const wrapLines = setting('clawstash-wrap-lines', ON_OFF);
 export const lineNumbers = setting('clawstash-line-numbers', ON_OFF);
+/** The tab Page: one column that scrolls, two side by side, or as many as fit window and text. */
+export const pageView = setting('clawstash-page-view', ['single', 'split', 'auto']);
+export type PageView = ReturnType<typeof pageView.get>;

@@ -1,6 +1,7 @@
 /* The tab Source: one file as it is stored. */
 .sd-source {
   flex: 1;
+  scroll-padding-bottom: var(--sp-cover, 0px);
 }
 .sd-source:focus-visible {
   outline-offset: -2px;
@@ -8,14 +9,15 @@
 .sd-text {
   min-width: 100%;
   width: max-content;
-  padding: 18px 10px 24px;
+  /* Below it what the foot of the tab covers (`edges.css`). */
+  padding: 18px 10px calc(24px + var(--sp-cover, 0px));
 }
 .sd-text:has(.in-wrap),
 .sd-text:not(:has(.in-lines)) {
   width: auto;
 }
 .sd-text:not(:has(.in-lines)) {
-  padding: 22px 32px;
+  padding: 22px 32px calc(22px + var(--sp-cover, 0px));
 }
 /* The box scrolls both ways, so the bar at its lower edge is always in reach. */
 .sd-text .in-lines {

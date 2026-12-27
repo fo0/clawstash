@@ -39,10 +39,10 @@ export function pageOf(view: HTMLElement, book: Book, x: number): number {
   return Math.max(0, Math.min(book.pages - 1, page));
 }
 
-/** The box that scrolls down around an element, if there is one. */
-const ROLLS = "[data-part='long'], [data-part='html'], [data-wide], [data-mode='roll']";
+const ROLLS = "[data-part='long'], [data-part='html'], [data-wide]";
+/** The box that scrolls down around an element, if there is one: in one column the whole view. */
 export const rollOf = (el: Element | null | undefined): HTMLElement | null =>
-  el?.closest<HTMLElement>(ROLLS) ?? null;
+  el?.closest<HTMLElement>("[data-mode='roll']") ?? el?.closest<HTMLElement>(ROLLS) ?? null;
 
 /** Goes to a place and returns its page. */
 export function show(view: HTMLElement, book: Book, { file, line }: Place): number {

@@ -252,9 +252,15 @@ export class ClawStashDB {
       assertDatabaseWritable(dir, resolvedPath);
     }
     this.db = new Database(resolvedPath);
-    switchToWal(this.db);
-    this.db.pragma('foreign_keys = ON');
-    this.init();
+    try {
+      switchToWal(this.db);
+      this.db.pragma('foreign_keys = ON');
+      this.init();
+    } catch (err) {
+      // Else a failed migration leaves the file open; Windows cannot replace or delete it then.
+      this.db.close();
+      throw err;
+    }
     this.tokens = new TokenStore(this.db);
     this.sessions = new SessionStore(this.db);
     // VersionStore takes a stash-updater callback for restoreStashVersion

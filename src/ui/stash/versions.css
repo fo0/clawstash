@@ -18,6 +18,7 @@
 .sv-scroll {
   flex: 1;
   padding: 0 32px;
+  scroll-padding-bottom: var(--sp-cover, 0px);
 }
 /* There is more below. */
 .sv-scroll::after {
@@ -31,13 +32,16 @@
   background: linear-gradient(transparent, var(--t-raise));
   pointer-events: none;
 }
+.sv-main > .t-none {
+  padding-bottom: calc(24px + var(--sp-cover, 0px));
+}
 .sv-scroll:focus-visible {
   outline-offset: -2px;
 }
 
 .sv-compare,
 .sv-whole {
-  padding-bottom: 32px;
+  padding-bottom: calc(32px + var(--sp-cover, 0px));
 }
 
 /* === Changes: one line above the text === */

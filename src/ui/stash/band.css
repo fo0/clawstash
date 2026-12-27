@@ -2,27 +2,26 @@
 .sp-band {
   display: flex;
   flex: none;
-  gap: 8px;
-  height: 62px;
+  gap: 6px;
+  height: 35px;
   margin-top: 8px;
 }
 .sp-band-label {
   flex: none;
   align-self: center;
-  width: 82px;
-  padding-left: 12px;
+  padding: 0 8px 0 12px;
   color: var(--t-faint);
-  font-size: 13px;
-  line-height: 17px;
+  font-size: 12.5px;
+  white-space: nowrap;
 }
 .sp-tie {
-  display: grid;
-  flex: 1 1 0;
-  align-content: center;
-  gap: 1px;
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
-  max-width: 360px;
-  padding: 0 14px;
+  max-width: 300px;
+  padding: 0 12px;
   border-radius: 3px;
   background: var(--t-raise);
 }
@@ -30,13 +29,14 @@
   background: var(--t-raise2);
 }
 .sp-tie > b {
-  font-size: 15px;
+  font-size: 13.5px;
   font-weight: 700;
-  letter-spacing: -0.012em;
 }
 .sp-tie > small {
+  /* The name is cut last. */
+  flex-shrink: 4;
   color: var(--t-muted);
-  font-size: 13px;
+  font-size: 12.5px;
 }
 .sp-tie.dim > b {
   color: var(--t-muted);
@@ -58,28 +58,25 @@
 }
 .sp-tie.sp-more {
   flex: none;
-  width: 56px;
+  justify-content: center;
+  width: 44px;
   padding: 0;
   color: var(--t-muted);
+  font-size: 13px;
   font-weight: 600;
-  text-align: center;
 }
 .sp-band-note {
   flex: none;
   align-self: center;
   padding: 0 12px;
   color: var(--t-faint);
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 @media (height < 740px) {
   .sp-band {
-    height: 46px;
+    height: 32px;
     margin-top: 6px;
-  }
-  .sp-tie {
-    gap: 0;
-    line-height: 1.25;
   }
 }
 

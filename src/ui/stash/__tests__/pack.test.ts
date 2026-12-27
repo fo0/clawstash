@@ -142,6 +142,19 @@ describe('columnsFor', () => {
   });
 });
 
+describe('columnsFor with a limit', () => {
+  it('has no more than that, and each as wide as there is room', () => {
+    expect(columnsFor(1384, 0, 1, 2)).toEqual({ across: 2, width: 670 });
+    expect(columnsFor(2 * WIDEST + GAP, 0, 1, 2)).toEqual({ across: 2, width: WIDEST });
+  });
+
+  it('has fewer where they do not fit or a table needs the width', () => {
+    expect(columnsFor(780, 0, 1, 2)).toEqual({ across: 1, width: 780 });
+    expect(columnsFor(1384, 700, 1, 2)).toEqual({ across: 1, width: WIDEST });
+    expect(columnsFor(900, 0, 1, 2)).toEqual(columnsFor(900));
+  });
+});
+
 describe('startOf', () => {
   it('never lays a sheet across two pages', () => {
     expect(startOf(1, 2, 3)).toBe(1);

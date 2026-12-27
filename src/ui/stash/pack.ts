@@ -146,10 +146,10 @@ export interface Columns {
   width: number;
 }
 
-/** As many columns as fit side by side. `need` is the width the widest table asks for. */
-export function columnsFor(width: number, need = 0, zoom = 1): Columns {
+/** As many columns as fit side by side, up to `most`. `need` is the width the widest table asks for. */
+export function columnsFor(width: number, need = 0, zoom = 1, most = Infinity): Columns {
   const least = Math.max(zoom > 1 ? LEAST_LARGE * zoom : LEAST, need * zoom);
-  const across = Math.max(1, Math.floor((width + GAP) / (least + GAP)));
+  const across = Math.max(1, Math.min(most, Math.floor((width + GAP) / (least + GAP))));
   if (across === 1) return { across, width: Math.min(width, Math.max(WIDEST * zoom, need * zoom)) };
   return { across, width: Math.floor((width - (across - 1) * GAP) / across) };
 }
