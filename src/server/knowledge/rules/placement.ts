@@ -72,14 +72,18 @@ export function* place(n: number, lines: readonly Line[], seed = 5): Generator<v
 /**
  * The free cell where one more sign costs least; `null` when all are taken.
  * `taken` holds the cell of each sign; the new sign has the index `taken.length`
- * in `lines`. No other sign moves.
+ * in `lines`. No other sign moves. `among` are the cells to choose from, all without it.
  */
-export function bestFreeCell(taken: readonly number[], lines: readonly Line[]): number | null {
+export function bestFreeCell(
+  taken: readonly number[],
+  lines: readonly Line[],
+  among?: readonly number[],
+): number | null {
   const price = pricer(taken.length + 1, lines);
   let best: number | null = null;
   let bestPrice = Infinity;
   for (let cell = 0; cell < CELLS; cell++) {
-    if (taken.includes(cell)) continue;
+    if (taken.includes(cell) || (among && !among.includes(cell))) continue;
     const next = price([...taken, cell]);
     if (next < bestPrice) [best, bestPrice] = [cell, next];
   }

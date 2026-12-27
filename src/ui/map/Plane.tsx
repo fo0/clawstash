@@ -1,58 +1,65 @@
 import { useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
-import type { Overview } from '../../knowledge-types';
 import { useShown } from '../app/shown';
-import { Bar } from './Bar';
-import { Foot } from './Foot';
-import type { Frame, Path } from './layout';
-import type { MapData } from './model';
 import { part } from '../shared/part';
-import { planOf } from './plan';
+import { Bar } from './Bar';
+import { Calm } from './Calm';
+import { Foot } from './Foot';
+import type { Frame } from './layout';
+import { Lines } from './Lines';
 import { Sign } from './Sign';
+import { levelOf, SPANS } from './span';
 import type { Direction } from './spots';
 import { useChoice, useRelated } from './useChoice';
+import type { Shown } from './useOverview';
+import { usePlans } from './usePlans';
+import { useRest } from './useRest';
+import { useZoom } from './useZoom';
 import type { Measure } from './words';
-
-const STRONG = 0.4;
-
-function Lines({ paths, chosen }: { paths: readonly Path[]; chosen: string | undefined }) {
-  return (
-    <svg className="mp-lines" aria-hidden="true">
-      {paths.map(({ a, b, weight, from, to }) => {
-        const on = chosen === a || chosen === b;
-        const strong = weight >= STRONG;
-        return (
-          <g key={`${a} ${b}`} className={chosen ? `mp-path ${on ? 'on' : 'dim'}` : 'mp-path'}>
-            <line
-              {...{ x1: from.x, y1: from.y, x2: to.x, y2: to.y }}
-              strokeWidth={on ? 2 : strong ? 2.25 : 1.25}
-            />
-            {[from, to].map(({ x, y }, end) => (
-              <circle key={end} cx={x} cy={y} r={!on && strong ? 3.5 : 3} />
-            ))}
-          </g>
-        );
-      })}
-    </svg>
-  );
-}
+import { castOf } from './zoom/cast';
+import { scoreOf } from './zoom/score';
 
 const closerPart = part(() => import('./closer'));
 
 interface Props {
-  overview: Overview;
-  data: MapData;
+  byLevel: readonly (Shown | undefined)[];
+  /** The time that is asked for. */
+  span: string;
   frame: Frame;
   measure: Measure;
 }
 
+/** Running stashes within the time. */
+const insideOf = ({ overview: { window, total, ended } }: Shown) => window?.inside ?? total - ended;
+
 /**
- * The map: signs, lines, the names at the foot. One stop for Tab; arrows go from
- * sign to sign, Enter opens (every name is a link), Esc lets the sign go.
+ * The map: signs, lines, the names at the foot, for every level at once. React
+ * draws where it rests, the engine moves it from there (`useZoom`). One stop for
+ * Tab; arrows go from sign to sign, Enter opens (every name is a link), Esc lets
+ * the sign go.
  */
-export function Plane({ overview, data, frame, measure }: Props) {
+export function Plane({ byLevel, span, frame, measure }: Props) {
   const plane = useRef<HTMLDivElement>(null);
-  const plan = useMemo(() => planOf(data, frame, measure), [data, frame, measure]);
-  const { id, handlers } = useChoice(plane);
+  const aim = levelOf(span);
+  const [rested, setRested] = useState(aim);
+  const level = byLevel[rested] ? rested : byLevel.findIndex(Boolean);
+  const { overview } = byLevel[level]!;
+  const plans = usePlans(byLevel, level, frame, measure);
+  const plan = plans[level]!;
+
+  const cast = useMemo(() => castOf(plans, measure), [plans, measure]);
+  const inside = JSON.stringify(byLevel.map((it) => it && insideOf(it)));
+  const score = useMemo(
+    () => scoreOf(cast, JSON.parse(inside) as (number | undefined)[], Date.now()),
+    [cast, inside],
+  );
+  const rest = useRest();
+  const { id, letGo, handlers } = useChoice(plane, rest);
+  useZoom({
+    ...{ plane, frame, score, level, span, rest },
+    onStart: letGo,
+    onRest: setRested,
+  });
+
   const related = useRelated(id);
   // After the first picture. Without it the map stays as it is; the next visit asks again.
   const closer = closerPart.use(useShown());
@@ -63,16 +70,20 @@ export function Plane({ overview, data, frame, measure }: Props) {
   const [last, setLast] = useState('');
   const tabStop = plan.keys.includes(last) ? last : (plan.keys[0] ?? '');
 
+  const isEmpty = (at: number) => plans[at]?.keys.length === 0;
+  const empty = [aim, level].find(isEmpty) ?? plans.findIndex((_, at) => isEmpty(at));
+  const wider = SPANS.filter((_, at) => at < empty && plans[at] && !isEmpty(at)).at(-1);
+
   const onKeyDown = (event: KeyboardEvent) => {
     const direction = /^Arrow(Up|Down|Left|Right)$/.exec(event.key)?.[1] as Direction | undefined;
     if (!direction || event.ctrlKey || event.metaKey || event.altKey) return;
     const at = (event.target as HTMLElement).closest<HTMLElement>('[data-key]')?.dataset.key;
-    if (!at) return;
     event.preventDefault();
-    const next = closer?.nextSpot(closer.spotsOf(plan), at, direction);
+    // Without one the sign with the focus went, and the plane has it (`keepFocus.ts`).
+    const next = at ? closer?.nextSpot(closer.spotsOf(plan), at, direction) : tabStop;
     if (!next) return;
     plane.current
-      ?.querySelector<HTMLElement>(`[data-key="${CSS.escape(next)}"]`)
+      ?.querySelector<HTMLElement>(`[data-key="${CSS.escape(next)}"]:not([hidden], [hidden] *)`)
       ?.focus({ preventScroll: true });
   };
   const onFocus = (event: FocusEvent<HTMLElement>) => {
@@ -90,6 +101,7 @@ export function Plane({ overview, data, frame, measure }: Props) {
         className={chosen ? 'mp-plane mp-picked' : 'mp-plane'}
         role="group"
         aria-label="Map"
+        aria-busy={level !== aim}
         {...handlers}
         onFocus={onFocus}
         onKeyDown={onKeyDown}
@@ -97,24 +109,30 @@ export function Plane({ overview, data, frame, measure }: Props) {
           height: frame.height,
           ['--mp-body' as string]: `${frame.body.size}px/${frame.body.line}px`,
           ['--mp-small' as string]: `${frame.small.size}px/${frame.small.line}px`,
-          ['--mp-pad' as string]: `${frame.pad.y}px ${frame.pad.x}px`,
           ['--mp-side' as string]: `${frame.pad.x}px`,
         }}
       >
-        <Lines paths={plan.paths} chosen={chosen?.id} />
-        <ul>
-          {plan.signs.map((placed) => (
-            <Sign
-              key={placed.sign.id}
-              {...placed}
-              {...chosen?.moods.get(placed.sign.id)}
-              reason={chosen?.onSign.get(placed.sign.id)}
-              tabStop={tabStop}
-            />
-          ))}
-        </ul>
-        {closer && chosen && <closer.Reasons chosen={chosen} />}
-        <Foot plan={plan} chosen={chosen} tabStop={tabStop} />
+        <div className="mp-stage" data-t="stage" style={{ height: frame.plane }}>
+          <Lines lines={cast.lines} level={level} chosen={chosen?.id} />
+          <ul>
+            {cast.signs.map((piece) => {
+              const isHere = !!piece.places[level];
+              return (
+                <Sign
+                  key={piece.key}
+                  piece={piece}
+                  level={level}
+                  {...(isHere ? chosen?.moods.get(piece.key) : undefined)}
+                  reason={isHere ? chosen?.onSign.get(piece.key) : undefined}
+                  tabStop={tabStop}
+                />
+              );
+            })}
+          </ul>
+          {closer && chosen && <closer.Reasons chosen={chosen} />}
+        </div>
+        <Foot {...{ foot: cast.foot, level, frame, chosen, tabStop }} />
+        {empty >= 0 && <Calm span={SPANS[empty]} wider={wider} isHere={isEmpty(level)} />}
       </div>
       {closer && <closer.Drop className="mp-drop" />}
     </>

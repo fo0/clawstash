@@ -7,7 +7,8 @@ import App from '../../app/App';
 import { dismiss, getNotices } from '../../app/toast';
 import { isShown } from '../../app/shown';
 import { forgetAll } from '../../app/useLoad';
-import { changed, leaf, main, overview, SINCE, tie } from './sample';
+import { day } from '../../shared/when';
+import { changed, leaf, levelsOf, main, overview, SINCE, tie } from './sample';
 
 vi.mock('../../../api', async (original) => ({
   ...(await original<typeof import('../../../api')>()),
@@ -19,6 +20,7 @@ vi.mock('../../../api', async (original) => ({
       'getBackupSettings',
       'getBuildVersion',
       'getOverview',
+      'getMapLevels',
       'getRelated',
       'setSeen',
     ].map((name) => [name, vi.fn()]),
@@ -97,6 +99,7 @@ beforeEach(() => {
   mocked.getBackupSettings.mockResolvedValue({ unhealthy: false } as never);
   mocked.getBuildVersion.mockResolvedValue({ update_available: false, latest: null } as never);
   mocked.getOverview.mockImplementation(async () => structuredClone(store));
+  mocked.getMapLevels.mockImplementation(async () => levelsOf(() => structuredClone(store)));
   mocked.getRelated.mockResolvedValue({ ready: true, related: [] } as never);
   mocked.setSeen.mockResolvedValue({ previous: SINCE } as never);
 });
@@ -113,7 +116,7 @@ describe('the map', () => {
   it('shows signs with their state, old and new values, and what changed since when', async () => {
     await open();
     expect(document.querySelectorAll('.mp-sign')).toHaveLength(20);
-    expect(count()).toBe('3 changed since 3 Dec');
+    expect(count()).toBe(`3 changed since ${day(SINCE)}`);
     expect(wordsOf('m0')).toContain('Runs since March on 192.0.2.10.');
     expect(wordsOf('m1')).toContain('Uploadwas 10 MBnow 64 MB');
     expect(link('Caddy in the cellar').getAttribute('href')).toBe(
@@ -197,14 +200,14 @@ describe('seen', () => {
     const calm = overview({ changed: [], changed_total: 0 });
     store = calm;
     fireEvent.click(screen.getByRole('button', { name: 'Seen' }));
-    expect(count()).toBe('48 stashes');
+    expect(count()).toMatch(/^43 of 48 stashes/);
     expect(document.querySelector('.mp-sign.hot')).toBeNull();
     expect(mocked.setSeen).toHaveBeenCalledWith('2026-12-20T10:00:00.000Z');
     await screen.findByText('Marked 3 as seen');
 
     store = overview();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-    expect(count()).toBe('3 changed since 3 Dec');
+    expect(count()).toBe(`3 changed since ${day(SINCE)}`);
     expect(mocked.setSeen).toHaveBeenLastCalledWith(SINCE);
   });
 
@@ -213,7 +216,7 @@ describe('seen', () => {
     await open();
     fireEvent.click(screen.getByRole('button', { name: 'Seen' }));
     await screen.findByText('No access');
-    await waitFor(() => expect(count()).toBe('3 changed since 3 Dec'));
+    await waitFor(() => expect(count()).toBe(`3 changed since ${day(SINCE)}`));
   });
 });
 
@@ -224,7 +227,7 @@ describe('without a map', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await open();
     await screen.findByText('Building the map…');
-    expect(count()).toBe('3 changed since 3 Dec');
+    expect(count()).toBe(`3 changed since ${day(SINCE)}`);
     expect(document.querySelectorAll('.mp-item')).toHaveLength(3);
     await act(async () => vi.advanceTimersByTimeAsync(2100));
     expect(mocked.getOverview).toHaveBeenCalledTimes(2);
@@ -232,7 +235,8 @@ describe('without a map', () => {
     await act(async () => vi.advanceTimersByTimeAsync(4100));
     await waitFor(() => expect(document.querySelectorAll('.mp-sign')).toHaveLength(20));
     await act(async () => vi.advanceTimersByTimeAsync(20_000));
-    expect(mocked.getOverview).toHaveBeenCalledTimes(3);
+    // The map itself, not the step beside it.
+    expect(mocked.getOverview.mock.calls.filter(([params]) => !params)).toHaveLength(3);
   });
 
   it('leads to the first stash, or to the ended ones', async () => {
@@ -314,7 +318,7 @@ describe('the list of the phone', () => {
     cleanup();
     size = { width: 1440, height: 696 };
     await open();
-    expect(link('Backup in the cellar').getAttribute('dir')).toBe('auto');
+    expect(sign('m0').querySelector('.mp-word')!.getAttribute('dir')).toBe('auto');
     const state = [...sign('m0').querySelectorAll('.mp-body .mp-line')];
     expect(state.length).toBeGreaterThan(0);
     expect(state.every((it) => it.closest('[dir="auto"]'))).toBe(true);

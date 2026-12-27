@@ -19,9 +19,10 @@ import {
   text,
 } from './openapi-parts';
 import type { Paths, Schema } from './openapi-parts';
+import { MAP_DAYS } from '../map-days';
 import { LINK_KINDS, MAX_LINKS } from './knowledge/link-store';
 import { LIST_SORTS, MAX_FOUND_PAGE } from './stores/list-query';
-import { MAX_STATE_LENGTH } from './validation';
+import { MAX_OVERVIEW_DAYS, MAX_STATE_LENGTH } from './validation';
 
 const SIGN = 'Short name: what differs from the other names in the store';
 const SINCE = 'ISO 8601 date, or `seen` for what the store was last marked as seen until';
@@ -93,6 +94,16 @@ export const LIST_ANSWER = {
     'Search only, first page: up to two table rows that answer it. Absent without any.',
   ),
 };
+
+/** Of the map of a time. */
+const mapWindow = {
+  days: count('As asked for'),
+  from: date('Start of that time'),
+  inside: count('Running stashes that changed since then'),
+};
+const byId = (additionalProperties: Schema, description: string): Schema => ({
+  ...{ type: 'object', additionalProperties, description },
+});
 
 export const knowledgeSchemas: Record<string, Schema> = {
   LinkInput: {
@@ -222,6 +233,12 @@ export const knowledgeSchemas: Record<string, Schema> = {
     ended: count(),
     changed: list(ref('ChangedStash')),
     changed_total: count(),
+    window: orNull(
+      object(
+        mapWindow,
+        'With `days`: then `mains`, `lines` and `loose` hold only stashes that changed since `from`. All other fields are about the whole store. Null without `days`.',
+      ),
+    ),
     mains: list(
       object({
         id: text(),
@@ -241,22 +258,60 @@ export const knowledgeSchemas: Record<string, Schema> = {
       }),
       'The main stashes, at most 20',
     ),
-    lines: list(
-      object({
-        a: text(),
-        b: text(),
-        weight: { type: 'number' },
-        why: text('Read from `a`'),
-        why_back: text('Read from `b`'),
-      }),
-      'Ties between main stashes',
-    ),
+    lines: list(ref('MapLine'), 'Ties between main stashes'),
     loose: object(
       { items: list(object({ id: text(), sign: text(SIGN), name: text() })), more: count() },
       'Running stashes that hang on no main stash',
     ),
     tags: list(object({ tag: text(), count: count() }), 'The most used ones'),
   }),
+  MapLine: object({
+    a: text(),
+    b: text(),
+    weight: { type: 'number' },
+    why: text('Read from `a`'),
+    why_back: text('Read from `b`'),
+  }),
+  MapLevels: object(
+    {
+      ready: flag('As in `Overview`; while it is false `levels` is empty'),
+      as_of: date('Moment these maps were worked out, at most a minute ago'),
+      since: date('What `changed` counts from'),
+      total: count(),
+      ended: count(),
+      changed: list(ref('ChangedStash')),
+      changed_total: count(),
+      names: byId(object({ sign: text(SIGN), name: text() }), 'Every stash named in `levels`'),
+      signs: byId(
+        object({
+          state: text(),
+          state_by: { type: 'string', enum: ['agent', 'page', ''] },
+          updated: date(),
+        }),
+        'What each main stash says',
+      ),
+      levels: list(
+        object({
+          window: orNull(object(mapWindow, 'Null for the map of the whole store')),
+          mains: list(
+            object({
+              id: text(),
+              cell: count(),
+              size: count(),
+              leaves: list(object({ id: text(), why: text() })),
+              more: count(),
+              ended: count(),
+            }),
+          ),
+          lines: list(ref('MapLine')),
+          loose: object({ items: list(text()), more: count() }),
+          homes: byId(text(), 'The main stash a changed one hangs on at this level'),
+        }),
+        `The whole store first, then ${MAP_DAYS.join(', ')} days`,
+      ),
+    },
+    'The answers of `GET /api/overview` for a row of times, with each stash described once',
+  ),
   Activity: object({
     since: date(),
     days: list(object({ day: text(), reads: count(), writes: count() })),
@@ -331,11 +386,27 @@ export const knowledgePaths: Paths = {
     get: needs('read', {
       tags: ['Stashes'],
       summary: 'Get the overview: main stashes, their ties, what changed',
-      parameters: [query('since', text(), `${SINCE} (default)`)],
+      parameters: [
+        query(
+          'days',
+          { type: 'integer', minimum: 1, maximum: MAX_OVERVIEW_DAYS },
+          'Only stashes whose content changed in the last so many days. A main stash of a longer time stays, in its `cell`, until its last change lies before the time. Omitted: the map of the whole store',
+        ),
+        query('since', text(), `${SINCE} (default)`),
+      ],
       responses: {
         200: answer('Overview', ref('Overview')),
-        400: error('Not a date'),
+        400: error('`since` is not a date, or `days` not a whole number in its range'),
       },
+    }),
+  },
+  '/api/overview/levels': {
+    get: needs('read', {
+      tags: ['Stashes'],
+      summary: 'Get the map at every time the web GUI zooms through',
+      description:
+        'For a client that moves through time without asking at each step. An agent is served better by one `GET /api/overview`.',
+      responses: { 200: answer('The maps', ref('MapLevels')) },
     }),
   },
   '/api/seen': {

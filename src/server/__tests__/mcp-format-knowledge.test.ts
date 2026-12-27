@@ -25,7 +25,7 @@ const leaf = (sign: string) => ({ id: sign, sign, name: `Name ${sign}`, why: 'na
 const overview = (overrides: Partial<Overview> = {}): Overview => ({
   ...{ ready: true, as_of: '2026-05-05T00:00:00.000Z', since: '2026-05-01T00:00:00.000Z' },
   ...{ total: 40, ended: 0, changed: [], changed_total: 0, mains: [], lines: [], tags: [] },
-  loose: { items: [], more: 0 },
+  ...{ window: null, loose: { items: [], more: 0 } },
   ...overrides,
 });
 const tie = (id: string, overrides: Partial<Tie> = {}): Tie => ({

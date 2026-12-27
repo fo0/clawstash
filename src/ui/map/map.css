@@ -56,12 +56,49 @@
 a.mp-count:hover {
   color: var(--t-text);
 }
-.mp-count > b {
+/* Beside the time; it gives way first. */
+.mp-inside {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mp-inside b {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.mp-news {
+  display: contents;
+}
+.mp-count b {
   margin-right: 3px;
   color: var(--t-text);
   font-size: 19px;
   font-weight: 800;
   letter-spacing: -0.03em;
+}
+/* One width for every time: nothing beside it moves while it runs. */
+.mp-zoom {
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+.mp-zoom > .t-ib[aria-disabled='true'] {
+  background: none;
+  color: var(--t-line);
+}
+.mp-span {
+  width: 74px;
+  height: 30px;
+  border-radius: var(--t-r);
+  font-size: 13.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+.mp-span:is(:hover, [aria-expanded='true']) {
+  background: var(--t-raise3);
 }
 .mp-reasons {
   flex: 1;
@@ -87,11 +124,28 @@ a.mp-count:hover {
   white-space: nowrap;
 }
 
-/* === Lines === */
+/* === The plane === */
 .mp-plane {
   position: relative;
   flex: none;
   overflow: hidden;
+}
+/* What belongs to other times waits where it will come up (`zoom/cast.ts`):
+   laid out, unseen, out of reach. */
+.mp-plane [hidden] {
+  visibility: hidden;
+}
+/* Gives way to the wheel as a whole. */
+.mp-stage {
+  position: relative;
+  transform-origin: 0 0;
+}
+/* A thing the engine moves by itself. */
+.mp-part {
+  display: block;
+  position: absolute;
+  transform-origin: 0 0;
+  white-space: nowrap;
 }
 .mp-lines {
   position: absolute;
@@ -120,24 +174,20 @@ a.mp-count:hover {
 
 /* === The names at the foot === */
 .mp-foot {
+  display: block;
   position: absolute;
   right: 0;
   left: 0;
   padding: 8px 16px 0;
   border-top: 1px solid var(--t-line2);
+  background: var(--t-ground);
   line-height: 20px;
-}
-.mp-row {
-  display: flex;
-  gap: 16px;
-  height: 20px;
 }
 .mp-own {
   display: flex;
   border-radius: 2px;
   color: var(--t-faint);
   font-size: inherit;
-  white-space: nowrap;
   transition: color 0.14s;
 }
 .mp-title {
@@ -198,6 +248,12 @@ a.mp-own:not(.hot, .on):hover {
   box-shadow:
     -5px 0 0 var(--t-ink),
     5px 0 0 var(--t-ink);
+}
+
+/* Nothing in the time: over the plane, for the wheel too. */
+.mp-plane > .mp-calm {
+  position: absolute;
+  inset: 0;
 }
 
 /* Files over the window. */

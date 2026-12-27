@@ -102,7 +102,7 @@ clawstash/
 │   │       ├── _helpers.ts     # Shared utilities (checkScope, checkAdmin, short IDs, dates, getBaseUrl)
 │   │       ├── __tests__/      # Helper and route tests (vitest)
 │   │       ├── health/route.ts # GET health check (no auth, DB status + stats)
-│   │       ├── overview/route.ts # GET main stashes, ties, changes
+│   │       ├── overview/route.ts # GET main stashes, ties, changes (+ levels/route.ts: at every time of the zoom)
 │   │       ├── seen/route.ts   # GET / PUT the date up to which changes are seen
 │   │       ├── stashes/
 │   │       │   ├── _list-params.ts     # Parses the newer list parameters
@@ -212,7 +212,7 @@ clawstash/
 │   │   │   ├── fact-answer.ts      # Rows that answer a search
 │   │   │   ├── fact-check.ts       # Other stashes that name a lower version (+ fact-statements.ts)
 │   │   │   ├── change-store.ts     # What changed since a date, with values (+ change-files.ts, changed-at.ts)
-│   │   │   ├── map-store.ts        # Places on the map (+ map-rank.ts)
+│   │   │   ├── map-store.ts        # Places on the map (+ map-rank.ts; map-window.ts for the last N days)
 │   │   │   ├── overview.ts         # Answer of the overview
 │   │   │   ├── activity.ts         # Reads and writes from the access log (+ reads.ts)
 │   │   │   ├── link-store.ts       # Links set by agents
@@ -245,6 +245,9 @@ clawstash/
 │   │   │   └── theme.css           # Colour tokens; buttons, fields, layers, changes, forced colours (.css) for all screens
 │   │   ├── map/                # Start page: main stashes and what hangs on them
 │   │   │   ├── layout.ts, model.ts, look.ts, plan.ts # Places, data, what a sign says, all together; pure
+│   │   │   ├── span.ts, levels.ts, useOverview.ts, Zoom.tsx # The time the map looks at: levels, answers, control
+│   │   │   ├── zoom/               # Motion between the levels: spring, places, values, engine; no React
+│   │   │   ├── useZoom.ts, useWheel.ts, usePlans.ts, useRest.ts # The engine on the page, wheel, pictures ahead
 │   │   │   └── Plane.tsx, List.tsx # Large window, phone
 │   │   ├── table/              # All stashes: Grid.tsx, PhoneRows.tsx, Filter.tsx, SelectionBar.tsx
 │   │   ├── search/             # Results.tsx: AnswerRows, HitList, Reader (the place beside the list)
@@ -263,6 +266,7 @@ clawstash/
 │   │   └── __tests__/          # Rules for style sheets, contrast of the colours; each folder has its own tests
 │   ├── fonts/                  # Two fonts (woff2, with licences) and `fonts.ts`
 │   ├── knowledge-types.ts      # Shapes of the knowledge answers, shared by server and GUI
+│   ├── map-days.ts             # Times the map can be zoomed to, shared by server and GUI
 │   ├── api.ts                  # API client (fetch wrapper)
 │   ├── types.ts                # Shared TypeScript interfaces
 │   ├── languages.ts            # PrismJS language detection, mapping, highlighting

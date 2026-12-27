@@ -262,6 +262,16 @@ export const MomentSchema = z
   // The zone can push it out of the years 0000 to 9999, which are written differently.
   .refine((value) => /^\d{4}-/.test(value), 'Not an ISO 8601 date');
 
+/** Longest time the map can look back over: ten years. */
+export const MAX_OVERVIEW_DAYS = 3650;
+
+/** `days` in the address of the overview: digits only, no sign, point or exponent. */
+export const OverviewDaysSchema = z
+  .string()
+  .regex(/^\d{1,4}$/)
+  .transform(Number)
+  .pipe(z.number().min(1).max(MAX_OVERVIEW_DAYS));
+
 /** `null` takes the date away again. */
 export const SeenSchema = z.object({ until: MomentSchema.nullable() });
 

@@ -11,6 +11,7 @@ import { api } from '../../api';
 import type { Tie } from '../../knowledge-types';
 import { useLayer } from '../app/layers';
 import { useLoad } from '../app/useLoad';
+import type { Rest } from './useRest';
 
 /** Between two signs nothing is chosen for a moment: that must not flash. */
 const LEAVE_MS = 140;
@@ -31,9 +32,10 @@ const idAt = (target: EventTarget | null) => {
 
 /**
  * Which stash is looked at more closely: under the pointer, or with the focus of
- * the keyboard. A finger chooses nothing, its first tap opens the stash. Esc lets go.
+ * the keyboard. A finger chooses nothing, its first tap opens the stash. Esc lets go,
+ * and so does a zoom (`letGo`), else all but one sign would be pale on the way.
  */
-export function useChoice(plane: RefObject<HTMLElement | null>) {
+export function useChoice(plane: RefObject<HTMLElement | null>, rest: Rest) {
   const [choice, setChoice] = useState<Choice | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -48,20 +50,28 @@ export function useChoice(plane: RefObject<HTMLElement | null>) {
   const clear = useCallback(() => choose(null), [choose]);
   useLayer(choice !== null, clear);
 
-  const letGo = (wait: number) => {
+  const letGo = (wait = 0) => {
     clearTimeout(timer.current);
     if (choice?.by === 'pointer') choose(null, wait);
   };
+  const pointAt = (event: PointerEvent) => {
+    if (event.pointerType === 'touch') return;
+    const { id, isName } = idAt(event.target);
+    if (id) choose({ id, by: 'pointer' }, isName ? NAME_MS : 0);
+    else letGo(LEAVE_MS);
+  };
   return {
     id: choice?.id,
+    letGo,
     handlers: {
       onPointerOver: (event: PointerEvent) => {
-        if (event.pointerType === 'touch') return;
-        const { id, isName } = idAt(event.target);
-        if (id) choose({ id, by: 'pointer' }, isName ? NAME_MS : 0);
-        else letGo(LEAVE_MS);
+        if (!rest.holds(event)) pointAt(event);
       },
-      onPointerLeave: () => letGo(0),
+      onPointerMove: (event: PointerEvent) => {
+        rest.see(event);
+        if (rest.isOn() && !rest.holds(event)) pointAt(event);
+      },
+      onPointerLeave: () => letGo(),
       onFocus: (event: FocusEvent) => {
         const { id } = idAt(event.target);
         if (id && event.target.matches(':focus-visible')) choose({ id, by: 'keys' });

@@ -10,6 +10,7 @@ import { Values } from '../shared/Values';
 import { ago, full, useMinute } from '../shared/when';
 import { useRelated } from '../stash/useRelated';
 import type { MapData, SignData, Small } from './model';
+import { Calm } from './Calm';
 import { placeOf, REST } from './ways';
 
 interface RowData extends Small {
@@ -115,6 +116,8 @@ const bySize = (a: SignData, b: SignData) => b.size - a.size || a.cell - b.cell;
 export function List({ overview, data }: { overview: Overview; data: MapData }) {
   useMinute();
   const { ready, changed, changed_total: total } = overview;
+  // Further changes. Within a time nobody knows how many of them are in it.
+  const rest = overview.window ? 0 : total - changed.length;
   const [open, setOpen] = useState(() => (getHere().how === 'back' ? lastOpen : ''));
   const toggle = (id: string) => {
     lastOpen = open === id ? '' : id;
@@ -133,7 +136,7 @@ export function List({ overview, data }: { overview: Overview; data: MapData }) 
     </ul>
   );
   const weak = new Map(data.signs.map((sign) => [sign.id, sign.weak]));
-  const news = changed.map((change) => ({
+  const news = data.news.map((change) => ({
     ...change,
     change,
     weak: weak.get(change.id) ?? true,
@@ -145,24 +148,35 @@ export function List({ overview, data }: { overview: Overview; data: MapData }) 
     .map((sign) => ({ ...sign, at: updated.get(sign.id)! }));
   const { more, ended } = data.foot;
   const others = data.foot.items.filter(({ change }) => !change);
+  const isOpen = [...news, ...calm].some(({ id }) => id === open);
+  const { window: time } = overview;
+  if (time && news.length + calm.length + others.length === 0) {
+    return (
+      <>
+        <Calm span={`${time.days}`} />
+        <Drop className="mp-drop" />
+      </>
+    );
+  }
   return (
-    <div className={open ? 'mp-list mp-picked t-scroll' : 'mp-list t-scroll'} data-scroll="map">
+    <div className={isOpen ? 'mp-list mp-picked t-scroll' : 'mp-list t-scroll'} data-scroll="map">
       {!ready && (
         <p className="mp-note" role="status">
           Building the map…
         </p>
       )}
       {news.length > 0 && rows(news)}
-      {total > news.length && (
+      {rest > 0 && (
         <Link to={to.start({ view: 'table', only: 'changed' })} className="mp-note">
-          +{count(total - news.length)} changed
+          +{count(rest)} changed
         </Link>
       )}
       {calm.length > 0 && (
         <>
           {news.length > 0 && (
             <h2 className="mp-head">
-              Unchanged <small>{calm.length}</small>
+              {/* Within a time all of them changed. */}
+              {overview.window ? 'Seen' : 'Unchanged'} <small>{calm.length}</small>
             </h2>
           )}
           {rows(calm)}

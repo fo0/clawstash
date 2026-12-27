@@ -76,11 +76,15 @@ export class TieStore {
   /**
    * The same for several stashes in one set of queries, uncut: links of agents,
    * then ties by weight, and ended stashes behind the others. Two stashes show
-   * each other or neither does.
+   * each other or neither does. `known` saves looking for the lines again.
    */
-  shownFor(ids: readonly string[]): Map<string, Tie[]> {
-    const lines = this.linesFor(ids);
-    const others = new Set([...lines.values()].flatMap((ties) => ties.map(({ id }) => id)));
+  shownFor(ids: readonly string[], known?: ReadonlyMap<string, TieLine[]>): Map<string, Tie[]> {
+    const found = known ?? this.linesFor(ids);
+    const lines = [...new Set(ids)].flatMap((id): [string, TieLine[]][] => {
+      const ties = found.get(id);
+      return ties?.length ? [[id, ties]] : [];
+    });
+    const others = new Set(lines.flatMap(([, ties]) => ties.map(({ id }) => id)));
     const cards = this.cards.read([...others]);
     const since = defaultSince(this.db);
     const shown = new Map<string, Tie[]>();
@@ -109,6 +113,19 @@ export class TieStore {
       if (!ties.has(other)) ties.set(other, { id: other, why, weight: Math.min(1, weight), by });
     }
     return new Map([...lines].map(([id, ties]) => [id, [...ties.values()]]));
+  }
+
+  /** Weight of all ties of each stash together, links of agents included, shown or not. */
+  sums(): Map<string, number> {
+    const sums = new Map(
+      this.db
+        .prepare('SELECT stash_id, SUM(weight) FROM stash_ties GROUP BY stash_id')
+        .raw()
+        .all() as [string, number][],
+    );
+    const links = this.db.prepare('SELECT stash_id, target_id FROM stash_links').raw().all();
+    for (const id of (links as [string, string][]).flat()) sums.set(id, (sums.get(id) ?? 0) + 1);
+    return sums;
   }
 
   /** Links of agents in both directions; of two between the same stashes the stronger word first. */

@@ -1,9 +1,18 @@
-import type { MapLine, MapSign, Overview } from '../../knowledge-types';
+import type {
+  ChangedStash,
+  MapLevel,
+  MapLevels,
+  MapLine,
+  MapSign,
+  Overview,
+} from '../../knowledge-types';
+import type { StashCard } from './cards';
 import { changedAtSql } from './changed-at';
 import { endedSql } from './ended';
 import type { Knowledge } from './index';
 import { LINE_WEIGHT } from './map-rank';
 import type { MainRow } from './map-store';
+import { idsSince, windowStart, type Running } from './map-window';
 
 /** Changed stashes listed; `changed_total` counts all. */
 const MAX_CHANGED = 60;
@@ -13,6 +22,8 @@ const MAX_LEAVES = 5;
 const MAX_LOOSE = 60;
 const MAX_TAGS = 20;
 
+type Cards = (ids: readonly string[]) => ReadonlyMap<string, StashCard>;
+
 /**
  * The answer behind the map and `get_overview`.
  *
@@ -20,58 +31,150 @@ const MAX_TAGS = 20;
  * `leaves` or in its `more`, among the `loose` ones or in their `more`. Ended
  * ones count in `ended`, for the store and below the main stash they hang on.
  *
+ * With `days` the same holds for the stashes that changed in that time, and main
+ * stashes are chosen among them; totals, changes and tags stay those of the store.
+ *
  * Until most stashes have their ties only totals, changes and tags are filled.
  */
-export function buildOverview(knowledge: Knowledge, since: string): Overview {
+export function buildOverview(knowledge: Knowledge, since: string, days?: number): Overview {
   // One transaction, so that a write of another process cannot fall between two counts.
   return knowledge.db.transaction((): Overview => {
-    const as_of = new Date().toISOString();
-    const { db, map, changes, readiness } = knowledge;
-    const running = runningIds(knowledge);
-    const total = db.prepare('SELECT COUNT(*) FROM stashes').pluck().get() as number;
-    const changed = changes.since(since, MAX_CHANGED);
+    const now = new Date();
+    const { map, window, readiness } = knowledge;
+    const running = readRunning(knowledge);
+    const from = days === undefined ? '' : windowStart(now, days);
+    const inside = idsSince(running, from);
     const answer = {
-      as_of,
-      since,
-      total,
-      ended: total - running.length,
-      changed: changed.items,
-      changed_total: changed.total,
+      ...storeAt(knowledge, since, now, running.length),
+      window: days === undefined ? null : { days, from, inside: inside.length },
       tags: topTags(knowledge),
     };
     if (!readiness.ofStore()) {
       return { ready: false, ...answer, mains: [], lines: [], loose: { items: [], more: 0 } };
     }
 
-    const mains = map.mains();
-    const { signs, homes } = signsOf(knowledge, mains);
-    const placed = new Set(mains.map(({ id }) => id));
-    const loose = running.filter((id) => !placed.has(id) && !homes.has(id));
-    const named = knowledge.cards.read(loose.slice(0, MAX_LOOSE));
+    const mains = days === undefined ? map.mains() : window.mains(running, now, days);
+    const cards: Cards = (ids) => knowledge.cards.read(ids);
+    const { homes, ...picture } = pictureOf(knowledge, mains, inside, cards);
     return {
       ready: true,
       ...answer,
       // An agent may say "part of" a stash that is no sign; here the sign counts.
-      changed: changed.items.map((stash) => ({ ...stash, main: homes.get(stash.id) ?? null })),
-      mains: signs,
-      lines: linesOf(mains),
-      loose: {
-        items: loose.slice(0, MAX_LOOSE).flatMap((id) => {
-          const card = named.get(id);
-          return card ? [{ id, sign: card.sign, name: card.name }] : [];
-        }),
-        more: Math.max(0, loose.length - MAX_LOOSE),
-      },
+      changed: answer.changed.map((stash) => ({ ...stash, main: homes.get(stash.id) ?? null })),
+      ...picture,
     };
   })();
 }
 
+/** The same answer for every time in `MAP_DAYS` at once, each stash named only once. */
+export function buildLevels(knowledge: Knowledge, since: string): MapLevels {
+  return knowledge.db.transaction((): MapLevels => {
+    const now = new Date();
+    const running = readRunning(knowledge);
+    const { map, window, readiness } = knowledge;
+    const answer: MapLevels = {
+      ready: readiness.ofStore(),
+      ...storeAt(knowledge, since, now, running.length),
+      names: {},
+      signs: {},
+      levels: [],
+    };
+    if (!answer.ready) return answer;
+
+    const windows = [
+      { window: null, mains: map.mains(), inside: running.map(({ id }) => id) },
+      ...window.all(running, now).map(({ days, from, mains }) => {
+        const inside = idsSince(running, from);
+        return { window: { days, from, inside: inside.length }, mains, inside };
+      }),
+    ];
+    const cards = remember((ids) => knowledge.cards.read(ids));
+    // In one query instead of one for each time.
+    cards(windows.flatMap(({ mains }) => mains.map(({ id }) => id)));
+    const name = ({ id, sign, name }: { id: string; sign: string; name: string }) => {
+      answer.names[id] ??= { sign, name };
+      return id;
+    };
+    answer.levels = windows.map(({ window, mains, inside }): MapLevel => {
+      const { homes, lines, loose, ...picture } = pictureOf(knowledge, mains, inside, cards);
+      const changed = answer.changed.flatMap(({ id }) => {
+        const home = homes.get(id);
+        return home ? [[id, home]] : [];
+      });
+      return {
+        window,
+        mains: picture.mains.map(({ leaves, state, state_by, updated, ...main }) => {
+          answer.signs[main.id] ??= { state, state_by, updated };
+          const { cell, size, more, ended } = main;
+          const hanging = leaves.map((leaf) => ({ id: name(leaf), why: leaf.why }));
+          return { id: name(main), cell, size, more, ended, leaves: hanging };
+        }),
+        lines,
+        loose: { items: loose.items.map(name), more: loose.more },
+        homes: Object.fromEntries(changed),
+      };
+    });
+    return answer;
+  })();
+}
+
+/** The slow part of `buildLevels` ahead of it, in steps between which others are served. */
+export function* prepareLevels(knowledge: Knowledge): Generator<void, void> {
+  if (!knowledge.readiness.ofStore()) return;
+  yield* knowledge.window.prepare(readRunning(knowledge), new Date());
+}
+
+/** What does not depend on the time the map looks at. */
+function storeAt(
+  { db, changes }: Knowledge,
+  since: string,
+  now: Date,
+  running: number,
+): Pick<Overview, 'as_of' | 'since' | 'total' | 'ended' | 'changed' | 'changed_total'> {
+  const total = db.prepare('SELECT COUNT(*) FROM stashes').pluck().get() as number;
+  const changed: { items: ChangedStash[]; total: number } = changes.since(since, MAX_CHANGED);
+  return {
+    as_of: now.toISOString(),
+    since,
+    total,
+    ended: total - running,
+    changed: changed.items,
+    changed_total: changed.total,
+  };
+}
+
+/** Signs, lines and the stashes on their own; `homes` is the main stash of each that hangs on one. */
+function pictureOf(
+  knowledge: Knowledge,
+  mains: readonly MainRow[],
+  inside: readonly string[],
+  cards: Cards,
+): Pick<Overview, 'mains' | 'lines' | 'loose'> & { homes: Map<string, string> } {
+  const { signs, homes } = signsOf(knowledge, mains, cards);
+  const placed = new Set(mains.map(({ id }) => id));
+  const loose = inside.filter((id) => !placed.has(id) && !homes.has(id));
+  const named = cards(loose.slice(0, MAX_LOOSE));
+  return {
+    mains: signs,
+    lines: linesOf(mains),
+    loose: {
+      items: loose.slice(0, MAX_LOOSE).flatMap((id) => {
+        const card = named.get(id);
+        return card ? [{ id, sign: card.sign, name: card.name }] : [];
+      }),
+      more: Math.max(0, loose.length - MAX_LOOSE),
+    },
+    homes,
+  };
+}
+
 /** Main stashes as signs, and the main stash of every stash that hangs on one. */
 function signsOf(
-  { map, cards }: Knowledge,
+  { map }: Knowledge,
   mains: readonly MainRow[],
+  cards: Cards,
 ): { signs: MapSign[]; homes: Map<string, string> } {
-  const known = cards.read(mains.map(({ id }) => id));
+  const known = cards(mains.map(({ id }) => id));
   const homes = new Map<string, string>();
   const leaves = map.leaves(mains);
   const signs = mains.map(({ id, cell, size }): MapSign => {
@@ -106,15 +209,24 @@ function linesOf(mains: readonly MainRow[]): MapLine[] {
   return lines.sort((a, b) => b.weight - a.weight);
 }
 
+/** Asks for each stash only once. */
+function remember(read: Cards): Cards {
+  const known = new Map<string, StashCard>();
+  return (ids) => {
+    const missing = ids.filter((id) => !known.has(id));
+    if (missing.length > 0) for (const [id, card] of read(missing)) known.set(id, card);
+    return known;
+  };
+}
+
 /** Newest change first, so what changed leads the stashes on their own. */
-function runningIds({ db }: Knowledge): string[] {
+function readRunning({ db }: Knowledge): Running[] {
   return db
     .prepare(
-      `SELECT s.id FROM stashes s WHERE NOT ${endedSql('s')}
-       ORDER BY ${changedAtSql('s')} DESC, s.id`,
+      `SELECT s.id, ${changedAtSql('s')} AS changed_at FROM stashes s WHERE NOT ${endedSql('s')}
+       ORDER BY changed_at DESC, s.id`,
     )
-    .pluck()
-    .all() as string[];
+    .all() as Running[];
 }
 
 /** Of stashes that are not archived, as in the list of tags. */

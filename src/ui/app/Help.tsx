@@ -18,6 +18,7 @@ const KEYS: [string, [string[], string][]][] = [
     [
       [['↑', '↓', '←', '→'], 'Next stash that way'],
       [['Enter'], 'Open'],
+      [['+', '-'], 'Shorter, longer time (or the wheel)'],
     ],
   ],
   [

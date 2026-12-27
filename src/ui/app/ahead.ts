@@ -1,4 +1,5 @@
 import { api } from '../../api';
+import { askOf, keyOf, spanSetting } from '../map/span';
 import { Content, PageTab, SCREENS, STASH_TABS, TextEditor } from './parts';
 import { parse, type Route } from './route';
 import { startSetting } from './theme';
@@ -18,7 +19,8 @@ function askFor(route: Route): void {
     case 'start': {
       const view = route.view || startSetting.get();
       SCREENS[view].soon();
-      if (view === 'map') askAhead('overview', () => api.getOverview());
+      const span = spanSetting.get();
+      if (view === 'map') askAhead(keyOf(span), askOf(span));
       return;
     }
     case 'stash':

@@ -1,4 +1,5 @@
-import type { ChangedStash, MapSign, Overview, Tie } from '../../../knowledge-types';
+import type { ChangedStash, MapLevels, MapSign, Overview, Tie } from '../../../knowledge-types';
+import { MAP_DAYS } from '../../../map-days';
 import type { Measure } from '../words';
 
 /** An invented store; every letter is about half as wide as it is high. */
@@ -72,5 +73,35 @@ export const overview = (more: Partial<Overview> = {}): Overview => ({
   ],
   loose: { items: ['o1', 'o2', 'o3'].map((id) => leaf(id, `Own ${id}`)), more: 0 },
   tags: [{ tag: 'home', count: 3 }],
+  window: null,
   ...more,
 });
+
+/** The answer with every time in it, made of what `answer` says of each; no days is all time. */
+export function levelsOf(answer: (days?: number) => Overview): MapLevels {
+  const { window: _w, mains: _m, lines: _l, loose: _o, tags: _t, ...store } = answer();
+  const each = store.ready ? [answer(), ...MAP_DAYS.map(answer)] : [];
+  const names: MapLevels['names'] = {};
+  const signs: MapLevels['signs'] = {};
+  for (const { mains, loose } of each) {
+    for (const { id, sign, name } of [
+      ...mains,
+      ...mains.flatMap((it) => it.leaves),
+      ...loose.items,
+    ]) {
+      names[id] = { sign, name };
+    }
+    for (const { id, state, state_by, updated } of mains) signs[id] = { state, state_by, updated };
+  }
+  const levels = each.map(({ window, mains, lines, loose, changed }) => ({
+    window,
+    mains: mains.map(({ id, cell, size, more, ended, leaves }) => ({
+      ...{ id, cell, size, more, ended },
+      leaves: leaves.map((it) => ({ id: it.id, why: it.why })),
+    })),
+    lines,
+    loose: { items: loose.items.map(({ id }) => id), more: loose.more },
+    homes: Object.fromEntries(changed.flatMap((it) => (it.main ? [[it.id, it.main]] : []))),
+  }));
+  return { ...store, names, signs, levels };
+}

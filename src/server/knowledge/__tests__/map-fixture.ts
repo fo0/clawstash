@@ -1,5 +1,6 @@
-import { vi } from 'vitest';
-import type { Tie } from '../../../knowledge-types';
+import crypto from 'node:crypto';
+import { expect, vi } from 'vitest';
+import type { Overview, Tie } from '../../../knowledge-types';
 import { ClawStashDB } from '../../db';
 
 /**
@@ -106,6 +107,31 @@ export class MapFixture {
     }
     return shown;
   }
+}
+
+/** Every running stash is a sign, a leaf, or counted in one `more`. */
+export function countRunning({ mains, loose }: Overview): number {
+  const hanging = mains.map((main) => main.leaves.length + main.more);
+  return mains.length + hanging.reduce((a, b) => a + b, 0) + loose.items.length + loose.more;
+}
+
+/** No stash is named twice. */
+export function expectNoneTwice({ mains, loose }: Overview): void {
+  const named = [...mains, ...mains.flatMap((main) => main.leaves), ...loose.items];
+  expect(new Set(named.map(({ id }) => id)).size).toBe(named.length);
+}
+
+/**
+ * Stashes get the same ids in every run: between equal ones the id decides, so
+ * with real ones a test would see another map each time.
+ */
+export function fixIds(seed = 7): void {
+  const random = randomNumbers(seed);
+  const part = (length: number) =>
+    Array.from({ length }, () => Math.floor(random() * 16).toString(16)).join('');
+  vi.spyOn(crypto, 'randomUUID').mockImplementation(
+    () => `${part(8)}-${part(4)}-4${part(3)}-8${part(3)}-${part(12)}`,
+  );
 }
 
 /** Numbers in [0, 1), the same for the same seed. */
