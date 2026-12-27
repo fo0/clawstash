@@ -4,9 +4,8 @@ import { getBaseUrl } from '../_helpers';
 
 /**
  * Regression test for BACKLOG #120: `x-forwarded-{proto,host}` are comma lists
- * under multi-hop proxy chains. `getBaseUrl` must take only the first
- * (client-most) entry and only when `TRUST_PROXY` is enabled — mirroring
- * `extractClientIp()` / middleware's `isHttpsRequest()`.
+ * behind several proxies. `getBaseUrl` must take one entry, the one of the
+ * outermost proxy that `TRUST_PROXY` declares, and none without it.
  */
 
 // Minimal request stub — `getBaseUrl` only reads `req.headers.get(name)`.
@@ -51,8 +50,8 @@ describe('getBaseUrl', () => {
     expect(getBaseUrl(req)).toBe('https://app.example');
   });
 
-  it('takes only the first entry of a multi-hop forwarded chain', () => {
-    process.env.TRUST_PROXY = 'true';
+  it('takes only the entry of the outermost declared proxy', () => {
+    process.env.TRUST_PROXY = '2';
     const req = fakeRequest({
       'x-forwarded-proto': 'https, http',
       'x-forwarded-host': 'app.example, internal-proxy.example',
@@ -63,8 +62,18 @@ describe('getBaseUrl', () => {
     expect(getBaseUrl(req)).toBe('https://app.example');
   });
 
-  it('trims whitespace around the first forwarded entry', () => {
-    process.env.TRUST_PROXY = '1';
+  it.each(['1', 'true'])('takes the last entry with one declared proxy (%s)', (raw) => {
+    process.env.TRUST_PROXY = raw;
+    const req = fakeRequest({
+      'x-forwarded-proto': 'http, https',
+      'x-forwarded-host': 'other.example, app.example',
+      host: 'real.example',
+    });
+    expect(getBaseUrl(req)).toBe('https://app.example');
+  });
+
+  it('trims whitespace around the forwarded entry', () => {
+    process.env.TRUST_PROXY = '2';
     const req = fakeRequest({
       'x-forwarded-proto': ' https ',
       'x-forwarded-host': ' app.example , next ',

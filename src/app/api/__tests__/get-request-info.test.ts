@@ -67,7 +67,7 @@ describe('getRequestInfo', () => {
     expect(getRequestInfo(fakeRequest({ 'x-forwarded-for': '203.0.113.7' })).ip).toBe(
       '203.0.113.7',
     );
-    expect(getRequestInfo(fakeRequest({ 'x-forwarded-for': `${v6}, 10.0.0.1` })).ip).toBe(v6);
+    expect(getRequestInfo(fakeRequest({ 'x-forwarded-for': `10.0.0.1, ${v6}` })).ip).toBe(v6);
   });
 
   it('cuts an oversized forwarded client address under TRUST_PROXY', () => {

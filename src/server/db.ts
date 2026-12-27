@@ -15,6 +15,7 @@ import { assertDatabaseWritable } from './db-access-check';
 import { INITIAL_SCHEMA_SQL } from './db-schema';
 import { applyPendingMigrations } from './db-migrations';
 import { TokenStore } from './stores/token-store';
+import { LoginDeviceStore } from './stores/login-device-store';
 import { SessionStore } from './stores/session-store';
 import { VersionStore } from './stores/version-store';
 import { SearchStore, tagLikePattern } from './stores/search-store';
@@ -226,6 +227,7 @@ export class ClawStashDB {
   private db: Database.Database;
   private tokens: TokenStore;
   private sessions: SessionStore;
+  readonly loginDevices: LoginDeviceStore;
   private versions: VersionStore;
   private search: SearchStore;
   private list: ListQuery;
@@ -263,6 +265,7 @@ export class ClawStashDB {
     }
     this.tokens = new TokenStore(this.db);
     this.sessions = new SessionStore(this.db);
+    this.loginDevices = new LoginDeviceStore(this.db);
     // VersionStore takes a stash-updater callback for restoreStashVersion
     // (which has to round-trip through updateStash to keep stash_files +
     // FTS sync atomic). Wired here so the store stays DB-only.

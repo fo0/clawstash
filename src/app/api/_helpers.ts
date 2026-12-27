@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/server/singleton';
 import { callerLabel, requireScopeAuth, requireAdminAuth, extractToken } from '@/server/auth';
-import { isTrustedProxy, extractClientIp } from '@/server/auth-rate-limit';
+import { extractClientIp } from '@/server/auth-rate-limit';
 import { isAmbiguousStashIdError } from '@/server/db';
 import type { TokenScope } from '@/server/db';
 import { isLinkError } from '@/server/knowledge/link-store';
 import { BODY_RETRY_AFTER, discardBody, isBodyRefusal, readBody } from '@/server/request-body';
 import type { BodyRefusal } from '@/server/request-body';
+import { forwardedValue } from '@/server/trusted-proxy';
 import { MomentSchema } from '@/server/validation';
 
 // Canonical auth error responses. Centralised so checkScope / checkAdmin
@@ -86,20 +87,13 @@ export function getBaseUrl(req: NextRequest): string {
   // proxy boundary. Spoofed values flow into OpenAPI / MCP spec output (the
   // schema's `servers[].url` and example URLs) and are echoed back to clients
   // — useful for an attacker who wants to seed onboarding/spec text with a
-  // phishing host. Share the `TRUST_PROXY` opt-in with `getClientIp` so the
-  // two surfaces cannot drift.
-  //
-  // Multi-hop proxy chains APPEND to `x-forwarded-*` (e.g. `https, http` or
-  // `client.example, proxy.example`), so the raw header is a comma list, not a
-  // single value. Take only the first (client-most) entry — mirroring
-  // `extractClientIp()` (auth-rate-limit) and middleware's `isHttpsRequest()` —
-  // otherwise the OpenAPI/MCP `servers[].url` would get a malformed proto/host
-  // under `TRUST_PROXY`. Closes BACKLOG #120.
-  const trustProxy = isTrustedProxy();
-  const firstForwarded = (header: string): string | undefined =>
-    (trustProxy && req.headers.get(header)?.split(',')[0]?.trim()) || undefined;
-  const proto = firstForwarded('x-forwarded-proto') || 'http';
-  const host = firstForwarded('x-forwarded-host') || req.headers.get('host') || 'localhost:3000';
+  // phishing host. `forwardedValue` reads them only with `TRUST_PROXY`, and then
+  // the one entry the outermost declared proxy wrote: the raw header is a comma
+  // list behind several proxies (Backlog #120), and its front part is the
+  // client's own text behind a proxy that appends (Backlog #163).
+  const proto = forwardedValue(req, 'x-forwarded-proto') || 'http';
+  const host =
+    forwardedValue(req, 'x-forwarded-host') || req.headers.get('host') || 'localhost:3000';
   return `${proto}://${host}`;
 }
 
@@ -266,8 +260,8 @@ export const MAX_LOGGED_IP_LENGTH = 64;
  * (rate-limit keying) and `getBaseUrl` (OpenAPI/MCP spec). Without a
  * trusted proxy boundary, `x-forwarded-for` is attacker-controlled and a
  * spoofed value would poison the access log (every entry attributable to
- * an attacker-chosen IP). When `TRUST_PROXY` is set, the first XFF entry
- * (original client) is used, then `x-real-ip`; otherwise neither header is
+ * an attacker-chosen IP). When `TRUST_PROXY` is set, the XFF entry of the
+ * outermost declared proxy is used, then `x-real-ip`; otherwise neither header is
  * read — `x-real-ip` is as client-controlled as `x-forwarded-for` — and the
  * IP is undefined rather than a spoofed value.
  *
@@ -277,8 +271,8 @@ export const MAX_LOGGED_IP_LENGTH = 64;
  * import / export. `access_log` is capped by ROW COUNT (`MAX_ACCESS_LOG_ROWS`
  * in `server/db.ts`), which bounds its size only while a row is small — and
  * the caller picks the size of these two columns: a `User-Agent` may fill
- * Node's whole header budget (16 KB by default), and under `TRUST_PROXY` the
- * first `X-Forwarded-For` entry passes through as written. Uncapped, a token
+ * Node's whole header budget (16 KB by default), and an address header that no
+ * proxy replaces passes through as written. Uncapped, a token
  * that holds nothing but `read` (anyone, in open mode) could grow a log sized
  * for about 3 MB to several hundred MB of database file, and have
  * `/api/stashes/:id/access-log` return megabytes per call.

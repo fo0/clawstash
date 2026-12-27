@@ -22,6 +22,8 @@ ADMIN_SESSION_HOURS=24  # Session duration (0 = no expiration)
 4. The session expires after `ADMIN_SESSION_HOURS` hours
 5. Changing `ADMIN_PASSWORD` ends every session that was started with the old password, on all devices — sign in again with the new one
 
+A browser that has logged in before is recognised by a cookie, so that a login limit used up by others does not keep it out ([deployment.md](deployment.md#environment-variables)). The password is needed all the same.
+
 ## API Tokens
 
 API tokens authenticate REST API and MCP requests. Create them in the web GUI.

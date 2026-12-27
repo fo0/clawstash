@@ -221,7 +221,10 @@ Every file in `files[]` carries these fields (create / update accept the first t
 > **`/api/admin/auth` rate limit.** 10 attempts per 15 minutes per client,
 > and 50 per 15 minutes across all clients (`LOGIN_GLOBAL_MAX`, `0` = off);
 > beyond either the answer is `429` with a `Retry-After` header, the correct
-> password included. A successful login clears both counters. With `TRUST_PROXY` on, the
+> password included. A successful login clears both counters (one with the cookie
+> below only its own) and sets the cookie `clawstash_login_device`: a client that
+> sends it back is counted on its own (10 attempts per 15 minutes) and still gets
+> in when the limit across all clients is reached. It is optional and no session. With `TRUST_PROXY` on, the
 > per-client limit also holds for `/api/admin/logout` and for token checks through
 > `/api/tokens/validate` and `/api/admin/session`. Which address
 > counts as "the client" depends on `TRUST_PROXY` — see
