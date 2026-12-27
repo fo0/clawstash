@@ -72,6 +72,10 @@
   inset: -32px 12px 100% 0;
   background: linear-gradient(transparent, var(--t-raise));
 }
+/* A report ends where the foot begins; the gradient would lie over its last lines. */
+.sp-over .sp-view[data-fit='edge'] ~ .sp-foot::after {
+  display: none;
+}
 /* Over the whole width of the window. */
 .sp-over > .sp-band::before {
   inset: -8px -12px -10px;
@@ -93,9 +97,6 @@
 
 .sp-over .sp-view {
   scroll-padding-bottom: var(--sp-cover);
-}
-.sp-over .sp-view[data-mode='roll'] > .sp-strip {
-  padding-bottom: calc(32px + var(--sp-cover));
 }
 .sp-over .sp-list {
   padding-bottom: calc(10px + var(--sp-below, 0px));

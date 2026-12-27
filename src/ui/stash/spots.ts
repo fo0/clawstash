@@ -2,7 +2,7 @@ import { lineElement } from '../content/outline';
 import { EDGE, type Book } from './layout';
 import type { Place } from './place';
 
-/** From a place in a file to its page and back, read off the mounted page. */
+/** From a place in a file to its page and back, read off the mounted files. */
 
 /** What stays visible above a line that was scrolled to. */
 const ABOVE = 48;
@@ -40,13 +40,13 @@ export function pageOf(view: HTMLElement, book: Book, x: number): number {
 }
 
 const ROLLS = "[data-part='long'], [data-part='html'], [data-wide]";
-/** The box that scrolls down around an element, if there is one: in one column the whole view. */
+/** The box that scrolls down around an element, if there is one: a file alone scrolls the whole view. */
 export const rollOf = (el: Element | null | undefined): HTMLElement | null =>
   el?.closest<HTMLElement>("[data-mode='roll']") ?? el?.closest<HTMLElement>(ROLLS) ?? null;
 
-/** Goes to a place and returns its page. */
+/** Goes to a place and returns its page. A file that is not mounted yet is shown once it is. */
 export function show(view: HTMLElement, book: Book, { file, line }: Place): number {
-  const box = fileIn(view, file) ?? view.querySelector<HTMLElement>('[data-file]');
+  const box = fileIn(view, file);
   if (!box) return 0;
   const el = line > 0 ? lineElement(box, line) : null;
   const at = el ? cornerOf(el, line) : null;
@@ -54,10 +54,8 @@ export function show(view: HTMLElement, book: Book, { file, line }: Place): numb
   if (book.mode === 'pages') view.scrollLeft = page * book.turn;
   const roll = rollOf(el ?? box);
   if (roll) {
-    const y = at?.y ?? box.getBoundingClientRect().top;
-    const first = !at && !box.previousElementSibling && !box.parentElement?.previousElementSibling;
-    const down = roll.scrollTop + y - roll.getBoundingClientRect().top - (at ? ABOVE : 0);
-    roll.scrollTop = first ? 0 : down;
+    const down = at ? at.y - roll.getBoundingClientRect().top - ABOVE : -Infinity;
+    roll.scrollTop = Math.max(0, roll.scrollTop + down);
   }
   return page;
 }

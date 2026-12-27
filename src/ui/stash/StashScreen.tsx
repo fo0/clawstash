@@ -15,13 +15,11 @@ import { Head } from './Head';
 import { carryPlace, dropPlace, placeOf } from './place';
 import { OF_FILES, Tabs } from './Tabs';
 import { useAway, useScrolls } from './useAway';
-import { useCue } from './useCue';
 import { archive, fileOf, pageView, titleOf, useStash, wrapLines } from './useStash';
 import './stash.css';
 import './page.css';
 import './band.css';
 import './edges.css';
-import './cue.css';
 
 /** One stash: what it is, what belongs to it, and its files to read. */
 export function StashScreen({ route }: { route: StashRoute }) {
@@ -90,14 +88,11 @@ export function StashScreen({ route }: { route: StashRoute }) {
   const view = pageView.use();
   const wrap = wrapLines.use() === 'true';
   // Source with long lines has a bar at its lower edge too: nothing may lie over that.
-  const scrolls = { page: view === 'single', source: wrap, changes: true };
+  const scrolls = { page: view !== 'split', source: wrap, changes: true };
   const over =
     !!stash && width !== 'phone' && tab in scrolls && scrolls[tab as keyof typeof scrolls];
   useAway(sheet, over, [route.id, tab, route.file, wish, view].join('|'));
   useScrolls(sheet, !!stash);
-  // Before the first scroll the address says it, unless a kept place leads elsewhere.
-  const begun = reading || (tab === 'page' && !placeOf(route)?.file);
-  useCue(sheet, over && begun ? (front?.filename ?? '') : '', wish);
 
   if (!stash) {
     const words = gone

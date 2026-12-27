@@ -135,10 +135,9 @@ export function pack(
 
 /** Space between two columns. */
 export const GAP = 44;
-/** Narrowest column that still reads well at the normal size of text. */
+/** Narrowest column that still reads well. */
 const LEAST = 392;
-const LEAST_LARGE = 345;
-/** Widest line of text; a single column is not wider and stands in the middle. */
+/** Widest line of a text in one column, which stands in the middle. */
 export const WIDEST = 820;
 
 export interface Columns {
@@ -146,12 +145,11 @@ export interface Columns {
   width: number;
 }
 
-/** As many columns as fit side by side, up to `most`. `need` is the width the widest table asks for. */
-export function columnsFor(width: number, need = 0, zoom = 1, most = Infinity): Columns {
-  const least = Math.max(zoom > 1 ? LEAST_LARGE * zoom : LEAST, need * zoom);
-  const across = Math.max(1, Math.min(most, Math.floor((width + GAP) / (least + GAP))));
-  if (across === 1) return { across, width: Math.min(width, Math.max(WIDEST * zoom, need * zoom)) };
-  return { across, width: Math.floor((width - (across - 1) * GAP) / across) };
+/** Two columns where they fit, else one. `need` is the width the widest table asks for. */
+export function columnsFor(width: number, need = 0): Columns {
+  const half = Math.floor((width - GAP) / 2);
+  if (half >= Math.max(LEAST, need)) return { across: 2, width: half };
+  return { across: 1, width: Math.min(width, Math.max(WIDEST, need)) };
 }
 
 /** First column of a sheet over `columns` columns: it never lies across two pages. */

@@ -181,7 +181,9 @@
 }
 .in .mermaid-viewer {
   position: relative;
-  max-height: 70vh;
+  /* A drawing alone on a page is as high as that page. */
+  height: var(--in-draw-h, auto);
+  max-height: var(--in-draw-h, 70vh);
   border-radius: var(--t-r);
   background: var(--t-raise);
   overflow: hidden;
@@ -250,11 +252,12 @@
 }
 .in .mermaid-viewer-fullscreen {
   flex: 1;
+  height: auto;
   max-height: none;
 }
 @container app (max-width: 700px) {
   .in .mermaid-viewer:not(.mermaid-viewer-fullscreen) {
-    max-height: 60vh;
+    max-height: var(--in-draw-h, 60vh);
   }
   .in .mermaid-toolbar .btn {
     min-width: 38px;

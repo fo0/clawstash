@@ -5,9 +5,9 @@ import { buildHtmlPreview } from '../../utils/html-preview';
 import { patternsOf } from '../shared/words';
 import { hitsIn, HIT_CLASS } from './marks';
 
-/** What a page without a look of its own is laid out with. */
+/** What a page without a look of its own is laid out with. It is as wide as its place. */
 const PAPER =
-  'body{background:#fbfaf8;color:#1b1a18;font:15px/1.6 system-ui,sans-serif;padding:26px 30px;margin:0;max-width:860px;box-sizing:border-box;overflow-wrap:break-word}' +
+  'body{background:#fbfaf8;color:#1b1a18;font:15px/1.6 system-ui,sans-serif;padding:26px 30px;margin:0;box-sizing:border-box;overflow-wrap:break-word}' +
   'body>:first-child{margin-top:0}h1{font-size:26px;line-height:1.2}h2{font-size:18px}h3{font-size:15px}' +
   'a{color:inherit}img,video,svg,canvas{max-width:100%;height:auto}' +
   'code{background:#efede8;border-radius:4px;padding:.12em .38em}pre{background:#efede8;border-radius:6px;padding:12px 14px;overflow-x:auto}pre code{padding:0}' +

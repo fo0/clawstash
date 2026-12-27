@@ -146,6 +146,9 @@ const ON_OFF = ['true', 'false'] as const;
 /** Break long lines of code. */
 export const wrapLines = setting('clawstash-wrap-lines', ON_OFF);
 export const lineNumbers = setting('clawstash-line-numbers', ON_OFF);
-/** The tab Page: one column that scrolls, two side by side, or as many as fit window and text. */
-export const pageView = setting('clawstash-page-view', ['single', 'split', 'auto']);
+/**
+ * The tab Page: one file that scrolls, as wide as suits it, in a narrow column or
+ * over the whole width, or all files on pages of two columns.
+ */
+export const pageView = setting('clawstash_page_view', ['auto', 'single', 'full', 'split']);
 export type PageView = ReturnType<typeof pageView.get>;
