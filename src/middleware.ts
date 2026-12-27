@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { CACHE_CONTROL_API, CORS_HEADERS, SECURITY_HEADERS } from './server/response-headers';
+import { isHttpsRequest } from './server/trusted-proxy';
 
 // ---------------------------------------------------------------------------
 // Rate limiting for /api/admin/auth and /api/tokens/validate has moved to
@@ -20,10 +21,8 @@ import { CACHE_CONTROL_API, CORS_HEADERS, SECURITY_HEADERS } from './server/resp
 // has seen the header once. ClawStash is documented/designed for plain-HTTP
 // LAN deployments (Docker serves http://host:3000), so emitting HSTS
 // unconditionally would lock those browsers out of legitimate plain-HTTP
-// access for `max-age`. It is therefore sent ONLY when the request
-// demonstrably arrived over HTTPS — either terminated by this server
-// directly, or behind a trusted TLS-terminating reverse proxy
-// (`TRUST_PROXY=1` + `x-forwarded-proto: https`). Browsers ignore HSTS
+// access for `max-age`. It is therefore sent ONLY for a request that came over
+// HTTPS (`isHttpsRequest`, server/trusted-proxy.ts). Browsers ignore HSTS
 // received over plain HTTP anyway, so the gate costs nothing.
 const STRICT_TRANSPORT_SECURITY = 'max-age=31536000'; // 1 year
 
@@ -39,19 +38,6 @@ const STRICT_TRANSPORT_SECURITY = 'max-age=31536000'; // 1 year
 // agents (and the tokens they send) at an attacker's host. Mark them
 // non-storable so the whole self-description surface is treated alike.
 const NO_STORE_PATHS = new Set(['/llms.txt']);
-
-function isHttpsRequest(req: NextRequest): boolean {
-  if (req.nextUrl.protocol === 'https:') return true;
-  // Mirrors isTrustedProxy() in src/server/auth-rate-limit.ts. That module
-  // is Node-runtime-only (module-scope cleanup timer + node:crypto), so the
-  // two-value check is inlined here instead of imported into the Edge
-  // runtime — keep the condition in sync with isTrustedProxy().
-  const trustProxy = process.env.TRUST_PROXY === '1' || process.env.TRUST_PROXY === 'true';
-  if (!trustProxy) return false;
-  // First (client-most) value wins in multi-hop chains; case-insensitive
-  // because header values are proxy-controlled ('https' vs 'HTTPS').
-  return req.headers.get('x-forwarded-proto')?.split(',')[0].trim().toLowerCase() === 'https';
-}
 
 // ---------------------------------------------------------------------------
 // Middleware

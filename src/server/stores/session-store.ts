@@ -24,9 +24,10 @@ import { hashToken } from './_token-hash';
 /**
  * Fixed, app-specific salt of the password derivation below. Not a secret and
  * deliberately not per-install: the derived value never reaches the database
- * (it is only the HMAC message), so the salt's one job is domain separation.
- * Changing it — or the scrypt parameters — invalidates every issued session;
- * bump the `v1` if that is ever intended.
+ * (it is only ever an HMAC key), so the salt's one job is domain separation.
+ * Changing it — or the scrypt parameters — invalidates every issued session
+ * and every login device mark (`LoginDeviceStore`); bump the `v1` if that is
+ * ever intended.
  */
 const BINDING_SALT = 'clawstash:session-binding:v1';
 
@@ -34,14 +35,18 @@ const BINDING_SALT = 'clawstash:session-binding:v1';
  * scrypt of the admin password, memoised per process. Every authenticated
  * admin request needs it and scrypt takes tens of milliseconds by design, so
  * it is computed once per password value. Only the configured
- * `ADMIN_PASSWORD` ever gets here (a login attempt is compared before a
- * session is created), so the cache holds one entry in practice; the cap is
- * there so a password changed many times in a long-lived process cannot grow it.
+ * `ADMIN_PASSWORD` ever gets here (the login route passes that one, never the
+ * one typed in), so the cache holds one entry in practice; the cap is there so
+ * a password changed many times in a long-lived process cannot grow it.
  */
 const BINDING_KEY_CACHE_MAX = 8;
 const bindingKeys = new Map<string, Buffer>();
 
-function bindingKeyFor(password: string): Buffer {
+/**
+ * Shared by session bindings and login device marks; any other use needs a
+ * prefix of its own in the signed text.
+ */
+export function bindingKeyFor(password: string): Buffer {
   let key = bindingKeys.get(password);
   if (!key) {
     key = crypto.scryptSync(password, BINDING_SALT, 32);

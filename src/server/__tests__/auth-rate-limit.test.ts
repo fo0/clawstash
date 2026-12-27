@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NextRequest } from 'next/server';
 import {
   DEFAULT_LOGIN_GLOBAL_MAX,
+  MAX_BUCKETS_PER_SCOPE,
   RATE_LIMIT_MAX,
   RATE_LIMIT_WINDOW_MS,
   checkAndRecordAuthAttempt,
@@ -70,8 +71,8 @@ describe('auth rate limit', () => {
       expect(extractClientIp(req)).toBeUndefined();
     });
 
-    it('reads the first x-forwarded-for entry under TRUST_PROXY', () => {
-      process.env.TRUST_PROXY = '1';
+    it('reads the x-forwarded-for entry of the outermost declared proxy', () => {
+      process.env.TRUST_PROXY = '2';
       const req = fakeRequest({
         'x-forwarded-for': '203.0.113.8, 10.0.0.1',
         'x-real-ip': '203.0.113.7',
@@ -83,6 +84,47 @@ describe('auth rate limit', () => {
       process.env.TRUST_PROXY = 'true';
       expect(extractClientIp(fakeRequest({ 'x-real-ip': '203.0.113.7' }))).toBe('203.0.113.7');
     });
+  });
+
+  describe('TRUST_PROXY as a number of proxies', () => {
+    const chain = { 'x-forwarded-for': '192.0.2.1, 203.0.113.8, 198.51.100.4' };
+
+    it.each([
+      ['1', '198.51.100.4'],
+      ['true', '198.51.100.4'],
+      ['2', '203.0.113.8'],
+      ['3', '192.0.2.1'],
+    ])('%s counts the entries from the right', (hops, expected) => {
+      process.env.TRUST_PROXY = hops;
+      expect(extractClientIp(fakeRequest(chain))).toBe(expected);
+    });
+
+    it('takes the first entry of a list shorter than the number of proxies', () => {
+      process.env.TRUST_PROXY = '3';
+      const req = fakeRequest({ 'x-forwarded-for': '203.0.113.8, 198.51.100.4' });
+      expect(extractClientIp(req)).toBe('203.0.113.8');
+    });
+
+    it.each(['0', '-1', '1.5', ' 1', 'yes', 'TRUE', '100', '10.0.0.1'])(
+      'reads no forwarded header for %s',
+      (raw) => {
+        process.env.TRUST_PROXY = raw;
+        expect(extractClientIp(fakeRequest(chain))).toBeUndefined();
+      },
+    );
+
+    it.each(['login', 'token-validate', 'logout'] as const)(
+      'keeps a client in one %s bucket whatever stands before the counted entry',
+      (scope) => {
+        process.env.TRUST_PROXY = '1';
+        const from = (first: string) =>
+          getClientIp(fakeRequest({ 'x-forwarded-for': `${first}, 198.51.100.4` }), scope);
+        for (let i = 0; i < RATE_LIMIT_MAX; i++) {
+          expect(checkAndRecordAuthAttempt(scope, from(`203.0.113.${i}`)).allowed).toBe(true);
+        }
+        expect(checkAndRecordAuthAttempt(scope, from('203.0.113.99')).allowed).toBe(false);
+      },
+    );
   });
 
   describe('getClientIp without TRUST_PROXY', () => {
@@ -115,12 +157,10 @@ describe('auth rate limit', () => {
       );
     });
 
-    it('gives a per-request key when no valid peer address is present', () => {
-      const none = getClientIp(fakeRequest({}), 'login');
-      const junk = getClientIp(fakeRequest({ 'x-forwarded-for': 'x'.repeat(4000) }), 'login');
-      expect(none).toMatch(/^anon-[0-9a-f]{16}$/);
-      expect(junk).toMatch(/^anon-[0-9a-f]{16}$/);
-      expect(none).not.toBe(junk);
+    it('names no client when no valid peer address is present', () => {
+      expect(getClientIp(fakeRequest({}), 'login')).toBeUndefined();
+      const junk = fakeRequest({ 'x-forwarded-for': 'x'.repeat(4000) });
+      expect(getClientIp(junk, 'login')).toBeUndefined();
     });
   });
 
@@ -133,10 +173,10 @@ describe('auth rate limit', () => {
       'never shares a %s bucket on an unvouched peer address',
       (scope) => {
         const req = fakeRequest({ 'x-forwarded-for': '198.51.100.4', 'x-real-ip': '198.51.100.4' });
-        const a = getClientIp(req, scope);
-        const b = getClientIp(req, scope);
-        expect(a).toMatch(/^anon-[0-9a-f]{16}$/);
-        expect(b).not.toBe(a);
+        expect(getClientIp(req, scope)).toBeUndefined();
+        for (let i = 0; i < RATE_LIMIT_MAX * 2; i++) {
+          expect(checkAndRecordAuthAttempt(scope, undefined).allowed).toBe(true);
+        }
       },
     );
 
@@ -144,7 +184,7 @@ describe('auth rate limit', () => {
       'keys %s by the client the trusted proxy reports',
       (scope) => {
         process.env.TRUST_PROXY = '1';
-        const req = fakeRequest({ 'x-forwarded-for': '203.0.113.8, 10.0.0.1' });
+        const req = fakeRequest({ 'x-forwarded-for': '203.0.113.8' });
         expect(getClientIp(req, scope)).toBe('203.0.113.8');
       },
     );
@@ -192,8 +232,8 @@ describe('auth rate limit', () => {
       expect(blocked.retryAfter).toBe(RATE_LIMIT_WINDOW_MS / 1000);
     });
 
-    it('stops a client that rotates the first entry behind an appending trusted proxy', () => {
-      process.env.TRUST_PROXY = '1';
+    it('holds for clients the declared proxies report under many addresses', () => {
+      process.env.TRUST_PROXY = '2';
       for (let i = 0; i < LOGIN_GLOBAL_MAX; i++) {
         attempt({ 'x-forwarded-for': `203.0.113.${i}, 198.51.100.4` });
       }
@@ -262,6 +302,78 @@ describe('auth rate limit', () => {
       expect(line).toContain('[security] Login ceiling');
       // The operator reading the log has to learn which switch this is.
       expect(line).toContain(`LOGIN_GLOBAL_MAX (currently ${LOGIN_GLOBAL_MAX}, 0 = off)`);
+    });
+  });
+
+  describe('login-device', () => {
+    it('has its own limit, which a reached ceiling does not touch', () => {
+      for (let i = 0; i <= LOGIN_GLOBAL_MAX; i++) attempt({ 'x-forwarded-for': `203.0.113.${i}` });
+      for (let i = 0; i < RATE_LIMIT_MAX; i++) {
+        expect(checkAndRecordAuthAttempt('login-device', 'a').allowed).toBe(true);
+      }
+      expect(checkAndRecordAuthAttempt('login-device', 'a').allowed).toBe(false);
+      expect(checkAndRecordAuthAttempt('login-device', 'b').allowed).toBe(true);
+    });
+
+    it('leaves a reached ceiling in place after a successful login', () => {
+      for (let i = 0; i < LOGIN_GLOBAL_MAX; i++) attempt({ 'x-forwarded-for': `203.0.113.${i}` });
+      checkAndRecordAuthAttempt('login-device', 'a');
+      resetAuthAttempts('login-device', 'a');
+      expect(attempt({ 'x-forwarded-for': '198.51.100.4' }).allowed).toBe(false);
+    });
+  });
+
+  describe('memory', () => {
+    /** Everything the limiter holds, however it is laid out. */
+    const held = (): number => {
+      const count = (value: unknown): number =>
+        value instanceof Map
+          ? [...value.values()].reduce((sum: number, v) => sum + Math.max(1, count(v)), 0)
+          : 0;
+      const { __clawstashAuthRateLimit: state } = globalThis as unknown as {
+        __clawstashAuthRateLimit: Record<string, unknown>;
+      };
+      return Object.values(state).reduce((sum: number, v) => sum + count(v), 0);
+    };
+
+    it('keeps nothing for a request without a client address', () => {
+      const before = held();
+      for (let i = 0; i < 100; i++) {
+        checkAndRecordAuthAttempt('logout', getClientIp(fakeRequest({}), 'logout'));
+      }
+      expect(held()).toBe(before);
+    });
+
+    it('stays bounded, whatever the number of clients', () => {
+      process.env.LOGIN_GLOBAL_MAX = '3';
+      for (let i = 0; i < 3; i++) attempt({ 'x-forwarded-for': `203.0.113.${i}` });
+      for (let i = 0; i < RATE_LIMIT_MAX; i++) checkAndRecordAuthAttempt('logout', 'busy');
+
+      const before = held();
+      for (let i = 0; i < MAX_BUCKETS_PER_SCOPE + 500; i++) {
+        checkAndRecordAuthAttempt('token-validate', `client-${i}`);
+      }
+      expect(held() - before).toBeLessThanOrEqual(MAX_BUCKETS_PER_SCOPE);
+
+      // The last ones are still counted, and so are the other scopes and the ceiling.
+      const last = `client-${MAX_BUCKETS_PER_SCOPE + 499}`;
+      for (let i = 1; i < RATE_LIMIT_MAX; i++) checkAndRecordAuthAttempt('token-validate', last);
+      expect(checkAndRecordAuthAttempt('token-validate', last).allowed).toBe(false);
+      expect(checkAndRecordAuthAttempt('logout', 'busy').allowed).toBe(false);
+      expect(attempt({ 'x-forwarded-for': '198.51.100.4' }).allowed).toBe(false);
+    });
+
+    it('drops the oldest client first', () => {
+      const ask = (client: string) => checkAndRecordAuthAttempt('token-validate', client).allowed;
+      for (let i = 0; i < RATE_LIMIT_MAX; i++) expect(ask('first')).toBe(true);
+
+      // Together with these the scope is full, and `first` is still in it.
+      for (let i = 1; i < MAX_BUCKETS_PER_SCOPE; i++) ask(`other-${i}`);
+      expect(ask('first')).toBe(false);
+
+      // One more client, and the oldest makes room.
+      ask('one more');
+      expect(ask('first')).toBe(true);
     });
   });
 

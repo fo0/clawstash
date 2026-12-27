@@ -15,17 +15,15 @@ import {
   MAX_FILE_CONTENT_LENGTH,
   MAX_FILENAME_LENGTH,
   MAX_FILES,
-  MAX_METADATA_DEPTH,
-  MAX_METADATA_KEYS,
   MAX_NAME_LENGTH,
   MAX_TAG_LENGTH,
   MAX_TAGS,
-  maxObjectDepth,
   hasUniqueFilenames,
   isValidFilename,
   DUPLICATE_FILENAME_MESSAGE,
   FileEncodingSchema,
   LinksSchema,
+  MetadataSchema,
   refineFileEncoding,
   StateSchema,
 } from './validation';
@@ -73,23 +71,6 @@ export const FileInputSchema = z
 // Reject empty-string tags so MCP callers cannot silently push blank pills
 // (mirrors the REST `TagsSchema` constraint in src/server/validation.ts).
 const McpTagsSchema = z.array(z.string().min(1).max(MAX_TAG_LENGTH)).max(MAX_TAGS);
-// Reject arrays explicitly — `safeParseMetadata` discards them on read.
-// `z.record` refuses arrays itself; the refinement keeps the rule explicit.
-// Depth cap mirrors the REST `MetadataSchema` (see validation.ts). Both
-// surfaces must agree, otherwise MCP and REST would diverge on payload
-// shape and clients could route deeply-nested metadata through whichever
-// boundary is more permissive. Closes BACKLOG #27.
-const McpMetadataSchema = z
-  .record(z.string(), z.unknown())
-  .refine((val) => !Array.isArray(val), {
-    message: 'Metadata must be an object, not an array',
-  })
-  .refine((val) => Object.keys(val).length <= MAX_METADATA_KEYS, {
-    message: `Metadata cannot have more than ${MAX_METADATA_KEYS} keys`,
-  })
-  .refine((val) => maxObjectDepth(val) <= MAX_METADATA_DEPTH, {
-    message: `Metadata nesting cannot exceed ${MAX_METADATA_DEPTH} levels`,
-  });
 
 /** The one wording for every tool that takes a stash ID (resolved in mcp-server.ts). */
 const StashIdSchema = z.string().describe('Full or short ID (8+ characters)');
@@ -250,7 +231,7 @@ Then read what you need with read_stash_file. include_content=true gives all tex
         .refine(hasUniqueFilenames, DUPLICATE_FILENAME_MESSAGE),
       tags: McpTagsSchema.optional().describe('2-6; reuse existing ones (list_tags)'),
       links: LinksSchema.optional().describe(LINKS_TEXT),
-      metadata: McpMetadataSchema.optional().describe(
+      metadata: MetadataSchema.optional().describe(
         'Structured facts, e.g. {"project": "auth-service"}',
       ),
     }),
@@ -283,7 +264,7 @@ Then read what you need with read_stash_file. include_content=true gives all tex
         .describe('Replaces ALL files'),
       tags: McpTagsSchema.optional().describe('Replaces all tags'),
       links: LinksSchema.optional().describe(`${LINKS_TEXT} read_stash shows the present set.`),
-      metadata: McpMetadataSchema.optional().describe('Replaces the whole object'),
+      metadata: MetadataSchema.optional().describe('Replaces the whole object'),
     }),
     returns:
       'As create_stash with the new version, related at most 3. For state or links alone: { id, version, name?, saved: true | unchanged: true, related? } — related after links',

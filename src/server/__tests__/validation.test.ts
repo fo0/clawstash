@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { z } from 'zod';
 import { TOOL_DEFS, getToolDef } from '../tool-defs';
 import {
@@ -11,6 +11,7 @@ import {
   ImportStashVersionRowSchema,
   ImportStashVersionFileRowSchema,
   MAX_METADATA_DEPTH,
+  MAX_METADATA_KEYS,
   MAX_RECORD_ID_LENGTH,
   MAX_TOKEN_SCOPES,
   MAX_TOKEN_EXPIRY_DAYS,
@@ -405,5 +406,43 @@ describe('CreateTokenSchema expiresInDays (#819)', () => {
     if (!parsed.success) {
       expect(formatZodError(parsed.error)).toMatch(/^expiresInDays: /);
     }
+  });
+});
+
+describe('metadata key limit', () => {
+  const keys = (n: number, seen: () => void = () => {}) =>
+    new Proxy(Object.fromEntries(Array.from({ length: n }, (_, i) => [`k${i}`, i])), {
+      get: (target, key) => {
+        if (typeof key === 'string' && /^k\d/.test(key)) seen();
+        return Reflect.get(target, key);
+      },
+    });
+  const files = [{ filename: 'a.md', content: '' }];
+  const schemas = [
+    ['REST create', (metadata: unknown) => CreateStashSchema.safeParse({ files, metadata })],
+    ['REST update', (metadata: unknown) => UpdateStashSchema.safeParse({ metadata })],
+    [
+      'MCP create_stash',
+      (metadata: unknown) =>
+        getToolDef('create_stash').schema.safeParse({ name: 'n', state: 's', files, metadata }),
+    ],
+    [
+      'MCP update_stash',
+      (metadata: unknown) =>
+        getToolDef('update_stash').schema.safeParse({ id: 'abcdefgh', metadata }),
+    ],
+  ] as const;
+
+  it.each(schemas)('%s takes as many keys as allowed', (_name, parse) => {
+    expect(parse(keys(MAX_METADATA_KEYS)).error?.issues).toBeUndefined();
+  });
+
+  it.each(schemas)('%s refuses more with one issue, before reading a value', (_name, parse) => {
+    const read = vi.fn();
+    const parsed = parse(keys(MAX_METADATA_KEYS + 1, read));
+    expect(parsed.error?.issues.map((i) => [i.path, i.message])).toEqual([
+      [['metadata'], `Metadata cannot have more than ${MAX_METADATA_KEYS} keys`],
+    ]);
+    expect(read).not.toHaveBeenCalled();
   });
 });
