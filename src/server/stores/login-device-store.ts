@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3';
 import crypto from 'crypto';
-import { sessionPasswordBinding } from './session-store';
+import { bindingKeyFor } from './session-store';
 
 /** `app_settings` key: random secret of this installation that signs device marks. */
 const SECRET_KEY = 'login_device_secret';
@@ -19,7 +19,7 @@ const MARK = /^([0-9a-f]{32})\.(\d{13,15})\.([0-9a-f]{64})$/;
  * session, opens no route and does not replace the password.
  *
  * It is only handed out after a correct login, and it ends with the password
- * it was issued under (`sessionPasswordBinding`), so nobody who lost access
+ * it was issued under (`bindingKeyFor`), so nobody who lost access
  * keeps extra attempts. The secret goes into the signed text to keep a mark on
  * its own from saying anything about the password; whoever holds a mark and a
  * copy of the database pays a full scrypt per guess, as with a session.
@@ -50,6 +50,12 @@ export class LoginDeviceStore {
   private sign(id: string, expires: string, password: string): string {
     const row = this.db.prepare('SELECT value FROM app_settings WHERE key = ?').get(SECRET_KEY) as
       { value: string } | undefined;
-    return row ? sessionPasswordBinding(`device:${row.value}:${id}:${expires}`, password) : '';
+    if (!row) return '';
+    // Session bindings use the same key over a raw token, which starts with
+    // `csa_`; `device:` keeps the two apart.
+    return crypto
+      .createHmac('sha256', bindingKeyFor(password))
+      .update(`device:${row.value}:${id}:${expires}`)
+      .digest('hex');
   }
 }
