@@ -90,7 +90,7 @@ After push on a feature branch the follow-ups are `/pr`, then `/ci` — named in
 ### 9. Close related GitHub issue (if applicable)
 
 - **Any branch but the default** (`gh repo view --json defaultBranchRef`; `develop` included) — leave the issue open: a PR into the default branch closes it on merge through `Closes #n`, into another base `/pr merge` closes it (`agent_docs/autonomy.md → Issue-based work`).
-- **Default branch, step 7 pushed** — the work landed without a PR: comment on the issue in **English** with a short summary of what was delivered, then close it. Left uncommitted (step 6) → the issue stays open and goes into `Next:`.
+- **Default branch, step 7 pushed** — the work landed without a PR: comment on the issue in **English** with a short summary of what was delivered, then close it. Left uncommitted (step 6) or unpushed (step 7) → the issue stays open and goes into `Next:`.
 
 ### 10. Report
 

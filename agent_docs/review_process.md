@@ -67,6 +67,14 @@ Apps in this workspace are built and verified by AI agents end-to-end. Tests mus
 
 External boundaries (HTTP, DB, queue, LLM, payment, mail) -> always mock or use ephemeral in-memory fakes. Real-service smoke/E2E tests only on explicit user request, never as default automated check. If a planned test would hit a paid or production resource, replace it with a mocked equivalent or move it to a manual checklist.
 
+**Tests grow by cases, not by files** (owner's rule):
+
+- **Look first.** The test that already covers the unit gets the new case: a row in its table, an assertion where the setup is the same. A new test file is for a unit that has none; a unit is a source file, not a single function.
+- **One level per behavior** -- the cheapest one that fails when the behavior breaks, never the same assertion again one level up.
+- **No mock of this repo's own modules.** The fake sits at the external boundary behind them; where no seam lets it in, the change adds the smallest one. A test file that already mocks one keeps that mock: the new case goes in there and adds no further one.
+
+They bind the tests a change adds or edits. Existing tests are not rewritten on the side.
+
 ## Review Scope
 
 ### Default: Diff-based review
@@ -111,7 +119,7 @@ Eight categories, fixed numbering -- the report table indexes into them, so the 
 
 | #   | Category                          | Scope -- where this category starts and stops                                                                                                                                  |
 | --- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 6   | **Code Smells**                   | Structure that will cost the next change: duplication, dead weight, oversized units, coupling                                                                                  |
+| 6   | **Code Smells**                   | Structure that will cost the next change: duplication, dead weight, oversized units, coupling. New code in an oversized file is _Growth_ below: fixed now, never deferred      |
 | 7   | **Performance**                   | Cost that scales the wrong way -- per-item work that should be batched, repeated work that should be cached, unbounded growth. Measured or clearly reasoned, never speculative |
 | 8   | **Readability & Maintainability** | Whether the next agent can follow it: naming, organization, and comments where the _why_ is not in the code                                                                    |
 
@@ -168,26 +176,30 @@ Summary: X categories checked | Y fixed | Z deferred -> Backlog | N dropped at t
 | P1 findings | Fix by default. Defer only if effort is clearly disproportionate -- document reasoning in Backlog |
 | P2 findings | Fix if trivial (<5 min). Otherwise defer to Backlog                                               |
 
+Every backlog entry follows `agent_docs/backlog_process.md`. In a public repo an open security hole gets none (its _Rules_ 10): it goes into the review's return and to the user in the chat, and the _Commit Gate_ counts that as logged.
+
 A fix that grows into restructuring is a refactoring -- `agent_docs/refactoring_guidelines.md` says when one happens and how.
 
 ## Regression & Complexity QA
 
 After all review fixes are applied, re-read the full implementation one more time:
 
-| Check                      | What to look for                                                                                                                                                              |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Regressions**            | Did a fix break existing behavior? Changed return values, removed fallbacks, altered control flow?                                                                            |
-| **Unnecessary complexity** | Did the implementation add indirection or branching that isn't needed?                                                                                                        |
-| **Consistency**            | Do the changes fit the surrounding code only where it keeps the documented rules and the owner's latest request? A pattern that breaks them is a finding, never one to match. |
+| Check                      | What to look for                                                                                                                                                                                                                                                                    |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Regressions**            | Did a fix break existing behavior? Changed return values, removed fallbacks, altered control flow?                                                                                                                                                                                  |
+| **Unnecessary complexity** | Did the implementation add indirection or branching that isn't needed?                                                                                                                                                                                                              |
+| **Consistency**            | Do the changes fit the surrounding code only where it keeps the documented rules and the owner's latest request? A pattern that breaks them is a finding, never one to match.                                                                                                       |
+| **Growth**                 | Did the diff put new code into a file that is now past `Max file length`, a new test beside one that covers the unit, or a new mock of an own module? Fixed in this change, never a backlog entry (`agent_docs/refactoring_guidelines.md -> Growth`, _Test execution constraints_). |
 
 Rules:
 
 - Re-read every changed file again (not from memory).
 - If this pass finds issues, fix them and re-run automated checks. Do NOT loop more than once.
+- A _Growth_ find in code that is already committed: move the new code into a file of its own in one more commit, re-run the checks and re-read that move. Nothing else is reopened.
 
 ## UI Review (only when UI code changed)
 
-**The owner's rules first.** Where `.claude/skills/ui-mockup/SKILL.md` exists, its _UI rules_ are the house decisions every changed screen is checked against, one rule at a time; a violation is at least P1, and so is a doc the change contradicts without correcting it, or an Accepted ADR it contradicts that no owner request in chat superseded -- the fix keeps the ADR and proposes the superseding one (`agent_docs/adr_template.md -> Lifecycle`). This repo's written UI conventions -- global CSS custom properties, BEM-like class naming, the breakpoints -- live in `agent_docs/coding-conventions.md` and are checked like any documented rule. **Then two axes, in this order:** **accessibility**, which adds no visible prose -- the detail goes into accessible names and tooltips, visible text never grows for it -- then **responsiveness**. Apply current standards for both; findings take the severity the definitions above give them (an unreachable control is a bug, not a nit). An existing screen is precedent only where it keeps the house rules; one that breaks them is a finding, never a pattern to match.
+**The owner's rules first.** Where `.claude/skills/ui-mockup/SKILL.md` exists, its _UI rules_ are the house decisions every changed screen is checked against, one rule at a time; a violation is at least P1, and so is a doc the change contradicts without correcting it, or an Accepted ADR it contradicts that no owner request in chat superseded -- the fix keeps the ADR and proposes the superseding one (`agent_docs/adr_template.md -> Lifecycle`). This repo's written UI conventions -- colour tokens, class names with the prefix of their screen, the width steps of the app -- live in `agent_docs/coding-conventions.md` and are checked like any documented rule. **Then two axes, in this order:** **accessibility**, which adds no visible prose -- the detail goes into accessible names and tooltips, visible text never grows for it -- then **responsiveness**. Apply current standards for both; findings take the severity the definitions above give them (an unreachable control is a bug, not a nit). An existing screen is precedent only where it keeps the house rules; one that breaks them is a finding, never a pattern to match.
 
 Browser-level verification of a nontrivial UI change is its own step: `.claude/skills/verify/SKILL.md`.
 
@@ -237,4 +249,4 @@ Only commit when:
 
 Exception: a package commit in orchestrator mode needs only its scoped checks green; the rest of this list runs at its milestone, before anything of it goes into a push that runs CI other than a stop's (`.claude/skills/orca/SKILL.md`, contracts 11 and 13).
 
-<!-- Generated by claude-code-optimizer v1.107.1 -->
+<!-- Generated by claude-code-optimizer v1.111.0 -->

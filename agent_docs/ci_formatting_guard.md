@@ -1,7 +1,7 @@
 # CI Formatting Guard -- auto-format staged files on commit
 
 **Status: not installed.** This file is the decision record plus the ClawStash-specific traps, so that whoever installs
-the guard does not rediscover them. The CLAUDE.md pointer under _Git Conventions_ marks it optional for the same reason.
+the guard does not rediscover them. The CLAUDE.md pointer under _Git Conventions_ says "not installed" as well.
 
 ## Problem
 
