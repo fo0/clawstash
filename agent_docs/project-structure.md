@@ -163,7 +163,8 @@ clawstash/
 │   │   ├── auth.ts             # Auth utility (token extraction, validation, scope checking)
 │   │   ├── request-body.ts     # Reads a request body within its limit (JSON, import, MCP)
 │   │   ├── response-headers.ts # Headers of every answer, for middleware.ts and next.config.ts
-│   │   ├── auth-rate-limit.ts  # In-memory per-IP rate limiter (login, token-validate, session)
+│   │   ├── auth-rate-limit.ts  # In-memory per-client rate limiter (login, token-validate, session)
+│   │   ├── trusted-proxy.ts    # Which `X-Forwarded-*` entry counts (`TRUST_PROXY`), for routes and middleware.ts
 │   │   ├── log-sanitize.ts     # Strip control/bidi chars from request-derived values (IP, UA) before logging
 │   │   ├── detect-language.ts  # Filename → language tag (server persistence)
 │   │   ├── file-encoding.ts    # Per-file encoding + attachment rules (base64 check, decoded size, raw content types)
@@ -196,6 +197,7 @@ clawstash/
 │   │   │   ├── _token-hash.ts  # Shared token hashing helper
 │   │   │   ├── backup-store.ts # BackupStore: backup settings, sync state, log persistence
 │   │   │   ├── list-query.ts   # List with filters, orders and cursor (`findStashes`)
+│   │   │   ├── login-device-store.ts # Signed mark of a browser that has logged in before
 │   │   │   ├── search-store.ts # SearchStore: FTS5 full-text search operations
 │   │   │   ├── session-store.ts # Admin session CRUD
 │   │   │   ├── store-hints.ts  # What could be tidied: ended by name, similar tags

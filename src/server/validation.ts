@@ -220,17 +220,28 @@ const TagsSchema = z
 // payloads that bloat JSON-encoding cost and force downstream consumers
 // (frontend metadata editor, exports, version diffs) to walk arbitrarily
 // deep trees. Closes BACKLOG #27.
-const MetadataSchema = z
-  .record(z.string(), z.unknown())
-  .refine((val) => !Array.isArray(val), {
-    message: 'Metadata must be an object, not an array',
-  })
-  .refine((val) => Object.keys(val).length <= MAX_METADATA_KEYS, {
-    message: `Metadata cannot have more than ${MAX_METADATA_KEYS} keys`,
-  })
-  .refine((val) => maxObjectDepth(val) <= MAX_METADATA_DEPTH, {
-    message: `Metadata nesting cannot exceed ${MAX_METADATA_DEPTH} levels`,
-  });
+//
+// The number of keys is checked before `z.record` walks them: the record costs
+// time and memory per key, and a refinement on it only runs afterwards.
+//
+// Exported: the MCP tool schemas (tool-defs.ts) take the same one.
+export const MetadataSchema = z.preprocess(
+  (val, ctx) => {
+    // `z.record` refuses everything else at once.
+    if (!val || typeof val !== 'object' || Array.isArray(val)) return val;
+    if (Object.keys(val).length <= MAX_METADATA_KEYS) return val;
+    ctx.addIssue(`Metadata cannot have more than ${MAX_METADATA_KEYS} keys`);
+    return z.NEVER;
+  },
+  z
+    .record(z.string(), z.unknown())
+    .refine((val) => !Array.isArray(val), {
+      message: 'Metadata must be an object, not an array',
+    })
+    .refine((val) => maxObjectDepth(val) <= MAX_METADATA_DEPTH, {
+      message: `Metadata nesting cannot exceed ${MAX_METADATA_DEPTH} levels`,
+    }),
+);
 
 // --- State and links (#860) ---
 // Exported: the MCP tool schemas (tool-defs.ts) take the same ones.
