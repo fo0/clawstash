@@ -53,6 +53,24 @@ describe('the overview on the map', () => {
     expect(foot.ended).toBe(0);
   });
 
+  it('keeps an old change of a stash that the automatic time holds', () => {
+    const at = '2025-10-01T10:00:00.000Z';
+    const window = { days: 365, from: '2025-12-20T10:00:00.000Z', inside: 9, older: 4 };
+    const { news, signs, foot } = mapData(
+      overview({
+        ...{ window, mains: [main(0, { more: 1 })], loose: { items: [leaf('o1')], more: 0 } },
+        changed: [
+          ...[changed('new'), changed('m0', { at }), changed('l1', { at, main: 'm0' })],
+          ...[changed('o1', { at }), changed('gone', { at }), changed('other', { at, main: 'm3' })],
+        ],
+      }),
+    );
+    expect(ids(news)).toEqual(['new', 'm0', 'l1', 'o1']);
+    expect(signs[0]!.change?.id).toBe('m0');
+    expect(ids(signs[0]!.leaves)).toEqual(['l1']);
+    expect(ids(foot.items)).toEqual(['new', 'o1']);
+  });
+
   it('counts at the foot the ended stashes that hang on no sign', () => {
     expect(mapData(overview()).foot.ended).toBe(3);
   });

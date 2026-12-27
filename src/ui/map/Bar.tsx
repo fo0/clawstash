@@ -9,7 +9,7 @@ import { peek, put, refresh } from '../app/useLoad';
 import { count, some } from '../shared/count';
 import { Seg } from '../shared/Seg';
 import { day, full, since } from '../shared/when';
-import { keyOf, LEVELS, nameOf, OVERVIEW, SPANS } from './span';
+import { keyOf, LEVELS, nameOf, OVERVIEW, spanOf, SPANS } from './span';
 import { Zoom } from './Zoom';
 
 /** The day alone says nothing on the day itself. */
@@ -100,8 +100,7 @@ export function Bar({ overview, zooms = true, children }: Props) {
             of {count(total)} <span>{total === 1 ? 'stash' : 'stashes'}</span>
           </span>
           <p className="t-hide" aria-live="polite">
-            {time ? nameOf(`${time.days}`) : 'All'}: {count(inside)} of{' '}
-            {some(total, 'stash', 'stashes')}
+            {nameOf(spanOf(time ?? null))}: {count(inside)} of {some(total, 'stash', 'stashes')}
           </p>
         </div>
       ) : (

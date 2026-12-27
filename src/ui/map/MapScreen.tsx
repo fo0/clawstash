@@ -32,8 +32,10 @@ export function MapScreen(_: { route: StartRoute }) {
 
   const { overview, data } = here ?? {};
   const { total = 0, ended = 0, ready, mains = [], window: time } = overview ?? {};
+  // All of it and `auto` hold every store that has a running stash.
+  const isWhole = !time || time.older !== undefined;
   const none =
-    !!overview && (total === 0 || (!!ready && !time && !mains.length && ended === total));
+    !!overview && (total === 0 || (!!ready && isWhole && !mains.length && ended === total));
   const flat = !!size && !none && (!frame || ready === false);
   const forNone = empty.useLoaded(none);
   const forFlat = list.useLoaded(flat);

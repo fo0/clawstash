@@ -35,6 +35,7 @@ import type {
   StashQueryResponse,
   WrittenStash,
 } from './types';
+import type { MapTime } from './map-days';
 
 const BASE = '/api/stashes';
 
@@ -344,8 +345,8 @@ export const api = {
     return request(`${BASE}/${seg(id)}/related`, { headers: getHeaders() });
   },
 
-  /** The map and what changed, with `days` the map of that time; ask again while `ready` is false. */
-  getOverview(params: { days?: number; since?: string } = {}): Promise<Overview> {
+  /** The map and what changed, with `days` (or `auto`) the map of that time; ask again while `ready` is false. */
+  getOverview(params: { days?: MapTime; since?: string } = {}): Promise<Overview> {
     return request(`/api/overview${queryString(params)}`, { headers: getHeaders() });
   },
 

@@ -133,6 +133,93 @@ describe('the score', () => {
   });
 });
 
+describe('around the automatic time', () => {
+  const ago = (days: number) => new Date(NOW - days * 86_400_000).toISOString();
+  const line = (a: string, b: string) => ({ a, b, weight: 0.9, why: 'on x', why_back: 'on x' });
+  const back = (cell: number, size: 2 | 3) =>
+    main(cell, { ...{ id: 'back', sign: 'Back again', size, updated: ago(200) } });
+  // By rule, not by date: a young one gives way and comes again elsewhere, one of
+  // any age comes and goes.
+  const [wide, auto, narrow] = [
+    plan({ ...NONE, mains: [main(0), back(1, 3), main(2)], lines: [line('m0', 'back')] }),
+    plan({ ...NONE, mains: [main(0), main(1, { id: 'old', updated: ago(3000) })] }),
+    plan({
+      ...NONE,
+      mains: [main(0), main(1, { id: 'next' }), back(3, 2)],
+      lines: [line('m0', 'back')],
+    }),
+  ];
+  // As in `SPANS`: all, 730, auto, 270.
+  const levels = [wide, wide, auto, narrow];
+  const cast = castOf(levels, measure);
+  const score = scoreOf(cast, [3, 3, 9, 3], NOW);
+  const trackOf = (key: string) => score.tracks.find((it) => it.key === key)!;
+  const steps = Array.from({ length: 301 }, (_, n) => n / 100);
+
+  it('has a place for everything all the way, and nothing jumps while it is seen', () => {
+    // The parts of a sign show only as far as the sign does.
+    const signOf = new Map(
+      cast.signs.flatMap(({ key, names, bodies, leaves }) =>
+        [...names, ...bodies, ...leaves].map((it) => [it.key, trackOf(key)] as const),
+      ),
+    );
+    for (const track of score.tracks) {
+      let last: number[] | undefined;
+      const sign = signOf.get(track.key);
+      for (const level of steps) {
+        const values = valuesAt(track, level);
+        if (sign) values[0]! *= opacity(sign, level);
+        expect(values.every(Number.isFinite)).toBe(true);
+        expect(values[0]).toBeGreaterThanOrEqual(0);
+        expect(values[0]).toBeLessThanOrEqual(1);
+        if (last) {
+          expect(Math.abs(values[0]! - last[0]!)).toBeLessThan(0.06);
+          if (last[0]! > 0 && values[0]! > 0) {
+            values.forEach((value, i) => expect(Math.abs(value - last![i]!)).toBeLessThan(40));
+          }
+        }
+        last = values;
+      }
+    }
+  });
+
+  it('is through with what goes before anything comes', () => {
+    for (const key of ['back', 'old', 'm2']) {
+      const track = trackOf(key);
+      for (const from of [1, 2]) {
+        if (track.keys[from]![0] === 1 && track.keys[from + 1]![0] === 0) {
+          expect(valuesAt(track, from + 0.51)[0]).toBe(0);
+        }
+      }
+    }
+  });
+
+  it('lets one that comes again come up where it will stand, like any new one', () => {
+    const track = trackOf('back');
+    const box = narrow!.signs.find(({ sign }) => sign.id === 'back')!.box;
+    const old = wide!.signs.find(({ sign }) => sign.id === 'back')!.box;
+    // It went where it was, towards the viewer.
+    expect(valuesAt(track, 1.4).slice(1, 3)).toEqual([old.x, old.y]);
+    expect(valuesAt(track, 1.4)[5]).toBeGreaterThan(0);
+    const coming = valuesAt(track, 2.8);
+    expect(coming[0]).toBeGreaterThan(0);
+    expect(coming.slice(1, 3)).toEqual([box.x, box.y]);
+    expect(coming[5]).toBeLessThan(0);
+    expect(valuesAt(track, 3)).toEqual([1, box.x, box.y, box.w, box.h, 0]);
+    // With the words of the next level alone, in their size and place.
+    const { names, bodies, leaves } = cast.signs.find(({ key }) => key === 'back')!;
+    expect(new Set(names.map(({ what }) => what.lettering.size)).size).toBe(2);
+    for (const { key } of [...names, ...bodies, ...leaves]) {
+      const part = trackOf(key);
+      for (const level of [2.55, 2.65, 2.9]) expect(valuesAt(part, level)).toEqual(part.keys[3]);
+      // And it went with those it had.
+      expect(valuesAt(part, 1.2)).toEqual(part.keys[1]);
+    }
+    const tie = score.tracks.find(({ kind }) => kind === 'line')!;
+    expect(valuesAt(tie, 2.9).slice(1)).toEqual(valuesAt(tie, 3).slice(1));
+  });
+});
+
 it('draws at rest where a thing is, or unseen where it will come up', () => {
   const sign = cast.signs.find(({ key }) => key === 'new')!;
   expect(homeOf(sign, 0)).toEqual(sign.places[1]);

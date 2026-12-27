@@ -10,7 +10,7 @@ import { GET as ACCESS_LOG } from '@/app/api/stashes/[id]/access-log/route';
 import { GET as ACTIVITY } from '@/app/api/stashes/activity/route';
 import { GET as STATS } from '@/app/api/stashes/stats/route';
 import { POST as VALIDATE } from '@/app/api/tokens/validate/route';
-import { MAP_DAYS } from '@/map-days';
+import { AUTO, daysOf, MAP_TIMES } from '@/map-days';
 import { runBuilderToEnd } from '@/server/knowledge/builder';
 import { getDb } from '@/server/singleton';
 
@@ -95,7 +95,7 @@ describe('GET /api/overview', () => {
     expect((await OVERVIEW(req('/overview?since=soon'))).status).toBe(400);
   });
 
-  it('takes a number of days for the map, and nothing else', async () => {
+  it('takes a number of days for the map, or `auto`, and nothing else', async () => {
     const overview = async (query: string) => (await OVERVIEW(req(`/overview${query}`))).json();
     expect((await overview('')).window).toBeNull();
     for (const days of [1, 90, 3650]) {
@@ -103,6 +103,9 @@ describe('GET /api/overview', () => {
       const from = new Date(Date.parse(as_of) - days * 86_400_000).toISOString();
       expect(window).toEqual({ days, from, inside: 1 });
     }
+    const { as_of, window } = await overview('?days=auto');
+    const from = new Date(Date.parse(as_of) - 365 * 86_400_000).toISOString();
+    expect(window).toEqual({ days: 365, from, inside: 1, older: 0 });
     for (const bad of [
       '',
       '0',
@@ -113,12 +116,14 @@ describe('GET /api/overview', () => {
       '3651',
       '99999999999',
       'week',
+      'Auto',
+      'auto ',
       '7d',
       ' 7',
     ]) {
       const res = await OVERVIEW(req(`/overview?days=${encodeURIComponent(bad)}`));
       expect(res.status, bad).toBe(400);
-      expect((await res.json()).error).toContain("'days'");
+      expect((await res.json()).error).toMatch(/'days'.*'auto'/);
     }
   });
 });
@@ -130,9 +135,14 @@ describe('GET /api/overview/levels', () => {
     runBuilderToEnd(getDb());
     const { ready, levels: all, names } = await levels();
     expect(ready).toBe(true);
-    expect(all.map((it: { window: { days: number } | null }) => it.window?.days ?? 'all')).toEqual([
-      ...['all', ...MAP_DAYS],
+    type Level = { window: { days: number; older?: number } | null };
+    expect(all.map((it: Level) => it.window?.days ?? 'all')).toEqual([
+      'all',
+      ...MAP_TIMES.map(daysOf),
     ]);
+    expect(all.map((it: Level) => it.window?.older !== undefined).indexOf(true)).toBe(
+      MAP_TIMES.indexOf(AUTO) + 1,
+    );
     expect(names[id]).toMatchObject({ name: 'Proxy' });
   });
 });

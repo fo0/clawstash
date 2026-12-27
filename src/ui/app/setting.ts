@@ -8,6 +8,8 @@ import { useSyncExternalStore } from 'react';
  *     const theme = setting('clawstash_theme', ['system', 'dark', 'light']);
  *     const value = theme.use();   // in a component; the first value is the default
  *     theme.set('dark');
+ *
+ * Where the order of the values means something, the default is named.
  */
 export interface Setting<T extends string> {
   get: () => T;
@@ -17,7 +19,11 @@ export interface Setting<T extends string> {
 
 const EVENT = 'clawstash-setting';
 
-export function setting<T extends string>(key: string, values: readonly [T, ...T[]]): Setting<T> {
+export function setting<T extends string>(
+  key: string,
+  values: readonly [T, ...T[]],
+  normal: T = values[0],
+): Setting<T> {
   // Storage can be off (private window): the choice then lives until reload.
   let kept: T | null = null;
   const get = (): T => {
@@ -27,7 +33,7 @@ export function setting<T extends string>(key: string, values: readonly [T, ...T
     } catch {
       // Keep what this page knows.
     }
-    return values.find((value) => value === raw) ?? values[0];
+    return values.find((value) => value === raw) ?? normal;
   };
   const subscribe = (tell: () => void) => {
     window.addEventListener(EVENT, tell);
@@ -48,6 +54,6 @@ export function setting<T extends string>(key: string, values: readonly [T, ...T
       }
       window.dispatchEvent(new Event(EVENT));
     },
-    use: () => useSyncExternalStore(subscribe, get, () => values[0]),
+    use: () => useSyncExternalStore(subscribe, get, () => normal),
   };
 }

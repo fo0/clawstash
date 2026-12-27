@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MapLevels, Overview } from '../../../knowledge-types';
-import { MAP_DAYS } from '../../../map-days';
+import { AUTO, MAP_TIMES, type MapTime } from '../../../map-days';
 import { ClawStashDB } from '../../db';
 import { runBuilderToEnd } from '../builder';
 import { MapWindow } from '../map-window';
@@ -26,7 +26,7 @@ afterEach(() => {
 });
 
 const pass = (days: number) => vi.setSystemTime(Date.now() + days * DAY);
-const overview = (days?: number) => store.db.knowledge.overview(undefined, days);
+const overview = (time?: MapTime) => store.db.knowledge.overview(undefined, time);
 const cellsOf = ({ mains }: Overview) => new Map(mains.map(({ id, cell }) => [id, cell]));
 const idsOf = ({ mains, lines, loose }: Overview) => [
   ...mains.flatMap((main) => [main.id, ...main.leaves.map((leaf) => leaf.id)]),
@@ -113,11 +113,11 @@ describe('the map of a time window', () => {
 });
 
 /** A store that grew over about a year, `seed` says how; its map is laid out again and again. */
-function grown(seed: number): string[] {
+function grown(seed: number, days = 25): string[] {
   const random = randomNumbers(seed);
   const pick = <T>(list: readonly T[]) => list[Math.floor(random() * list.length)];
   const ids: string[] = [];
-  for (let day = 0; day < 25; day++) {
+  for (let day = 0; day < days; day++) {
     ids.push(...store.addMany(1 + Math.floor(random() * 5), `Day ${day}`));
     for (let i = 0; i < 10; i++) {
       const [a, b] = [pick(ids), pick(ids)];
@@ -131,8 +131,31 @@ function grown(seed: number): string[] {
   return ids;
 }
 
+/** The eight that changed last. */
+const recent = () =>
+  store.db
+    .listStashes({ limit: 1000 })
+    .stashes.filter(({ archived }) => !archived)
+    .sort((a, b) =>
+      a.updated_at < b.updated_at ? 1 : a.updated_at > b.updated_at ? -1 : a.id < b.id ? -1 : 1,
+    )
+    .slice(0, 8);
+
+/**
+ * A stash with a place on the map of the store stands there at the automatic time,
+ * unless a sign holds the cell that was in it before, at `wider`.
+ */
+function expectAtHome(auto: Overview, wider: Overview): void {
+  const [own, cells, before] = [store.places(), cellsOf(auto), cellsOf(wider)];
+  const held = [...before].flatMap(([id, cell]) => (cells.has(id) ? [cell] : []));
+  for (const [id, cell] of cells) {
+    const home = own.get(id);
+    if (home !== undefined && !held.includes(home)) expect(cell).toBe(home);
+  }
+}
+
 /** All time first, then from wide to narrow. */
-const zoom = () => [overview(), ...MAP_DAYS.map((days) => overview(days))];
+const zoom = () => [overview(), ...MAP_TIMES.map((time) => overview(time))];
 
 describe('a sign', () => {
   it.each([3, 17, 29, 31, 101, 977])(
@@ -143,18 +166,41 @@ describe('a sign', () => {
       const own = store.places();
       for (const [id, cell] of cellsOf(levels[0])) expect(cell).toBe(own.get(id));
       let stayed = 0;
-      levels.slice(1).forEach((level, i) => {
-        const [wider, cells] = [cellsOf(levels[i]), cellsOf(level)];
+      MAP_TIMES.forEach((time, i) => {
+        const [wider, level] = [levels[i], levels[i + 1]];
+        const [old, cells] = [cellsOf(wider), cellsOf(level)];
         expect(new Set(cells.values()).size).toBe(level.mains.length);
         expect(countRunning(level)).toBe(level.window?.inside);
         expectNoneTwice(level);
-        for (const main of levels[i].mains) {
-          const isInside = main.updated >= level.window!.from;
-          expect(cells.get(main.id)).toBe(isInside ? wider.get(main.id) : undefined);
-          if (isInside) stayed++;
+        const isInside = ({ updated }: { updated: string }) => updated >= level.window!.from;
+        const gone = wider.mains.filter(({ id }) => !cells.has(id));
+        for (const { id } of wider.mains) {
+          if (cells.has(id)) expect(cells.get(id)).toBe(old.get(id));
         }
+        if (time === AUTO) {
+          // Signs give way only to those that have to be there.
+          expect(gone.filter(isInside).length).toBeLessThanOrEqual(14);
+          for (const { id } of recent()) expect(cells.has(id)).toBe(true);
+          expectAtHome(level, wider);
+        } else {
+          expect(gone.filter(isInside)).toEqual([]);
+          expect(level.mains.every(isInside)).toBe(true);
+        }
+        stayed += wider.mains.length - gone.length;
       });
       expect(stayed).toBeGreaterThan(60);
+    },
+  );
+
+  it.each([3, 17, 29, 31, 101, 977])(
+    'stands in its own cell in a small store left alone (store %i)',
+    (seed) => {
+      grown(seed, 12);
+      // Until nothing is left within two years: then all of them come back.
+      for (let days = 0; days < 900; days += 60) {
+        pass(60);
+        expectAtHome(overview(AUTO), overview(730));
+      }
     },
   );
 
@@ -175,9 +221,167 @@ describe('a sign', () => {
     const free = Array.from({ length: 20 }, (_, i) => i).find(
       (cell) => ![...store.places().values()].includes(cell),
     );
-    store.read(fresh[1], 5);
+    // Stronger than all the others, so it is the first to come.
+    store.read(fresh[1], 60);
     expect(cellsOf(overview(7)).get(fresh[1])).toBe(free);
     expect(overview(7).mains).toHaveLength(2);
+  });
+});
+
+describe('the automatic time', () => {
+  const namesOf = ({ mains }: Overview) => mains.map(({ name }) => name);
+
+  it('shows what changed last, though nobody has read it', () => {
+    const { old, fresh } = oldAndNew(8);
+    expect(
+      overview()
+        .mains.map(({ id }) => id)
+        .sort(),
+    ).toEqual([...old].sort());
+    const auto = overview(AUTO);
+    for (const id of fresh) expect(cellsOf(auto).has(id)).toBe(true);
+    // The strongest of the others stay, each in its cell.
+    const others = old.slice(0, 12);
+    expect(others.map((id) => cellsOf(auto).get(id))).toEqual(
+      others.map((id) => store.places().get(id)),
+    );
+    expect(auto.window).toEqual({
+      ...{ days: 365, from: '2025-05-20T08:00:00.000Z', inside: 28, older: 0 },
+    });
+    // A year is what it was: the rule of the map alone.
+    expect(namesOf(overview(365)).every((name) => name.startsWith('Old'))).toBe(true);
+  });
+
+  it('brings along what is tied to that, up to two years back', () => {
+    const far = store.add('Too far');
+    pass(100);
+    const tied = store.addMany(8, 'Tied');
+    const weak = store.add('Weak');
+    pass(400);
+    store.addMany(40, 'Within').forEach((id) => store.read(id, 5));
+    store.refresh();
+    pass(300);
+    const fresh = store.addMany(8, 'Fresh');
+    store.tie(fresh[0], far, 1);
+    store.tie(fresh[0], weak, 0.2);
+    tied.forEach((id, i) => store.tie(fresh[i], id, 0.3 + i * 0.05));
+
+    const auto = overview(AUTO);
+    const ids = auto.mains.map(({ id }) => id);
+    expect(ids).toEqual(expect.arrayContaining([...fresh, ...tied.slice(2)]));
+    expect(ids).toHaveLength(20);
+    expect(auto.window).toMatchObject({ inside: 54, older: 6 });
+    expect(countRunning(auto)).toBe(54);
+    expectNoneTwice(auto);
+    const all = idsOf(auto);
+    for (const id of [far, weak, ...tied.slice(0, 2)]) expect(all).not.toContain(id);
+    expect(auto.lines).toHaveLength(6);
+    // They change nothing for the days.
+    expect(overview(365).window?.inside).toBe(48);
+    expect(idsOf(overview(270)).filter((id) => tied.includes(id))).toEqual([]);
+  });
+
+  it('fills up with older ones, those that are tied first', () => {
+    const ancient = store.addMany(5, 'Ancient');
+    pass(400);
+    const older = store.addMany(60, 'Older');
+    store.refresh();
+    pass(500);
+    const fresh = store.addMany(10, 'Fresh');
+    store.tie(fresh[9], older[59], 0.21);
+    const auto = overview(AUTO);
+    expect(auto.window).toMatchObject({ inside: 40, older: 30 });
+    expect(idsOf(auto)).toContain(older[59]);
+    expect(idsOf(auto).filter((id) => ancient.includes(id))).toEqual([]);
+    expect(countRunning(auto)).toBe(40);
+  });
+
+  it('is never empty while a stash is running', () => {
+    const ancient = store.addMany(30, 'Ancient');
+    pass(900);
+    const [older] = store.addMany(1, 'Older');
+    store.refresh();
+    pass(500);
+    const auto = overview(AUTO);
+    expect(auto.window).toMatchObject({ inside: 20, older: 20 });
+    expect(auto.mains).toHaveLength(20);
+    expect(idsOf(auto)).toContain(older);
+    expect(overview(365)).toMatchObject({ mains: [], window: { inside: 0 } });
+    for (const id of [older, ...ancient]) store.db.archiveStash(id, true);
+    expect(overview(AUTO)).toMatchObject({ mains: [], window: { inside: 0, older: 0 } });
+  });
+
+  it('leaves an old store as it stands on the whole map', () => {
+    const ids = store.addMany(12, 'Old');
+    for (const id of ids.slice(1, 6)) store.tie(ids[0], id, 0.8);
+    store.refresh();
+    pass(800);
+    expect(overview(730).mains).toEqual([]);
+    expect(cellsOf(overview(AUTO))).toEqual(cellsOf(overview()));
+    expect(cellsOf(overview(AUTO)).size).toBe(12);
+  });
+
+  it('gives a newcomer no cell to which another one comes back', () => {
+    const old = store.addMany(20, 'Old');
+    old.forEach((id) => store.read(id, 5));
+    pass(10);
+    // Not on the map, which is full, but seated for sure: they changed last.
+    const later = store.addMany(8, 'Later');
+    store.refresh();
+    pass(800);
+    const [own, auto] = [store.places(), cellsOf(overview(AUTO))];
+    for (const id of later) expect(auto.has(id) && !own.has(id)).toBe(true);
+    const back = old.filter((id) => auto.has(id));
+    expect(back).toHaveLength(12);
+    expect(back.map((id) => auto.get(id))).toEqual(back.map((id) => own.get(id)));
+  });
+
+  it('lets what gave way come back to its own cell once that is free', () => {
+    const tied = store.addMany(6, 'Tied');
+    pass(300);
+    const base = store.addMany(20, 'Base');
+    base.forEach((id, i) => store.read(id, 40 - i));
+    store.refresh();
+    pass(100);
+    const fresh = store.addMany(8, 'Fresh');
+    tied.forEach((id, i) => store.tie(fresh[i], id, 0.5));
+    const [own, auto, next] = [store.places(), cellsOf(overview(AUTO)), cellsOf(overview(270))];
+    const back = base.filter((id) => !auto.has(id) && next.has(id));
+    expect(back).toHaveLength(6);
+    // The cells that those hold who stay from one time to the other.
+    const held = [...auto].flatMap(([id, cell]) => (next.has(id) ? [cell] : []));
+    const free = back.filter((id) => !held.includes(own.get(id)!));
+    expect(free.length).toBeGreaterThan(0);
+    expect(free.map((id) => next.get(id))).toEqual(free.map((id) => own.get(id)));
+  });
+
+  it('counts below a sign the ended ones of the last year', () => {
+    const old = store.addMany(2, 'Old');
+    pass(400);
+    const [main, ended] = store.addMany(2, 'New');
+    store.refresh();
+    for (const id of [ended, ...old]) store.tie(main, id, 0.5);
+    store.db.archiveStash(ended, true);
+    store.db.archiveStash(old[0], true);
+    const sign = overview(AUTO).mains.find(({ id }) => id === main);
+    expect(sign).toMatchObject({ ended: 1, more: 0 });
+  });
+
+  it('knows how much it holds before the store is ready', () => {
+    store.addMany(3);
+    expect(overview(AUTO)).toMatchObject({ ready: false, window: { inside: 3, older: 0 } });
+  });
+
+  it('hands the recent ones on to the shorter times, though they rank too low to be looked at', () => {
+    const { fresh } = oldAndNew(300);
+    for (const id of fresh.slice(-150)) store.read(id, 2);
+    const auto = cellsOf(overview(AUTO));
+    const first = recent().map(({ id }) => id);
+    expect(first.some((id) => fresh.slice(0, 150).includes(id))).toBe(true);
+    for (const days of [270, 90, 7]) {
+      const cells = cellsOf(overview(days));
+      expect(first.map((id) => cells.get(id))).toEqual(first.map((id) => auto.get(id)));
+    }
   });
 });
 
@@ -282,7 +486,9 @@ it('writes nothing', async () => {
   const { db } = store.db.knowledge;
   const written = () => db.prepare('SELECT total_changes()').pluck().get();
   const [before, places] = [written(), store.places()];
-  for (const days of STEPS) expect(overview(days).mains.length).toBeGreaterThan(0);
+  for (const time of [...STEPS, AUTO] as const) {
+    expect(overview(time).mains.length).toBeGreaterThan(0);
+  }
   await store.db.knowledge.levels();
   expect(written()).toBe(before);
   expect(store.places()).toEqual(places);
@@ -293,7 +499,12 @@ it('finds the strongest among more stashes than it ranks', () => {
   const strong = fresh.slice(-20);
   for (const id of strong) store.read(id, 2);
   const answer = overview(7);
-  expect(answer.mains.map(({ id }) => id).sort()).toEqual([...strong].sort());
+  const isStrong = (main: { id: string }) => strong.includes(main.id);
+  // Beside the eight that `auto` holds because they changed last.
+  expect(answer.mains.filter(isStrong)).toHaveLength(12);
+  expect(overview(365).mains.every((main) => !fresh.includes(main.id) || isStrong(main))).toBe(
+    true,
+  );
   expect(countRunning(answer)).toBe(200);
 });
 

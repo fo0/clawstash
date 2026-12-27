@@ -1,4 +1,12 @@
-import { homeOf, nearest, type Cast, type Piece, type Place, type SignPiece } from './cast';
+import {
+  homeOf,
+  nearest,
+  type Cast,
+  type Near,
+  type Piece,
+  type Place,
+  type SignPiece,
+} from './cast';
 import type { Run } from './runs';
 import { partOf } from './time';
 
@@ -23,6 +31,12 @@ export interface Track {
   kind: Kind;
   /** By level; empty where nothing is known yet. */
   keys: Values[];
+  /**
+   * By level where it is missing between two that have it: `auto` may push out what
+   * the next time shows again. It went as `keys` say and comes as anything new does,
+   * from here; the change between the two is not seen.
+   */
+  again: (Values | undefined)[];
   /** Where it is drawn at rest, by level. */
   home: (level: number) => Place;
   cue: Cue;
@@ -69,24 +83,33 @@ function track(
   piece: Piece,
   kind: Kind,
   cue: Cue,
-  at: (level: number) => Values,
+  /** `near` is where it is shown, if it is not at that level. */
+  at: (level: number, near: Near) => Values,
 ): Track {
-  const keys = known(cast, at).map((values) => values ?? []);
-  return { key: piece.key, kind, cue, keys, home: (level) => homeOf(piece, level) };
+  const { key, places } = piece;
+  const keys = known(cast, (level) => at(level, nearest(piece, level)));
+  const again = known(cast, (level) =>
+    !places[level] && places[level - 1] && places[level + 1]
+      ? at(level, { level: level + 1, way: -1 })
+      : undefined,
+  );
+  return {
+    ...{ key, kind, cue, again, home: (level) => homeOf(piece, level) },
+    keys: keys.map((values) => values ?? []),
+  };
 }
 
 /** Where it is not shown it stays, unseen, where it was. */
-const plain = (piece: Piece) => (level: number) => {
+const plain = (piece: Piece) => (level: number, near: Near) => {
   const place = piece.places[level];
-  return place ? [1, ...place] : [0, ...piece.places[nearest(piece, level).level]!];
+  return place ? [1, ...place] : [0, ...piece.places[near.level]!];
 };
 
 function tracksOfSign(cast: Cast, piece: SignPiece, now: number): Track[] {
-  const sign = track(cast, piece, 'sign', CUES.sign, (level) => {
+  const sign = track(cast, piece, 'sign', CUES.sign, (level, near) => {
     const place = piece.places[level];
     if (place) return [1, ...place, 0];
-    const { level: near, way } = nearest(piece, level);
-    return [0, ...piece.places[near]!, way * DEPTH];
+    return [0, ...piece.places[near.level]!, near.way * DEPTH];
   });
   const { updated } = piece.what.sign;
   sign.cues = sign.keys.map((_, level) => {
@@ -96,21 +119,26 @@ function tracksOfSign(cast: Cast, piece: SignPiece, now: number): Track[] {
     return { out: [start, start + 0.3] };
   });
   const part = (it: Piece, cue: Cue) => track(cast, it, 'part', cue, plain(it));
-  return [
-    sign,
+  const parts = [
     ...piece.names.map((name) =>
-      track(cast, name, 'name', CUES.name, (level) => {
+      track(cast, name, 'name', CUES.name, (level, near) => {
         // The same words in the size of this level: both sizes lie there.
         const like = (it: Piece<Run>) => it.what.key === name.what.key && it.places[level];
         const [x, y, size] =
           (name.places[level] ? name : piece.names.find(like))?.places[level] ??
-          name.places[nearest(name, level).level]!;
+          name.places[near.level]!;
         return [name.places[level] ? 1 : 0, x, y, size / name.what.lettering.size];
       }),
     ),
     ...piece.bodies.map((body) => part(body, CUES.body)),
     ...piece.leaves.map((leaf) => part(leaf, CUES.leaf)),
   ];
+  // Where the sign is missing they stay as it had them. When it comes again, it comes
+  // with those of the next level from the start.
+  for (const { again, keys } of parts) {
+    sign.again.forEach((comes, level) => comes && (again[level] = keys[level + 1]));
+  }
+  return [sign, ...parts];
 }
 
 const differ = (a: Values, b: Values) => a.some((value, i) => value !== b[i]);
@@ -120,7 +148,7 @@ export function scoreOf(cast: Cast, inside: Score['inside'], now: number): Score
   const { plans } = cast;
   const isKnown = plans.map((plan) => plan !== undefined);
   const fade = (key: string, is: (level: number) => boolean): Track => ({
-    ...{ key, kind: 'fade', cue: CUES.body, home: () => [] },
+    ...{ key, kind: 'fade', cue: CUES.body, again: [], home: () => [] },
     keys: known(cast, (level) => [is(level) ? 1 : 0]).map((values) => values ?? []),
   });
   const signs = cast.signs.map((piece) => tracksOfSign(cast, piece, now));
@@ -158,11 +186,11 @@ const ramp = (part: number, [from, to]: [number, number]) =>
   Math.min(1, Math.max(0, (part - from) / (to - from)));
 
 /** The values of a track at a level, which may lie between two of them. */
-export function valuesAt({ kind, keys, cue, cues }: Track, level: number): number[] {
+export function valuesAt({ kind, keys, again, cue, cues }: Track, level: number): number[] {
   const from = Math.min(keys.length - 1, Math.floor(level));
-  const a = keys[from];
   const part = level - from;
-  if (part === 0) return [...a];
+  if (part === 0) return [...keys[from]];
+  const a = again[from] ?? keys[from];
   const b = keys[from + 1];
   const { out, in: come, move } = { ...cue, ...cues?.[from] };
   const goes = a[0] > b[0];

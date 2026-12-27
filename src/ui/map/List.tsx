@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Overview } from '../../knowledge-types';
+import { AUTO } from '../../map-days';
 import { Link } from '../app/Link';
 import { getHere } from '../app/nav';
 import { to } from '../app/route';
@@ -11,6 +12,7 @@ import { ago, full, useMinute } from '../shared/when';
 import { useRelated } from '../stash/useRelated';
 import type { MapData, SignData, Small } from './model';
 import { Calm } from './Calm';
+import { spanOf } from './span';
 import { placeOf, REST } from './ways';
 
 interface RowData extends Small {
@@ -108,6 +110,7 @@ function Row({ row, open, onToggle }: { row: RowData; open: boolean; onToggle?: 
 }
 
 const bySize = (a: SignData, b: SignData) => b.size - a.size || a.cell - b.cell;
+const byChange = (a: SignData, b: SignData) => Date.parse(b.updated) - Date.parse(a.updated);
 
 /**
  * The same without a plane: on the phone, in a small window, and while the map
@@ -141,19 +144,18 @@ export function List({ overview, data }: { overview: Overview; data: MapData }) 
     change,
     weak: weak.get(change.id) ?? true,
   }));
-  const updated = new Map(overview.mains.map((main) => [main.id, main.updated]));
+  const span = spanOf(overview.window);
   const calm = data.signs
     .filter(({ change }) => !change)
-    .sort(bySize)
-    .map((sign) => ({ ...sign, at: updated.get(sign.id)! }));
+    .sort(span === AUTO ? byChange : bySize)
+    .map((sign) => ({ ...sign, at: sign.updated }));
   const { more, ended } = data.foot;
   const others = data.foot.items.filter(({ change }) => !change);
   const isOpen = [...news, ...calm].some(({ id }) => id === open);
-  const { window: time } = overview;
-  if (time && news.length + calm.length + others.length === 0) {
+  if (ready && span !== 'all' && news.length + calm.length + others.length === 0) {
     return (
       <>
-        <Calm span={`${time.days}`} />
+        <Calm span={span} />
         <Drop className="mp-drop" />
       </>
     );
@@ -175,8 +177,8 @@ export function List({ overview, data }: { overview: Overview; data: MapData }) 
         <>
           {news.length > 0 && (
             <h2 className="mp-head">
-              {/* Within a time all of them changed. */}
-              {overview.window ? 'Seen' : 'Unchanged'} <small>{calm.length}</small>
+              {/* Within a number of days all of them changed. */}
+              {span === 'all' || span === AUTO ? 'Unchanged' : 'Seen'} <small>{calm.length}</small>
             </h2>
           )}
           {rows(calm)}

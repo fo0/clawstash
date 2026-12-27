@@ -212,7 +212,7 @@ clawstash/
 │   │   │   ├── fact-answer.ts      # Rows that answer a search
 │   │   │   ├── fact-check.ts       # Other stashes that name a lower version (+ fact-statements.ts)
 │   │   │   ├── change-store.ts     # What changed since a date, with values (+ change-files.ts, changed-at.ts)
-│   │   │   ├── map-store.ts        # Places on the map (+ map-rank.ts; map-window.ts for the last N days)
+│   │   │   ├── map-store.ts        # Places on the map (+ map-rank.ts; map-window.ts and map-times.ts for the last N days and `auto`)
 │   │   │   ├── overview.ts         # Answer of the overview
 │   │   │   ├── activity.ts         # Reads and writes from the access log (+ reads.ts)
 │   │   │   ├── link-store.ts       # Links set by agents

@@ -8,6 +8,7 @@ import { isShown } from '../../app/shown';
 import { dismiss, getNotices } from '../../app/toast';
 import { forgetAll, refresh } from '../../app/useLoad';
 import { day } from '../../shared/when';
+import { AUTO, daysOf, type MapTime } from '../../../map-days';
 import { SPANS, spanSetting } from '../span';
 import { changed, leaf, levelsOf, main, overview, SINCE } from './sample';
 
@@ -30,17 +31,21 @@ vi.mock('../../../api', async (original) => ({
 
 const mocked = vi.mocked(api);
 const NONE = { mains: [], lines: [], loose: { items: [], more: 0 } };
-/** What the server has within so many days; 0 for all time. */
+/** What the server has within the last seven days. */
 let within7: Partial<Overview>;
 let news: Overview['changed'];
 let size: { width: number; height: number };
 /** Most tests ask what is there in the end; how it gets there: `zoom/__tests__`. */
 let still: boolean;
 
-function answer(days = 0): Overview {
+function answer(time: MapTime = 0): Overview {
+  const days = daysOf(time);
   const all = overview({ changed: news, changed_total: news.length });
   if (!days) return all;
-  const window = { days, from: '2026-12-13T10:00:00.000Z', inside: 12 };
+  const window = {
+    ...{ days, from: '2026-12-13T10:00:00.000Z', inside: 12 },
+    ...(time === AUTO && { older: 3 }),
+  };
   if (days < 7) {
     return { ...all, ...NONE, window: { days, from: '2026-12-19T10:00:00.000Z', inside: 0 } };
   }
@@ -88,7 +93,7 @@ async function openAll() {
 }
 
 beforeEach(() => {
-  // The setting also remembers without the storage.
+  // The setting also remembers without the storage, and most tests begin with all of it.
   spanSetting.set('all');
   localStorage.clear();
   forgetAll();
@@ -129,7 +134,7 @@ afterEach(() => {
 });
 
 describe('the time the map looks at', () => {
-  it('is all of it at first, asked for as ever, and every other one once that is drawn', async () => {
+  it('is asked for alone at first, and every other one once that is drawn', async () => {
     let come = () => {};
     mocked.getMapLevels.mockReturnValue(
       new Promise((done) => (come = () => done(levelsOf(answer)))),
@@ -141,20 +146,46 @@ describe('the time the map looks at', () => {
     expect([time(), inside()]).toEqual(['All', '43 of 48 stashes']);
     expect(document.querySelectorAll('.mp-sign[hidden]')).toHaveLength(0);
     await act(async () => come());
-    await rest();
+    await waitFor(() => expect(document.querySelector('.mp-calm')).toBeTruthy());
     for (const span of SPANS) act(() => spanSetting.set(span));
     expect([time(), signs()]).toEqual(['1 day', 0]);
     // Nothing is asked for on the way.
     expect([asked(), mocked.getMapLevels.mock.calls.length]).toEqual([['all'], 1]);
   });
 
+  it('is the automatic one until another is chosen, also after the older setting', async () => {
+    vi.resetModules();
+    localStorage.setItem('clawstash_map_days', 'all');
+    const { askOf, spanSetting: fresh } = await import('../span');
+    expect(fresh.get()).toBe('auto');
+    await askOf(fresh.get())();
+    expect(asked()).toEqual(['auto']);
+    fresh.set('all');
+    expect(fresh.get()).toBe('all');
+    expect(localStorage.getItem('clawstash_map_span')).toBe('all');
+  });
+
+  it('says what the automatic one is and how much it holds', async () => {
+    spanSetting.set('auto');
+    await openAll();
+    expect(asked()).toEqual(['auto']);
+    expect([time(), inside()]).toEqual(['Auto', '12 of 48 stashes']);
+    expect(document.querySelector('.mp-bar [aria-live]')!.textContent).toBe(
+      'Auto: 12 of 48 stashes',
+    );
+    fireEvent.click(button('Longer time'));
+    expect([spanSetting.get(), time()]).toEqual(['730', '2 years']);
+    fireEvent.click(button('Longer time'));
+    expect(spanSetting.get()).toBe('all');
+  });
+
   it('is kept, and the next visit begins with it', async () => {
-    localStorage.setItem('clawstash_map_days', '30');
+    localStorage.setItem('clawstash_map_span', '30');
     await open();
     expect(asked()).toEqual([30]);
     expect(inside()).toBe('12 of 48 stashes');
     fireEvent.click(button('Shorter time'));
-    expect(localStorage.getItem('clawstash_map_days')).toBe('7');
+    expect(localStorage.getItem('clawstash_map_span')).toBe('7');
   });
 
   it('goes on with the wheel', async () => {
@@ -215,7 +246,10 @@ describe('the time the map looks at', () => {
     act(() => void press('-'));
     expect(spanSetting.get()).toBe('all');
     act(() => void press('+'));
+    expect(spanSetting.get()).toBe('730');
     act(() => void press('='));
+    expect(spanSetting.get()).toBe('auto');
+    act(() => void press('+'));
     expect(spanSetting.get()).toBe('90');
     act(() => spanSetting.set('45'));
     act(() => void press('-'));
@@ -231,9 +265,11 @@ describe('the time the map looks at', () => {
     const items = within(screen.getByRole('menu')).getAllByRole('menuitemradio');
     expect(items.map((it) => [it.textContent, it.ariaChecked])).toEqual([
       ['All', 'true'],
-      ...['1 year', '90 days', '30 days', '7 days', '1 day'].map((name) => [name, 'false']),
+      ['2 years', 'false'],
+      ['AutoRecent first, filled up with older', 'false'],
+      ...['90 days', '30 days', '7 days', '1 day'].map((name) => [name, 'false']),
     ]);
-    fireEvent.click(items[4]!);
+    fireEvent.click(items[5]!);
     expect(signs()).toBe(2);
     expect(document.activeElement).toBe(button('Changed within: 7 days'));
   });
@@ -272,7 +308,7 @@ describe('the time the map looks at', () => {
     mocked.getMapLevels.mockImplementation(async () => levelsOf(answer));
     fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
     await settled();
-    expect([time(), signs()]).toEqual(['1 year', 20]);
+    expect([time(), signs()]).toEqual(['2 years', 20]);
   });
 
   it('leaves out what changed before it', async () => {
@@ -404,6 +440,49 @@ describe('the list of the phone', () => {
     expect(spanSetting.get()).toBe('7');
   });
 
+  it('has the newest first at the automatic time', async () => {
+    size = { width: 375, height: 640 };
+    news = [];
+    const mains = [
+      main(1, { size: 3, updated: '2026-03-01T08:00:00.000Z' }),
+      main(2, { size: 1, updated: '2026-12-01T08:00:00.000Z' }),
+      main(3, { size: 2, updated: '2024-12-01T08:00:00.000Z' }),
+    ];
+    mocked.getOverview.mockImplementation(async (params) => ({ ...answer(params?.days), mains }));
+    mocked.getMapLevels.mockImplementation(async () =>
+      levelsOf((time) => ({ ...answer(time), mains })),
+    );
+    const names = () => [...document.querySelectorAll('.mp-item b')].map((it) => it.textContent);
+    spanSetting.set('auto');
+    await open();
+    await waitFor(() => expect(names()).toEqual(['Network', 'Caddy', 'Keycloak']));
+    act(() => spanSetting.set('all'));
+    await settled();
+    expect(names()).toEqual(['Caddy', 'Keycloak', 'Network']);
+  });
+
+  it('does not say of the older ones that they were seen', async () => {
+    size = { width: 375, height: 640 };
+    spanSetting.set('auto');
+    await open();
+    expect((await screen.findByText(/^Unchanged/)).textContent).toBe('Unchanged 19');
+    act(() => spanSetting.set('90'));
+    await settled();
+    expect(screen.getByText(/^Seen/, { selector: 'h2' }).textContent).toBe('Seen 19');
+  });
+
+  it('says that the map is being built, not that nothing changed', async () => {
+    size = { width: 375, height: 640 };
+    spanSetting.set('auto');
+    news = [];
+    mocked.getOverview.mockImplementation(async (params) => ({
+      ...{ ...answer(params?.days), ...NONE, ready: false },
+    }));
+    await open();
+    expect(await screen.findByText('Building the map…')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Show/ })).toBeNull();
+  });
+
   it('says no number of changes from before the time', async () => {
     size = { width: 375, height: 640 };
     // The answer names two of ten; those further back are none of this time.
@@ -426,6 +505,20 @@ describe('the list of the phone', () => {
     expect(document.querySelectorAll('.mp-item.hot')).toHaveLength(2);
     expect(screen.queryByText(/^\+\d+ changed/)).toBeNull();
   });
+});
+
+it('says at the automatic time that no stash is running, as at all time', async () => {
+  spanSetting.set('auto');
+  news = [];
+  const ended = (): Overview => ({
+    ...{ ...answer(AUTO), ...NONE, total: 5, ended: 5 },
+    window: { days: 365, from: '2025-12-20T10:00:00.000Z', inside: 0, older: 0 },
+  });
+  mocked.getOverview.mockImplementation(async () => ended());
+  mocked.getMapLevels.mockImplementation(async () => levelsOf(ended));
+  await open();
+  expect(await screen.findByText('No stash is running')).toBeTruthy();
+  expect(screen.getByRole('link', { name: '5 ended' })).toBeTruthy();
 });
 
 it('has nothing to zoom in an empty store', async () => {
