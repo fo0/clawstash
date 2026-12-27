@@ -59,7 +59,21 @@ if (typeof window !== 'undefined') {
 // comes in a chunk of its own can take longer while every worker is busy.
 if (typeof document !== 'undefined') {
   const { configure } = await import('@testing-library/react');
-  configure({ asyncUtilTimeout: 5000 });
+  // `findBy…` and `waitFor` answer as soon as something is drawn. Where drawing
+  // took longer than 5 ms, React runs its effects (loads, listeners) in a later
+  // immediate, and the timer that Testing Library waits for can come before it:
+  // the test then went on before the screen had asked for its data. This covers
+  // the effects of that drawing, not a further one that they start.
+  const immediate = setImmediate;
+  configure(({ asyncWrapper }) => ({
+    asyncUtilTimeout: 5000,
+    asyncWrapper: (work) =>
+      asyncWrapper(async () => {
+        const result = await work();
+        await new Promise((done) => immediate(done));
+        return result;
+      }),
+  }));
 }
 
 // Makes this file a module, which `await` above needs.
