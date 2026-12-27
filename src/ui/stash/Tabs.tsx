@@ -17,10 +17,18 @@ import { Dot } from '../shared/Dot';
 import { count } from '../shared/count';
 import { Icon } from '../shared/icons';
 import { Menu, MenuItem } from '../shared/Menu';
+import { Seg } from '../shared/Seg';
 import { useSize } from '../shared/useSize';
+import { pageView, type PageView } from './useStash';
 
 /** The tabs that show one file at a time or start with one. */
-const OF_FILES: readonly Tab[] = ['page', 'source', 'changes'];
+export const OF_FILES: readonly Tab[] = ['page', 'source', 'changes'];
+
+const VIEWS: { value: PageView; label: string; title: string }[] = [
+  { value: 'single', label: 'Single', title: 'One column that scrolls' },
+  { value: 'split', label: 'Split', title: 'Two columns, pages turn sideways' },
+  { value: 'auto', label: 'Auto', title: 'As many columns as fit the window and the text' },
+];
 
 interface Props {
   stash: Stash;
@@ -28,15 +36,19 @@ interface Props {
   route: StashRoute;
   /** Names of the files the reader has in front, the first one first. */
   shown: readonly string[];
+  /** The files stand beside the text already (`FileList.tsx`). */
+  listed: boolean;
   /** Address of a tab: the file in front goes along. */
   hrefOf: (tab: Tab) => StashRoute;
   onTab: (tab: Tab) => void;
   onFile: (name: string) => void;
 }
 
-/** What there is of a stash, and right of it its files. No entry in the history: Back leaves the stash. */
-export function Tabs({ stash, context, route, shown, hrefOf, onTab, onFile }: Props) {
+/** What there is of a stash, and right of it its files where they have no list; at the end how the page is shown. No entry in the history: Back leaves the stash. */
+export function Tabs(props: Props) {
+  const { stash, context, route, shown, listed, hrefOf, onTab, onFile } = props;
   const { width } = useApp();
+  const view = pageView.use();
   const ties = context?.total ?? 0;
   const building = context?.ready === false;
   const several = stash.files.length > 1;
@@ -77,10 +89,21 @@ export function Tabs({ stash, context, route, shown, hrefOf, onTab, onFile }: Pr
           )}
       </div>
       {/* On the phone the page lists its files under "Contents". */}
-      {(width === 'phone' ? several && route.tab !== 'page' : true) &&
+      {(width === 'phone' ? several && route.tab !== 'page' : !listed) &&
         OF_FILES.includes(route.tab) && (
           <Files stash={stash} shown={shown} onFile={onFile} menu={width === 'phone'} />
         )}
+      {/* The phone always scrolls. */}
+      {width !== 'phone' && route.tab === 'page' && (
+        <Seg
+          small
+          label="View"
+          className="sp-views"
+          value={view}
+          options={VIEWS}
+          onChange={pageView.set}
+        />
+      )}
     </nav>
   );
 }

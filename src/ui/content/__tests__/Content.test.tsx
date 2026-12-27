@@ -212,14 +212,87 @@ describe('HTML and SVG', () => {
     expect(container.querySelector('h1, rect')).toBeNull();
   });
 
-  it('gives paper to a page without a style of its own, and leaves the others alone', () => {
-    const doc = (head: string) =>
-      `<!DOCTYPE html><html><head>${head}</head><body>text</body></html>`;
-    const { container, rerender } = render(show(file('a.html', doc(''))));
-    const source = () => container.querySelector('iframe')!.srcdoc;
-    expect(source()).toContain('max-width:860px');
-    rerender(show(file('a.html', doc('<style>p{color:red}</style>'))));
-    expect(source()).not.toContain('max-width:860px');
+  const doc = (head: string, body = 'text') =>
+    `<!DOCTYPE html><html><head>${head}</head><body>${body}</body></html>`;
+  /** What lies under a file: paper of the theme, light paper, or nothing of ours. */
+  const paperOf = (name: string, content: string) => {
+    const { container, unmount } = render(show(file(name, content)));
+    const { srcdoc } = container.querySelector('iframe')!;
+    const lightFrame = container.querySelector('.in-page-light iframe') !== null;
+    unmount();
+    if (!srcdoc.includes('max-width:860px')) return lightFrame ? 'light frame only' : 'none';
+    const themed = srcdoc.includes(':root{color-scheme:light dark}');
+    expect(srcdoc.includes('body{background:#21201e;color:#f4f3f0}')).toBe(themed);
+    expect(srcdoc.includes(':root{color-scheme:light}body')).toBe(!themed);
+    expect(lightFrame).toBe(!themed);
+    return themed ? 'themed' : 'light';
+  };
+
+  it.each([
+    ['a fragment', '<h1>Report</h1><p>text</p>'],
+    ['a document without a style', doc('')],
+    [
+      'a fragment with a dark look',
+      '<style>p{color:#111}@media (prefers-color-scheme: dark){p{color:#eee}}</style><p>text</p>',
+    ],
+    ['a fragment with light-dark()', '<p style="color:light-dark(#111,#eee)">text</p>'],
+    [
+      'a fragment with both schemes',
+      '<meta name="color-scheme" content="light dark"><p style="margin:0">text</p>',
+    ],
+    [
+      'a fragment with both schemes, the other way round',
+      '<meta content="light dark" name="color-scheme"><p style="margin:0">text</p>',
+    ],
+  ])('gives paper in the theme of the app to %s', (_, content) => {
+    expect(paperOf('a.html', content)).toBe('themed');
+  });
+
+  it.each([
+    ['a style element', '<style>p{color:#111}</style><p>text</p>'],
+    ['a stylesheet', '<link rel="stylesheet" href="a.css"><p>text</p>'],
+    ['a style attribute', '<p style="color:#111">text</p>'],
+    ['bgcolor', '<table bgcolor="#eeeeee"><tr><td>text</td></tr></table>'],
+    ['a font element', '<font color="#111111">text</font>'],
+    [
+      'words about dark',
+      '<style>p{color:#111}</style><p>How prefers-color-scheme works in dark</p>',
+    ],
+    ['a drawing', '<p>text</p><svg><path stroke="#000"/></svg>'],
+    ['the light scheme only', '<style>:root{color-scheme:light}p{color:#111}</style><p>text</p>'],
+    ['bgcolor in a document', doc('', '<table bgcolor="#eeeeee"></table>')],
+  ])('keeps the paper light under %s', (_, content) => {
+    expect(paperOf('a.html', content)).toBe('light');
+  });
+
+  it.each([
+    ['logo.svg', '<svg xmlns="http://www.w3.org/2000/svg"><path stroke="#000"/></svg>'],
+    ['logo.svg', '<svg><style>@media (prefers-color-scheme: dark){path{fill:#fff}}</style></svg>'],
+    ['logo.html', '<svg><path/></svg>'],
+    ['logo.html', '<?xml version="1.0"?>\n<!-- a > b -->\n<svg><path/></svg>'],
+    ['logo.html', '<?xml version="1.0"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "x"><svg/>'],
+  ])('keeps the paper light under the SVG %s: %s', (name, content) => {
+    expect(paperOf(name, content)).toBe('light');
+  });
+
+  it('does not hang on tags and rules that never end', () => {
+    const start = performance.now();
+    for (const part of [
+      '<link ',
+      'color-scheme ',
+      'color-scheme:',
+      'content=dark ',
+      'name=color-scheme ',
+    ]) {
+      paperOf('a.html', part.repeat(40_000));
+    }
+    expect(performance.now() - start).toBeLessThan(5_000);
+  });
+
+  it('leaves a document with a style of its own alone, dark look or not', () => {
+    for (const css of ['p{color:red}', '@media (prefers-color-scheme: dark){body{color:#eee}}']) {
+      expect(paperOf('a.html', doc(`<style>${css}</style>`))).toBe('none');
+    }
   });
 });
 

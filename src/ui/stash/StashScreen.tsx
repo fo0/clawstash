@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLayer } from '../app/layers';
 import { Link } from '../app/Link';
 import { PageTab, STASH_TABS } from '../app/parts';
@@ -9,14 +9,19 @@ import { useKeys } from '../app/useKeys';
 import { go, replace, to } from '../app/useRoute';
 import { Band } from './Band';
 import { editRoute } from './EditLink';
+import { FileList } from './FileList';
 import { FrameContext } from './frame';
 import { Head } from './Head';
 import { carryPlace, dropPlace, placeOf } from './place';
-import { Tabs } from './Tabs';
-import { archive, fileOf, titleOf, useStash } from './useStash';
+import { OF_FILES, Tabs } from './Tabs';
+import { useAway, useScrolls } from './useAway';
+import { useCue } from './useCue';
+import { archive, fileOf, pageView, titleOf, useStash, wrapLines } from './useStash';
 import './stash.css';
 import './page.css';
 import './band.css';
+import './edges.css';
+import './cue.css';
 
 /** One stash: what it is, what belongs to it, and its files to read. */
 export function StashScreen({ route }: { route: StashRoute }) {
@@ -81,6 +86,19 @@ export function StashScreen({ route }: { route: StashRoute }) {
     !!stash,
   );
 
+  const sheet = useRef<HTMLDivElement>(null);
+  const view = pageView.use();
+  const wrap = wrapLines.use() === 'true';
+  // Source with long lines has a bar at its lower edge too: nothing may lie over that.
+  const scrolls = { page: view === 'single', source: wrap, changes: true };
+  const over =
+    !!stash && width !== 'phone' && tab in scrolls && scrolls[tab as keyof typeof scrolls];
+  useAway(sheet, over, [route.id, tab, route.file, wish, view].join('|'));
+  useScrolls(sheet, !!stash);
+  // Before the first scroll the address says it, unless a kept place leads elsewhere.
+  const begun = reading || (tab === 'page' && !placeOf(route)?.file);
+  useCue(sheet, over && begun ? (front?.filename ?? '') : '', wish);
+
   if (!stash) {
     const words = gone
       ? 'There is no stash with this ID. It may have been deleted.'
@@ -114,26 +132,37 @@ export function StashScreen({ route }: { route: StashRoute }) {
   }
 
   const Other = tab === 'page' ? null : STASH_TABS[tab];
+  const listed = width === 'wide' && stash.files.length > 1 && OF_FILES.includes(tab);
   const banded = width !== 'phone' && tab !== 'details' && tab !== 'belongs' && !alone;
   return (
-    <Screen title={titleOf(stash)} className={big ? 'sp big' : 'sp'}>
+    <Screen title={titleOf(stash)} className={`sp ${big ? 'big' : ''} ${over ? 'sp-over' : ''}`}>
       <Head stash={stash} context={context} file={front} />
       <Tabs
         stash={stash}
         context={context}
         route={route}
         shown={shown}
+        listed={listed}
         hrefOf={at}
         onTab={show}
         onFile={openFile}
       />
       <FrameContext value={frame}>
-        <div className="sp-sheet">
-          {Other ? (
-            <Other stash={stash} context={context} route={route} wish={wish} />
-          ) : (
-            <PageTab stash={stash} context={context} route={route} wish={wish} onFront={onFront} />
-          )}
+        <div className="sp-sheet" ref={sheet}>
+          {listed && <FileList files={stash.files} shown={shown} onFile={openFile} />}
+          <div className="sp-body">
+            {Other ? (
+              <Other stash={stash} context={context} route={route} wish={wish} />
+            ) : (
+              <PageTab
+                stash={stash}
+                context={context}
+                route={route}
+                wish={wish}
+                onFront={onFront}
+              />
+            )}
+          </div>
         </div>
       </FrameContext>
       {banded && <Band context={context} onMore={() => show('belongs')} />}

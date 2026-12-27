@@ -249,7 +249,10 @@ clawstash/
 │   │   ├── table/              # All stashes: Grid.tsx, PhoneRows.tsx, Filter.tsx, SelectionBar.tsx
 │   │   ├── search/             # Results.tsx: AnswerRows, HitList, Reader (the place beside the list)
 │   │   ├── stash/              # One stash: Head, Tabs and one file per tab (*Tab.tsx)
-│   │   │   ├── parts.ts, measure.ts, pack.ts, layout.ts, place.ts # The page as columns that turn
+│   │   │   ├── FileList.tsx        # The files left of the text in a wide window
+│   │   │   ├── useAway.ts, edges.css # The lower edge goes while one reads down; scroll bars
+│   │   │   ├── useCue.ts, cue.css  # From one file to the next in one column
+│   │   │   ├── parts.ts, measure.ts, pack.ts, layout.ts, place.ts # The page as one column or as columns that turn
 │   │   │   └── comparison.ts, inPage.ts, page{Merge,Words,Fold,Parts}.ts # Changes, inside the finished page
 │   │   ├── edit/               # Editor: useEditor.ts, form.ts, draft.ts, merge.ts, history.ts, TextEditor.tsx
 │   │   ├── settings/           # Board of areas: Tokens, Backup*, Agents, Storage*, Mcp, Rest, General, About

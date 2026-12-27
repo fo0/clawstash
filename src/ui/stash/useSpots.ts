@@ -1,5 +1,6 @@
 import { useEffect, useState, type RefObject } from 'react';
 import type { Book } from './layout';
+import type { Place } from './place';
 import type { Section } from './SectionMenu';
 import { pageOf } from './spots';
 
@@ -20,6 +21,8 @@ export function useSpots(
   page: number,
   moved: number,
   sections: readonly Section[],
+  /** The place asked for, null once the reader has moved. */
+  asked: () => Place | null,
 ): Spots {
   const [spots, setSpots] = useState<Spots>({ at: [], now: 0 });
   useEffect(() => {
@@ -45,10 +48,17 @@ export function useSpots(
       const passed = (i: number) => (roll || at[i] === page ? under[i] < UPPER : at[i] < page);
       at.forEach((_, i) => void (passed(i) && (now = i)));
     }
+    // A short file at the end does not get to the top; who asked for it is in it.
+    const place = roll ? asked() : null;
+    if (place?.file && sections[now]?.file !== place.file) {
+      sections.forEach((it, i) => {
+        if (it.file === place.file && it.line <= place.line) now = i;
+      });
+    }
     // A file and its first heading on one page: the heading says more, the file is marked above.
     const next = sections[now + 1];
     if (!roll && !sheet && !sections[now]?.id && next?.id && at[now + 1] === page) now++;
     setSpots({ at, now: Math.max(0, now) });
-  }, [view, book, page, moved, sections]);
+  }, [view, book, page, moved, sections, asked]);
   return spots;
 }

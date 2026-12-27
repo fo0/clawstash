@@ -28,7 +28,8 @@
   justify-content: space-between;
   gap: 12px;
   height: 24px;
-  margin: 26px 0 12px;
+  /* `cue.css` puts the room before the file instead. */
+  margin: var(--sp-gap, 26px) 0 12px;
   color: var(--t-muted);
   font-size: 13px;
 }
@@ -85,7 +86,6 @@
 .sp-view[data-mode='pages'] [data-part='flow'] .in-scroll[data-wide] {
   max-height: calc(var(--sp-h) * 0.62);
   overflow: auto;
-  scrollbar-width: thin;
 }
 .sp-view[data-mode='pages'] .in-scroll:not([data-loose]) td code {
   white-space: nowrap;
@@ -148,6 +148,13 @@
   margin: 0 auto;
 }
 
+/* Two columns of the widest line (`WIDEST`, `GAP`, `EDGE`), in the middle of a wider window. */
+@container app (width >= 1100px) {
+  .sp-view[data-view='split'] {
+    margin-inline: max(12px, (100% - 1724px) / 2);
+  }
+}
+
 /* One column that scrolls. */
 .sp-view[data-mode='roll'] {
   overflow: hidden auto;
@@ -164,8 +171,16 @@
   position: static;
   overflow: visible;
 }
+/* By choice: a report and a drawing may be wider than a line of text. */
+.sp-view[data-mode='roll'][data-view='single'] > .sp-strip {
+  max-width: 1100px;
+}
+.sp-view[data-mode='roll'][data-view='single'] :is([data-part='flow'], [data-part='long']) {
+  max-width: 820px;
+  margin-inline: auto;
+}
 .sp-view[data-mode='roll'] [data-part] + [data-part] > .sp-file:first-child > .sp-file-head {
-  margin-top: 34px;
+  margin-top: var(--sp-gap, 34px);
 }
 
 /* === Narrow and phone === */

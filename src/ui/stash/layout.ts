@@ -181,15 +181,18 @@ function write(view: HTMLElement, columns: Columns, laid: Laid, height: number, 
   return { mode: 'pages' as const, pages, across, pitch, turn: across * pitch };
 }
 
-/** Lays the mounted files out in columns for the size the window has now. */
-export function layOut(view: HTMLElement): Book {
+/**
+ * Lays the mounted files out in columns for the size the window has now. With
+ * `most` the reader has chosen the columns: a short text is not fitted to its page.
+ */
+export function layOut(view: HTMLElement, most = Infinity): Book {
   clear(view);
   view.dataset.mode = 'pages';
   const width = view.clientWidth - 2 * EDGE;
   const height = view.clientHeight;
   let need = Math.max(tableNeed(view), codeNeed(view, width));
   let zoom = 1;
-  let columns = columnsFor(width, need);
+  let columns = columnsFor(width, need, zoom, most);
   const began = performance.now();
   let laid = read(view, columns, height, zoom);
   const slow = laid.blocks > FEW && performance.now() - began > SLOW_MS;
@@ -197,11 +200,12 @@ export function layOut(view: HTMLElement): Book {
   // A table that still sticks out gets a wider column, up to the whole page.
   while (laid.tight && (columns.across > 1 || columns.width < width)) {
     need = columns.across > 1 ? needFor(width, columns.across - 1) : width;
-    columns = columnsFor(width, need);
+    columns = columnsFor(width, need, zoom, most);
     laid = read(view, columns, height, zoom);
   }
   // A text of one page is set larger while it stays one, and in few, wide columns.
-  if (laid.pages === 1 && partsIn(view).every((part) => kindOf(part) === 'flow')) {
+  const fitted = most === Infinity && partsIn(view).every((part) => kindOf(part) === 'flow');
+  if (fitted && laid.pages === 1) {
     const fits = (next: Columns, z: number): boolean => {
       const tried = read(view, next, height, z);
       if (tried.pages > 1 || (tried.tight && !laid.tight)) return false;
@@ -225,11 +229,12 @@ function needFor(width: number, across: number): number {
   return Math.floor((width + GAP) / (across + 1) - GAP) + 1;
 }
 
-/** One column that scrolls: the phone, a low window, a text that takes too long to lay out. */
+/** One column that scrolls: by choice, the phone, a low window, a text that takes too long to lay out. */
 export function rollOut(view: HTMLElement): Book {
   clear(view);
   view.style.removeProperty('--sp-h');
   view.querySelector<HTMLElement>('.sp-strip')?.style.removeProperty('width');
   view.dataset.mode = 'roll';
-  return ROLL;
+  // A new one each time, as from `layOut`: what hangs on the layout looks again.
+  return { ...ROLL };
 }

@@ -8,7 +8,7 @@ import { partsOf, type Part } from './parts';
 import { SectionMenu, sectionsOf, type Section } from './SectionMenu';
 import { pageOf, rollOf } from './spots';
 import { usePages } from './usePages';
-import { fileOf, lineNumbers, wrapLines, type TabProps } from './useStash';
+import { fileOf, lineNumbers, pageView, wrapLines, type TabProps } from './useStash';
 import { useSpots } from './useSpots';
 import { useTurning } from './useTurning';
 
@@ -20,22 +20,23 @@ interface Props extends TabProps {
 }
 
 /**
- * The files of a stash as pages of columns, turned sideways; on the phone and
- * where columns do not work, one column that scrolls. What goes where is
- * decided in `pack.ts`, sizes are set in `layout.ts`.
+ * The files of a stash as one column that scrolls, or as pages of columns,
+ * turned sideways, where the reader wants them and they work. What goes where
+ * is decided in `pack.ts`, sizes are set in `layout.ts`.
  */
 export function PageTab({ stash, route, wish, onFront }: Props) {
   const { width } = useApp();
   const phone = width === 'phone';
   const wrap = wrapLines.use() === 'true';
   const numbers = lineNumbers.use() === 'true';
+  const choice = pageView.use();
   const { files, id } = stash;
   const parts = useMemo(() => partsOf(files), [files]);
   const names = files.map((file) => file.filename).join('/');
   const version = [stash.version, stash.updated_at, names, wrap, numbers].join('|');
 
-  const it = usePages({ route, phone, version, wish, onFront });
-  const { view, book, page, moved, open, turnTo } = it;
+  const it = usePages({ route, phone, choice, version, wish, onFront });
+  const { view, book, page, moved, asked, open, turnTo } = it;
   const pages = book?.mode !== 'roll';
   const count = book?.pages ?? 1;
 
@@ -45,7 +46,7 @@ export function PageTab({ stash, route, wish, onFront }: Props) {
   }, []);
   const sections = useMemo(() => sectionsOf(files, outlines), [files, outlines]);
 
-  const { at, now } = useSpots(view, book, page, moved, sections);
+  const { at, now } = useSpots(view, book, page, moved, sections, asked);
 
   const [near, setNear] = useState<ReadonlySet<number>>(new Set());
   useEffect(() => {
@@ -110,6 +111,7 @@ export function PageTab({ stash, route, wish, onFront }: Props) {
       <div
         ref={it.ref}
         className="sp-view"
+        data-view={choice}
         data-scroll={pages ? undefined : 'page'}
         tabIndex={-1}
         onScrollCapture={(event) => it.onScroll(event.target)}

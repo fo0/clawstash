@@ -31,6 +31,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - A write over MCP or REST answers with the stashes that belong to it and those that may still name an older version (`related`, `check`) (#860).
 - The access log names the token that called, and a version who wrote it and when it began (#860).
 - The OpenAPI document covers every route with its scope and its errors; a test keeps it so (#456, #860).
+- The files of an open stash stand in a list left of the text in a wide window, with their size and the one being read marked, on **Page**, **Source** and **Changes** (#864). In a narrow window and on the phone they stay in the row of the tabs.
+- A choice of view for the page of a stash, kept in the browser (#864): **Single** is one column that scrolls, **Split** has two columns side by side and pages that turn, **Auto** has as many columns as fit the window and the text.
 
 ### Changed
 
@@ -44,6 +46,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - The database is migrated at the first start (#860). Rows stay; new tables and some new columns are added. Copy the database file before the update, as `docs/deployment.md` describes.
 - Validation error texts that come from Zod's defaults read differently after the move to Zod 4 (#348), in the REST `400` bodies and in MCP tool errors alike: `files: Required` is now `files: Invalid input: expected array, received undefined`, `name: String must contain at most 500 character(s)` is now `name: Too big: expected string to have <=500 characters`, and so on. What is accepted and what is rejected is unchanged, with two exceptions nobody should meet: the device-flow `sessionId` must be an RFC 9562 UUID (the server only ever issues those), and integers in an import archive must be safe integers. Messages ClawStash words itself (`At least one file is required`, `Filenames must be unique within a stash`, …) and the `path: message` shape are as before. Do not match on these texts.
 - MCP `tools/list`: the tool input schemas no longer carry `additionalProperties: false`, and `metadata` gains `propertyNames: { "type": "string" }` — this is how the MCP SDK renders Zod 4 schemas. Unknown arguments are still dropped, not rejected, as before. The schemas printed in `/api/mcp-spec` and `/api/mcp-onboarding` are the same apart from key order.
+- The page of a stash opens as one column that scrolls instead of in columns side by side (#864). **Auto**, at the right end of the tabs, brings the columns back.
+- An open stash leaves more room for its text (#864). What belongs together stands in one slim line. While one scrolls down, that line and the foot of the tab fade out; on the way up they come back little by little, as far as one scrolls, and in full at the ends of the text and when the pointer or the focus goes there. In **Single** a line and more room stand between two files, and the name of a file lights up for a moment when it comes to the front. The scroll bars show only while one scrolls or points at the text.
 
 ### Removed
 
@@ -54,6 +58,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 
 ### Fixed
 
+- An HTML file follows the theme of the app (#864). A report with a dark look of its own (`prefers-color-scheme`) was always shown light; now it is dark in the dark theme and changes with it, and so does a page without a style. SVG files, and fragments with colours but no dark look, stay on light paper. Marked search hits in an HTML file are readable on dark and light pages.
+- When the migration of the database fails at the start, the file is closed again (#864). Before, Windows could not replace or delete it until the process ended.
 - A request of more than 10 MB is no longer cut off without a word (#860): a large stash came back as `Invalid JSON body`, and MCP refused anything above 4 MB.
 - Two processes on one database, the web server and the stdio MCP server, wait for each other's writes instead of failing with a locked database (#860).
 - Code blocks inside Markdown are highlighted like code files (#860).

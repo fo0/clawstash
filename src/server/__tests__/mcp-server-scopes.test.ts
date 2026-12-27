@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { PassThrough } from 'node:stream';
 import { spawn } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -386,7 +387,7 @@ describe('stdio MCP server', () => {
    * written and the child's DB dies with it.
    */
   it('the shipped entrypoint still writes when spawned like `npm run mcp`', async () => {
-    const repoRoot = new URL('../../../', import.meta.url).pathname;
+    const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
     const child = spawn(process.execPath, ['--import', 'tsx', 'src/server/mcp.ts'], {
       cwd: repoRoot,
       env: { ...process.env, DATABASE_PATH: ':memory:' },

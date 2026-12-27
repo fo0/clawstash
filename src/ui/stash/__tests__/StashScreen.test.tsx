@@ -12,7 +12,7 @@ import type { Book } from '../layout';
 import { dropPlace } from '../place';
 import { getHere } from '../../app/nav';
 import { back, go, to } from '../../app/useRoute';
-import { saveStash } from '../useStash';
+import { pageView, saveStash } from '../useStash';
 
 vi.mock('../../../api', async (original) => {
   const real = await original<typeof import('../../../api')>();
@@ -34,15 +34,20 @@ vi.mock('../../settings/SettingsScreen', async () => {
   return { SettingsScreen: () => <Screen title="Settings">{null}</Screen> };
 });
 // jsdom has no layout: three pages whatever the text. What goes where is tested in `pack.test.ts`.
+const laidOut = vi.hoisted(() => vi.fn());
 vi.mock('../layout', async (original) => {
   const real = await original<typeof import('../layout')>();
   const book: Book = { mode: 'pages', pages: 3, across: 2, pitch: 500, turn: 1000, slow: false };
-  return { ...real, layOut: () => book };
+  return { ...real, layOut: laidOut.mockImplementation(() => book) };
 });
 
 const ID = '11111111-1111-4111-8111-111111111111';
 const mocked = vi.mocked(api);
 let stash: Stash;
+let watched: [Element, () => void][] = [];
+/** What a browser does when the size of a box has changed. */
+const resized = (selector: string) =>
+  act(() => watched.filter(([it]) => it.matches(selector)).forEach(([, tell]) => tell()));
 let context: StashContext;
 
 const file = (filename: string, content: string) => ({
@@ -76,7 +81,12 @@ const item = (name: string | RegExp) => screen.getByRole('menuitem', { name });
 const press = (key: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key });
 const pager = () => screen.queryByRole('status', { name: /^Page/ })?.textContent;
 const band = () => screen.queryByRole('navigation', { name: 'Belongs together' });
-const chip = () => document.querySelector('.sp-chip[aria-current]')?.textContent;
+const list = () => screen.queryByRole('navigation', { name: 'Files' });
+/** The file in front, in the list or in the row of the tabs. */
+const front = () =>
+  document.querySelector(
+    ':is(.sp-list-item > span, .sp-chip):is([aria-current], [aria-current] > *)',
+  )?.textContent;
 const copied = () => vi.mocked(navigator.clipboard.writeText).mock.lastCall?.[0];
 
 async function open(address = `/stash/${ID}`) {
@@ -95,6 +105,7 @@ async function openWith(error: Error, id = ID) {
 }
 
 beforeEach(() => {
+  pageView.set('single');
   localStorage.clear();
   sessionStorage.clear();
   forgetAll();
@@ -133,8 +144,13 @@ beforeEach(() => {
   vi.stubGlobal(
     'ResizeObserver',
     class {
-      observe() {}
-      disconnect() {}
+      constructor(private tell: () => void) {}
+      observe(element: Element) {
+        watched.push([element, this.tell]);
+      }
+      disconnect() {
+        watched = watched.filter(([, tell]) => tell !== this.tell);
+      }
     },
   );
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1384);
@@ -149,6 +165,11 @@ beforeEach(() => {
   mocked.getStash.mockImplementation(async () => structuredClone(stash));
   mocked.getRelated.mockImplementation(async () => structuredClone(context));
   mocked.getBackupStatus.mockResolvedValue({ configured: false, states: [] } as never);
+  mocked.getSeen.mockResolvedValue({ since: null } as never);
+  mocked.getVersions.mockResolvedValue([]);
+  mocked.getVersion.mockRejectedValue(new ApiHttpError('Version not found', 404));
+  mocked.getAccessLog.mockResolvedValue([]);
+  mocked.findStashes.mockResolvedValue({ stashes: [], total: 0 } as never);
   mocked.archiveStash.mockImplementation(async (_, archived) => {
     stash = { ...stash, archived };
     return structuredClone(stash);
@@ -432,6 +453,7 @@ describe('a text from right to left', () => {
 
 describe('the page', () => {
   it('turns with keys and buttons and knows its place after a look at another tab', async () => {
+    pageView.set('auto');
     await open();
     await waitFor(() => expect(pager()).toBe('1 / 3'));
     press('ArrowRight');
@@ -458,7 +480,53 @@ describe('the page', () => {
     await open(`/stash/${ID}?file=Caddyfile&line=2`);
     await waitFor(() => expect(document.querySelector('.in-focus')).toBeTruthy());
     expect(document.querySelector('.in-focus')!.textContent).toContain('respond ok');
-    expect(chip()).toBe('Caddyfile');
+    expect(front()).toBe('Caddyfile');
+  });
+
+  it('is one column that scrolls until the reader wants pages, and keeps the choice', async () => {
+    await open();
+    const view = () => document.querySelector<HTMLElement>('.sp-view')!;
+    const choice = () => within(screen.getByRole('group', { name: 'View' }));
+    const on = () => choice().getByRole('button', { pressed: true }).textContent;
+    expect(on()).toBe('Single');
+    expect(view().dataset).toMatchObject({ mode: 'roll', view: 'single' });
+    expect(pager()).toBeUndefined();
+    fireEvent.click(choice().getByRole('button', { name: 'Split' }));
+    expect(pager()).toBe('1 / 3');
+    expect(laidOut).toHaveBeenLastCalledWith(view(), 2);
+    fireEvent.click(choice().getByRole('button', { name: 'Auto' }));
+    expect(laidOut).toHaveBeenLastCalledWith(view(), Infinity);
+    cleanup();
+    await open();
+    expect(on()).toBe('Auto');
+    expect(pager()).toBe('1 / 3');
+    fireEvent.click(choice().getByRole('button', { name: 'Single' }));
+    expect(pager()).toBeUndefined();
+  });
+
+  it('keeps the file in front when the view changes', async () => {
+    pageView.set('auto');
+    await open(`/stash/${ID}?file=Caddyfile`);
+    expect(front()).toBe('Caddyfile');
+    fireEvent.click(button('Single'));
+    expect(front()).toBe('Caddyfile');
+    fireEvent.click(button('Split'));
+    expect(front()).toBe('Caddyfile');
+  });
+
+  it('scrolls on the phone whatever is chosen, and offers no choice there', async () => {
+    window.innerWidth = 390;
+    pageView.set('split');
+    await open();
+    expect(document.querySelector<HTMLElement>('.sp-view')!.dataset.mode).toBe('roll');
+    expect(screen.queryByRole('group', { name: 'View' })).toBeNull();
+  });
+
+  it('offers the choice on this tab only', async () => {
+    history.replaceState(null, '', `/stash/${ID}?tab=source`);
+    render(<App />);
+    expect(await screen.findByRole('button', { name: 'Full window' })).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'View' })).toBeNull();
   });
 
   it('fills the window and comes back with Escape, without leaving the stash', async () => {
@@ -489,9 +557,9 @@ describe('tabs, files and keys', () => {
 
   it('opens a file and edits it at the place one reads', async () => {
     await open();
-    fireEvent.click(button('Caddyfile'));
+    fireEvent.click(within(list()!).getByRole('button', { name: /^Caddyfile/ }));
     await waitFor(() => expect(url()).toBe(`/stash/${ID}?file=Caddyfile`));
-    expect(chip()).toBe('Caddyfile');
+    expect(front()).toBe('Caddyfile');
     press('e');
     await waitFor(() => expect(url()).toBe(`/stash/${ID}/edit?file=Caddyfile`));
   });
@@ -509,6 +577,224 @@ describe('tabs, files and keys', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^caddy\.md\s*1\/2/ }));
     fireEvent.click(screen.getByRole('menuitemradio', { name: /^Caddyfile/ }));
     await waitFor(() => expect(url()).toBe(`/stash/${ID}?tab=source&file=Caddyfile`));
+  });
+});
+
+describe('the list of files', () => {
+  const chips = () => document.querySelector('.sp-files');
+
+  it('has all files in their order with their size, and no second time above', async () => {
+    await open();
+    const items = within(list()!).getAllByRole('button');
+    expect(items.map((it) => it.textContent)).toEqual(['caddy.md64 B', 'Caddyfile29 B']);
+    expect(items.map((it) => it.title)).toEqual(['caddy.md', 'Caddyfile']);
+    expect(front()).toBe('caddy.md');
+    expect(chips()).toBeNull();
+  });
+
+  it.each([
+    ['source', true],
+    ['changes', true],
+    ['versions', false],
+    ['details', false],
+    ['belongs', false],
+  ])('on the tab %s: %s', async (tab, there) => {
+    history.replaceState(null, '', `/stash/${ID}?tab=${tab}`);
+    render(<App />);
+    await screen.findByRole('navigation', { name: 'Stash' });
+    expect(!!list()).toBe(there);
+    expect(chips()).toBeNull();
+  });
+
+  it('gives way to the row of the tabs in a narrow window, and the page stays as it is', async () => {
+    await open();
+    const view = document.querySelector('.sp-view');
+    window.innerWidth = 1000;
+    fireEvent(window, new Event('resize'));
+    await waitFor(() => expect(list()).toBeNull());
+    expect(chips()).toBeTruthy();
+    expect(front()).toBe('caddy.md');
+    expect(document.querySelector('.sp-view')).toBe(view);
+  });
+
+  it('is not there for one file', async () => {
+    stash.files.pop();
+    await open();
+    expect(list()).toBeNull();
+    expect(chips()).toBeTruthy();
+  });
+
+  it('follows the reader, but not the way it went itself', async () => {
+    await open();
+    const view = document.querySelector<HTMLElement>('.sp-view')!;
+    const under = vi.fn(() => document.querySelector('[data-file="caddy.md"]'));
+    Object.assign(document, { elementFromPoint: under });
+    const scrolled = () =>
+      act(async () => {
+        fireEvent.scroll(view);
+        await new Promise((done) => setTimeout(done, 200));
+      });
+    // Too short to get to the top: another file stands there.
+    fireEvent.click(within(list()!).getByRole('button', { name: /^Caddyfile/ }));
+    await scrolled();
+    expect(front()).toBe('Caddyfile');
+    fireEvent.wheel(view);
+    view.scrollTop = 300;
+    await scrolled();
+    expect(front()).toBe('caddy.md');
+    // A picture that arrives does not pull the reader back to the start of the line.
+    fireEvent.load(view.querySelector('.sp-file')!);
+    expect(view.scrollTop).toBe(300);
+    // Back at the height of the jump it is the reader who scrolls.
+    under.mockReturnValue(document.querySelector('[data-file="Caddyfile"]'));
+    view.scrollTop = 0;
+    await scrolled();
+    expect(front()).toBe('Caddyfile');
+    Reflect.deleteProperty(document, 'elementFromPoint');
+  });
+});
+
+describe('the place in one column', () => {
+  /** How far down the second file begins. */
+  let start = 0;
+  const view = () => document.querySelector<HTMLElement>('.sp-view')!;
+  const read = async (y: number) => {
+    fireEvent.wheel(view());
+    view().scrollTop = y;
+    await act(async () => {
+      fireEvent.scroll(view());
+      await new Promise((done) => setTimeout(done, 200));
+    });
+  };
+  beforeEach(() => {
+    start = 500;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const top = this.dataset.file === 'Caddyfile' ? start - view().scrollTop : 0;
+      return new DOMRect(0, top, 800, 20);
+    });
+    // Nothing there has a line, as in a report.
+    const under = () => document.querySelector('[data-file="Caddyfile"]');
+    Object.assign(document, { elementFromPoint: under });
+  });
+  afterEach(() => void Reflect.deleteProperty(document, 'elementFromPoint'));
+
+  it('holds while what stands above it grows, until the reader moves', async () => {
+    await open(`/stash/${ID}?file=Caddyfile`);
+    expect(view().scrollTop).toBe(500);
+    start = 3000;
+    resized('.sp-strip');
+    expect(view().scrollTop).toBe(3000);
+    await read(3200);
+    start = 4000;
+    resized('.sp-strip');
+    expect(view().scrollTop).toBe(3200);
+  });
+
+  it('is not the start of a file without lines after a new size', async () => {
+    await open(`/stash/${ID}?file=Caddyfile`);
+    await read(2000);
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1374);
+    resized('.sp-view');
+    expect(view().scrollTop).toBe(2000);
+  });
+
+  it('is named in the foot too, though a short last file does not get to the top', async () => {
+    await open();
+    const where = () => document.querySelector('.sp-where')?.textContent;
+    await waitFor(() => expect(where()).toBe('caddy.md'));
+    fireEvent.click(within(list()!).getByRole('button', { name: /^Caddyfile/ }));
+    await waitFor(() => expect(where()).toBe('Caddyfile'));
+  });
+
+  describe('lights up the head of a file', () => {
+    /** Every time one was lit. */
+    let lit: (string | undefined)[] = [];
+    let watch: MutationObserver;
+    const note = (all: MutationRecord[]) => {
+      for (const { target } of all) {
+        const { dataset } = target as HTMLElement;
+        if ('lit' in dataset) lit.push(dataset.file);
+      }
+    };
+    const wait = (ms: number) => act(() => new Promise<void>((done) => setTimeout(done, ms)));
+    const under = (file: string) =>
+      Object.assign(document, {
+        elementFromPoint: () => document.querySelector(`[data-file="${file}"]`),
+      });
+    beforeEach(() => {
+      lit = [];
+      watch = new MutationObserver(note);
+      watch.observe(document.body, { subtree: true, attributeFilter: ['data-lit'] });
+      under('caddy.md');
+    });
+    afterEach(() => watch.disconnect());
+
+    it('once when it comes to the front, both ways, and not at the start', async () => {
+      await open();
+      await wait(300);
+      await read(100);
+      await wait(300);
+      expect(lit).toEqual([]);
+      under('Caddyfile');
+      await read(600);
+      await read(640);
+      await wait(300);
+      expect(lit).toEqual(['Caddyfile']);
+      under('caddy.md');
+      await read(200);
+      await wait(600);
+      expect(lit).toEqual(['Caddyfile', 'caddy.md']);
+      expect(document.querySelector('[data-lit]')).toBeNull();
+    });
+
+    it('for a click in the list, also on the one in front', async () => {
+      await open();
+      await waitFor(() =>
+        expect(document.querySelector('.sp-where')?.textContent).toBe('caddy.md'),
+      );
+      const click = async () => {
+        fireEvent.click(within(list()!).getByRole('button', { name: /^Caddyfile/ }));
+        await wait(600);
+      };
+      await click();
+      expect(lit).toEqual(['Caddyfile']);
+      await click();
+      expect(lit).toEqual(['Caddyfile', 'Caddyfile']);
+    });
+  });
+});
+
+describe('the lower edge of a stash', () => {
+  const over = () => document.querySelector('main')!.classList.contains('sp-over');
+
+  it('lies over the text only where that scrolls', async () => {
+    await open();
+    expect(over()).toBe(true);
+    fireEvent.click(button('Split'));
+    expect(over()).toBe(false);
+    press('2');
+    await waitFor(() => expect(url()).toContain('tab=source'));
+    expect(over()).toBe(true);
+    press('5');
+    await waitFor(() => expect(url()).toContain('tab=details'));
+    expect(over()).toBe(false);
+  });
+
+  it('not over the bar of long lines in Source', async () => {
+    await open();
+    press('2');
+    fireEvent.click(await screen.findByRole('switch', { name: 'Wrap' }));
+    expect(over()).toBe(false);
+    fireEvent.click(screen.getByRole('switch', { name: 'Wrap' }));
+    expect(over()).toBe(true);
+  });
+
+  it('never on the phone', async () => {
+    window.innerWidth = 390;
+    await open();
+    expect(over()).toBe(false);
   });
 });
 

@@ -6,10 +6,12 @@ import { useSize } from '../shared/useSize';
 import { agoText } from '../shared/when';
 
 const MOST = 5;
-const LABEL = 98;
+/** Widths in pixels; a field may be wider or narrower, this is one that still says something. */
+const LABEL = 126;
 const FIELD = 178;
-const MORE = 56;
-const NOTE = 120;
+const GAP = 6;
+const MORE = 50;
+const NOTE = 116;
 
 /** The one it hangs on first, ended ones last; else in the order of the server, the closest first. */
 export function inOrder({ related, belongs }: StashContext): Tie[] {
@@ -29,7 +31,7 @@ export function Band({ context, onMore }: Props) {
   const ties = context ? inOrder(context) : [];
   const total = context?.total ?? 0;
   const building = context?.ready === false;
-  const fits = (room: number) => Math.floor((room - LABEL + 8) / (FIELD + 8));
+  const fits = (room: number) => Math.floor((room - LABEL + GAP) / (FIELD + GAP));
   const width = (size?.width ?? 0) - (building && total > 0 ? NOTE : 0);
   const all = Math.min(MOST, Math.max(1, fits(width)));
   const shown = total <= all ? ties : ties.slice(0, Math.max(1, Math.min(all, fits(width - MORE))));

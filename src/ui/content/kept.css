@@ -122,8 +122,9 @@
 }
 
 /* === HTML preview ===
-   Light in both themes: that is what the frame tells its document, and paper
-   is what shows where the document paints nothing. */
+   The frame inherits the `color-scheme` of the app, and its document hears of it
+   as `prefers-color-scheme`. A document that names no scheme gets a white canvas
+   from the browser, so it stays readable in a dark frame. */
 .in .html-preview {
   display: block;
   width: 100%;
@@ -131,6 +132,9 @@
   border: 0;
   border-radius: var(--t-r);
   background: Canvas;
+}
+/* What was drawn for white paper: an SVG, a fragment with colours of its own. */
+.in .in-page-light .html-preview {
   color-scheme: light;
 }
 
