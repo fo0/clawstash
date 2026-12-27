@@ -4,7 +4,7 @@ import type { ChangedStash, MapLine, Overview } from '../../knowledge-types';
  * The overview as the map shows it: a changed stash stands where it belongs,
  * on its own sign, first among the names of the sign it hangs on, or first at
  * the foot. While the map looks at a time only (`span.ts`), a change from before
- * it is left out. Pure.
+ * it is left out, unless the map holds the stash all the same (`auto`). Pure.
  */
 
 /** A stash shown by its name only. */
@@ -41,10 +41,17 @@ const LEAVES = 5;
 export function mapData(overview: Overview): MapData {
   const { mains, loose, lines, window } = overview;
   const from = window ? Date.parse(window.from) : 0;
-  const changed = overview.changed.filter(({ at }) => !window || Date.parse(at) >= from);
+  const onMap = new Set(mains.map(({ id }) => id));
+  const named = new Set([...onMap, ...loose.items.map(({ id }) => id)]);
+  // One that hangs on a main stash names it.
+  const isHeld = ({ id, main }: ChangedStash) =>
+    named.has(id) || (main !== null && onMap.has(main));
+  const changed = overview.changed.filter((change) => {
+    if (!window || Date.parse(change.at) >= from) return true;
+    return window.older !== undefined && isHeld(change);
+  });
   const changes = new Map(changed.map((change) => [change.id, change]));
   const small = ({ id, sign, name }: Small): Small => ({ id, sign, name, change: changes.get(id) });
-  const onMap = new Set(mains.map(({ id }) => id));
 
   const signs = [...mains]
     .sort((a, b) => a.cell - b.cell)

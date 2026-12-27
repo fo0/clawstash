@@ -19,7 +19,7 @@ import {
   text,
 } from './openapi-parts';
 import type { Paths, Schema } from './openapi-parts';
-import { MAP_DAYS } from '../map-days';
+import { AUTO, AUTO_DAYS, MAP_TIMES } from '../map-days';
 import { LINK_KINDS, MAX_LINKS } from './knowledge/link-store';
 import { LIST_SORTS, MAX_FOUND_PAGE } from './stores/list-query';
 import { MAX_OVERVIEW_DAYS, MAX_STATE_LENGTH } from './validation';
@@ -97,9 +97,10 @@ export const LIST_ANSWER = {
 
 /** Of the map of a time. */
 const mapWindow = {
-  days: count('As asked for'),
+  days: count(`As asked for; ${AUTO_DAYS} for \`${AUTO}\``),
   from: date('Start of that time'),
-  inside: count('Running stashes that changed since then'),
+  inside: count(`Running stashes that changed since then; for \`${AUTO}\` all it holds`),
+  older: count(`Only for \`${AUTO}\`: those of \`inside\` that changed before \`from\``),
 };
 const byId = (additionalProperties: Schema, description: string): Schema => ({
   ...{ type: 'object', additionalProperties, description },
@@ -236,7 +237,7 @@ export const knowledgeSchemas: Record<string, Schema> = {
     window: orNull(
       object(
         mapWindow,
-        'With `days`: then `mains`, `lines` and `loose` hold only stashes that changed since `from`. All other fields are about the whole store. Null without `days`.',
+        'With `days`: then `mains`, `lines` and `loose` hold only stashes that changed since `from`, or those that `auto` holds. All other fields are about the whole store. Null without `days`.',
       ),
     ),
     mains: list(
@@ -307,7 +308,7 @@ export const knowledgeSchemas: Record<string, Schema> = {
           loose: object({ items: list(text()), more: count() }),
           homes: byId(text(), 'The main stash a changed one hangs on at this level'),
         }),
-        `The whole store first, then ${MAP_DAYS.join(', ')} days`,
+        `The whole store first, then these times: ${MAP_TIMES.join(', ')} (days)`,
       ),
     },
     'The answers of `GET /api/overview` for a row of times, with each stash described once',
@@ -389,14 +390,21 @@ export const knowledgePaths: Paths = {
       parameters: [
         query(
           'days',
-          { type: 'integer', minimum: 1, maximum: MAX_OVERVIEW_DAYS },
-          'Only stashes whose content changed in the last so many days. A main stash of a longer time stays, in its `cell`, until its last change lies before the time. Omitted: the map of the whole store',
+          {
+            oneOf: [
+              { type: 'integer', minimum: 1, maximum: MAX_OVERVIEW_DAYS },
+              { type: 'string', enum: [AUTO] },
+            ],
+          },
+          'Only stashes whose content changed in the last so many days. A main stash of a longer time stays, in its `cell`, until its last change lies before the time; only `auto` also takes some away, to make room for the recent ones, and times shorter than 365 days go on from there. `auto`: what changed last comes first, then what is tied to it, then the rest of the last year, filled up with older ones while that is little. Omitted: the map of the whole store',
         ),
         query('since', text(), `${SINCE} (default)`),
       ],
       responses: {
         200: answer('Overview', ref('Overview')),
-        400: error('`since` is not a date, or `days` not a whole number in its range'),
+        400: error(
+          '`since` is not a date, or `days` neither a whole number in its range nor `auto`',
+        ),
       },
     }),
   },

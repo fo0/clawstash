@@ -39,6 +39,7 @@ it('reaches the other new routes', async () => {
     '/api/overview?since=2026-03-01',
   );
   expect(await urlOf(() => api.getOverview({ days: 7 }))).toBe('/api/overview?days=7');
+  expect(await urlOf(() => api.getOverview({ days: 'auto' }))).toBe('/api/overview?days=auto');
   expect(await urlOf(() => api.getMapLevels())).toBe('/api/overview/levels');
   expect(await urlOf(() => api.getActivity(7))).toBe('/api/stashes/activity?days=7');
   expect(await urlOf(() => api.getRelated('a/b'))).toBe('/api/stashes/a%2Fb/related');

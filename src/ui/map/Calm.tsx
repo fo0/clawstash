@@ -1,3 +1,4 @@
+import { AUTO } from '../../map-days';
 import { nameOf, nextOf, spanSetting } from './span';
 
 interface Props {
@@ -12,7 +13,12 @@ interface Props {
 export function Calm({ span, wider = nextOf(span, -1) ?? 'all', isHere = true }: Props) {
   return (
     <div className="t-none mp-calm" data-t="calm" hidden={!isHere}>
-      <p>No running stash changed in the last {nameOf(span).replace(/^1 /, '')}</p>
+      <p>
+        {/* It holds older ones too: without any there is no running stash at all. */}
+        {span === AUTO
+          ? 'No stash is running'
+          : `No running stash changed in the last ${nameOf(span).replace(/^1 /, '')}`}
+      </p>
       <button
         type="button"
         className="t-btn"

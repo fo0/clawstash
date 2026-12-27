@@ -206,7 +206,7 @@ describe('the engine', () => {
     expect(run()).toBeLessThan(100);
     expect(frames).toHaveLength(0);
     expect(styleOf('stage').transform).toMatch(/scale\(1\.03/);
-    expect(text('time')).toBe('1 year');
+    expect(text('time')).toBe('Auto');
     expect(hooks.onRest).not.toHaveBeenCalled();
     seat(0);
     run();

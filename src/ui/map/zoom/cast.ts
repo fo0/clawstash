@@ -62,8 +62,14 @@ class Pieces<T> {
   all = () => [...this.found.values()];
 }
 
+/** A level where a thing is shown, and which way it goes from there: 1 to a shorter time. */
+export interface Near {
+  level: number;
+  way: 1 | -1;
+}
+
 /** The level nearest to one where a thing is not shown, and on which side of it that lies. */
-export function nearest({ places }: Piece, level: number): { level: number; way: 1 | -1 } {
+export function nearest({ places }: Piece, level: number): Near {
   for (let off = 1; off < places.length; off++) {
     if (places[level - off]) return { level: level - off, way: 1 };
     if (places[level + off]) return { level: level + off, way: -1 };

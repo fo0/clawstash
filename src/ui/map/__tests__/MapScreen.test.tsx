@@ -8,6 +8,7 @@ import { dismiss, getNotices } from '../../app/toast';
 import { isShown } from '../../app/shown';
 import { forgetAll } from '../../app/useLoad';
 import { day } from '../../shared/when';
+import { spanSetting } from '../span';
 import { changed, leaf, levelsOf, main, overview, SINCE, tie } from './sample';
 
 vi.mock('../../../api', async (original) => ({
@@ -78,6 +79,8 @@ async function open(address = '/') {
 }
 
 beforeEach(() => {
+  // The whole store; the times have their own tests.
+  spanSetting.set('all');
   localStorage.clear();
   forgetAll();
   store = overview();

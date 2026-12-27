@@ -9,6 +9,7 @@ import type {
   StashExtras,
   Tie,
 } from '../../knowledge-types';
+import type { MapTime } from '../../map-days';
 import type { Stash } from '../db-types';
 import { readActivity } from './activity';
 import { StashCards } from './cards';
@@ -175,13 +176,13 @@ export class Knowledge {
     return this.facts.answer(query, MAX_ANSWERS);
   }
 
-  /** `days` narrows the map to what changed in that many days. */
-  overview(since?: string, days?: number): Overview {
-    return buildOverview(this, this.since(since), days);
+  /** `time` narrows the map to what is inside it: so many days, or `auto`. */
+  overview(since?: string, time?: MapTime): Overview {
+    return buildOverview(this, this.since(since), time);
   }
 
   /**
-   * The map of every time in `MAP_DAYS`, for a zoom that waits for nothing. Every
+   * The map of every time in `MAP_TIMES`, for a zoom that waits for nothing. Every
    * write but the log of a read ends what is kept, so nothing that is deleted or
    * ended since is in it. Two requests at a time share the work.
    */

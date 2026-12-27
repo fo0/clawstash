@@ -5,6 +5,7 @@
  * Size limits prevent abuse without restricting legitimate use.
  */
 import { z } from 'zod';
+import { AUTO } from '../map-days';
 import { FILE_ENCODINGS, INVALID_BASE64_MESSAGE, isValidBase64 } from './file-encoding';
 import { LINK_KINDS, MAX_LINKS } from './knowledge/link-store';
 
@@ -265,12 +266,14 @@ export const MomentSchema = z
 /** Longest time the map can look back over: ten years. */
 export const MAX_OVERVIEW_DAYS = 3650;
 
-/** `days` in the address of the overview: digits only, no sign, point or exponent. */
-export const OverviewDaysSchema = z
-  .string()
-  .regex(/^\d{1,4}$/)
-  .transform(Number)
-  .pipe(z.number().min(1).max(MAX_OVERVIEW_DAYS));
+/** `days` in the address of the overview: `auto`, or digits only, no sign, point or exponent. */
+export const OverviewDaysSchema = z.literal(AUTO).or(
+  z
+    .string()
+    .regex(/^\d{1,4}$/)
+    .transform(Number)
+    .pipe(z.number().min(1).max(MAX_OVERVIEW_DAYS)),
+);
 
 /** `null` takes the date away again. */
 export const SeenSchema = z.object({ until: MomentSchema.nullable() });

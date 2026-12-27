@@ -185,9 +185,10 @@ export interface Overview {
   /**
    * Set when the map was asked for a number of days: `mains`, `lines` and `loose`
    * then hold only stashes that changed since `from`, `inside` running ones. All
-   * else counts the whole store.
+   * else counts the whole store. `older` is there for `auto` alone: so many of
+   * those inside changed before `from`.
    */
-  window: { days: number; from: string; inside: number } | null;
+  window: { days: number; from: string; inside: number; older?: number } | null;
   mains: MapSign[];
   lines: MapLine[];
   /**
@@ -211,7 +212,7 @@ export interface MapLevel {
   homes: Record<string, string>;
 }
 
-/** The map at every time it can look at (`MAP_DAYS`), from all time to one day. */
+/** The map at every time it can look at (`MAP_TIMES`), from all time to one day. */
 export interface MapLevels extends Omit<Overview, 'window' | 'mains' | 'lines' | 'loose' | 'tags'> {
   /** Every stash named in `levels`. */
   names: Record<string, { sign: string; name: string }>;

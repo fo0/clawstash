@@ -6,13 +6,14 @@ import type {
   MapSign,
   Overview,
 } from '../../knowledge-types';
+import type { MapTime } from '../../map-days';
 import type { StashCard } from './cards';
 import { changedAtSql } from './changed-at';
 import { endedSql } from './ended';
 import type { Knowledge } from './index';
 import { LINE_WEIGHT } from './map-rank';
 import type { MainRow } from './map-store';
-import { idsSince, windowStart, type Running } from './map-window';
+import type { Running } from './map-times';
 
 /** Changed stashes listed; `changed_total` counts all. */
 const MAX_CHANGED = 60;
@@ -31,47 +32,45 @@ type Cards = (ids: readonly string[]) => ReadonlyMap<string, StashCard>;
  * `leaves` or in its `more`, among the `loose` ones or in their `more`. Ended
  * ones count in `ended`, for the store and below the main stash they hang on.
  *
- * With `days` the same holds for the stashes that changed in that time, and main
- * stashes are chosen among them; totals, changes and tags stay those of the store.
+ * With a `time` the same holds for the stashes inside it, and main stashes are
+ * chosen among them; totals, changes and tags stay those of the store.
  *
  * Until most stashes have their ties only totals, changes and tags are filled.
  */
-export function buildOverview(knowledge: Knowledge, since: string, days?: number): Overview {
+export function buildOverview(knowledge: Knowledge, since: string, time?: MapTime): Overview {
   // One transaction, so that a write of another process cannot fall between two counts.
   return knowledge.db.transaction((): Overview => {
     const now = new Date();
-    const { map, window, readiness } = knowledge;
+    const { window, readiness } = knowledge;
     const running = readRunning(knowledge);
-    const from = days === undefined ? '' : windowStart(now, days);
-    const inside = idsSince(running, from);
-    const answer = {
-      ...storeAt(knowledge, since, now, running.length),
-      window: days === undefined ? null : { days, from, inside: inside.length },
-      tags: topTags(knowledge),
-    };
+    const store = { ...storeAt(knowledge, since, now, running.length), tags: topTags(knowledge) };
+    const none = { mains: [], lines: [], loose: { items: [], more: 0 } };
     if (!readiness.ofStore()) {
-      return { ready: false, ...answer, mains: [], lines: [], loose: { items: [], more: 0 } };
+      const look = time === undefined ? null : window.look(running, now, time).window;
+      return { ready: false, ...store, window: look, ...none };
     }
 
-    const mains = days === undefined ? map.mains() : window.mains(running, now, days);
+    const all = time === undefined;
+    const map = all ? wholeMap(knowledge, running) : window.at(running, now, time);
     const cards: Cards = (ids) => knowledge.cards.read(ids);
-    const { homes, ...picture } = pictureOf(knowledge, mains, inside, cards);
+    const { homes, ...picture } = pictureOf(knowledge, map.mains, map.inside, cards);
     return {
       ready: true,
-      ...answer,
+      ...store,
+      window: map.window,
       // An agent may say "part of" a stash that is no sign; here the sign counts.
-      changed: answer.changed.map((stash) => ({ ...stash, main: homes.get(stash.id) ?? null })),
+      changed: store.changed.map((stash) => ({ ...stash, main: homes.get(stash.id) ?? null })),
       ...picture,
     };
   })();
 }
 
-/** The same answer for every time in `MAP_DAYS` at once, each stash named only once. */
+/** The same answer for every time in `MAP_TIMES` at once, each stash named only once. */
 export function buildLevels(knowledge: Knowledge, since: string): MapLevels {
   return knowledge.db.transaction((): MapLevels => {
     const now = new Date();
     const running = readRunning(knowledge);
-    const { map, window, readiness } = knowledge;
+    const { window, readiness } = knowledge;
     const answer: MapLevels = {
       ready: readiness.ofStore(),
       ...storeAt(knowledge, since, now, running.length),
@@ -81,13 +80,7 @@ export function buildLevels(knowledge: Knowledge, since: string): MapLevels {
     };
     if (!answer.ready) return answer;
 
-    const windows = [
-      { window: null, mains: map.mains(), inside: running.map(({ id }) => id) },
-      ...window.all(running, now).map(({ days, from, mains }) => {
-        const inside = idsSince(running, from);
-        return { window: { days, from, inside: inside.length }, mains, inside };
-      }),
-    ];
+    const windows = [wholeMap(knowledge, running), ...window.all(running, now)];
     const cards = remember((ids) => knowledge.cards.read(ids));
     // In one query instead of one for each time.
     cards(windows.flatMap(({ mains }) => mains.map(({ id }) => id)));
@@ -122,6 +115,11 @@ export function buildLevels(knowledge: Knowledge, since: string): MapLevels {
 export function* prepareLevels(knowledge: Knowledge): Generator<void, void> {
   if (!knowledge.readiness.ofStore()) return;
   yield* knowledge.window.prepare(readRunning(knowledge), new Date());
+}
+
+/** What the map holds when it looks at no time. */
+function wholeMap({ map }: Knowledge, running: readonly Running[]) {
+  return { window: null, mains: map.mains(), inside: running.map(({ id }) => id) };
 }
 
 /** What does not depend on the time the map looks at. */

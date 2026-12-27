@@ -1,13 +1,12 @@
 import type Database from 'better-sqlite3';
 import type { Tie } from '../../knowledge-types';
-import { MAP_DAYS } from '../../map-days';
+import { MAP_TIMES, type MapTime } from '../../map-days';
 import { byRank, linesBetween, pickMains, rankOf, type Ranked } from './map-rank';
 import type { MainRow, MapStore, Place } from './map-store';
+import { lookAt, stepsTo, type Look, type Running, type TiesOf } from './map-times';
 import { countAllReads } from './reads';
 import { bestFreeCell, CELLS } from './rules/placement';
 import type { TieLine, TieStore } from './tie-store';
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Stashes ranked for one window: to find out which ties of a stash are shown
@@ -17,41 +16,25 @@ const MAX_RANKED = 100;
 /** Stashes whose ties are read in one go when there is time to serve others in between. */
 const SLICE = 100;
 
-/** A running stash and when it changed (`changedAtSql`). */
-export interface Running {
-  id: string;
-  changed_at: string;
-}
-
-/** One window on the way to a shorter one. */
+/** One time on the way to a shorter one. */
 interface Step {
-  days: number;
-  from: string;
+  look: Look;
   inside: ReadonlySet<string>;
   /** Those that are ranked. */
   ids: readonly string[];
 }
 
-/** The main stashes of the last `days` days. */
-export interface WindowMains {
-  days: number;
-  from: string;
+/** What the map holds at a time, and its main stashes, the strongest first. */
+export interface WindowMains extends Look {
   mains: MainRow[];
-}
-
-export function windowStart(now: Date, days: number): string {
-  return new Date(now.getTime() - days * DAY_MS).toISOString();
-}
-
-export function idsSince(running: readonly Running[], from: string): string[] {
-  return running.filter(({ changed_at }) => changed_at >= from).map(({ id }) => id);
 }
 
 /**
  * The main stashes of a time window: the rule of the map, for the stashes inside
  * alone. A shorter window is read as a step on the way from the whole map: what is
  * shown stays, in its cell, until it falls out of the time, and only what is free
- * then is filled anew. So a zoom changes a few signs at a time. Never stored.
+ * then is filled anew. So a zoom changes a few signs at a time. Only in `auto`
+ * signs also give way, to those that have to be there. Never stored.
  *
  * What does not depend on the window is kept in memory until the store changes.
  */
@@ -89,26 +72,28 @@ export class MapWindow {
     return { content: `${own - logged} ${other}`, reads: `${own} ${other}` };
   }
 
-  /** The strongest first; `running` are all there are. The caller holds a transaction. */
-  mains(running: readonly Running[], now: Date, days: number): MainRow[] {
+  /** `running` are all there are, newest change first. The caller holds a transaction. */
+  at(running: readonly Running[], now: Date, time: MapTime): WindowMains {
     this.forgetOld();
-    const windows = [...MAP_DAYS.filter((wider) => wider > days), days];
-    const steps = this.stepsOf(running, now, windows);
+    const steps = this.stepsOf(running, now, stepsTo(time));
     this.loadNear(steps.flatMap(({ ids }) => ids));
-    return this.rowsOf(steps.at(-1)!, this.placesOf(steps).at(-1)!);
+    return this.mainsOf(steps.at(-1)!, this.placesOf(steps).at(-1)!);
   }
 
-  /** The same for every time in `MAP_DAYS`. */
+  /** The same for every time in `MAP_TIMES`. */
   all(running: readonly Running[], now: Date): WindowMains[] {
     this.forgetOld();
-    const steps = this.stepsOf(running, now, MAP_DAYS);
+    const steps = this.stepsOf(running, now, MAP_TIMES);
     this.loadNear(steps.flatMap(({ ids }) => ids));
     const places = this.placesOf(steps);
     this.loadShown(places.flat());
-    return steps.map((step, i) => ({
-      ...{ days: step.days, from: step.from },
-      mains: this.rowsOf(step, places[i]),
-    }));
+    return steps.map((step, i) => this.mainsOf(step, places[i]));
+  }
+
+  /** Without main stashes, for a store that has none yet. */
+  look(running: readonly Running[], now: Date, time: MapTime): Look {
+    this.forgetOld();
+    return lookAt(running, now, time, this.tiesOf);
   }
 
   /**
@@ -118,7 +103,7 @@ export class MapWindow {
   *prepare(running: readonly Running[], now: Date): Generator<void, void> {
     this.forgetOld();
     const { content } = this.seen;
-    const steps = this.stepsOf(running, now, MAP_DAYS);
+    const steps = this.stepsOf(running, now, MAP_TIMES);
     const ids = [...new Set(steps.flatMap((step) => step.ids))];
     for (let i = 0; i < ids.length; i += SLICE) {
       yield;
@@ -142,11 +127,15 @@ export class MapWindow {
     this.reads ??= countAllReads(this.db);
   }
 
-  private stepsOf(running: readonly Running[], now: Date, windows: readonly number[]): Step[] {
-    return windows.map((days) => {
-      const from = windowStart(now, days);
-      const inside = idsSince(running, from);
-      return { days, from, inside: new Set(inside), ids: this.toRank(running, inside) };
+  private stepsOf(running: readonly Running[], now: Date, times: readonly MapTime[]): Step[] {
+    const first: string[] = [];
+    return times.map((time) => {
+      const look = lookAt(running, now, time, this.tiesOf);
+      first.push(...look.first);
+      return {
+        ...{ look, inside: new Set(look.inside) },
+        ids: this.toRank(running, look.inside, first),
+      };
     });
   }
 
@@ -156,31 +145,43 @@ export class MapWindow {
     const owned = new Set(map.map(({ cell }) => cell));
     const nobodys = Array.from({ length: CELLS }, (_, cell) => cell).filter((it) => !owned.has(it));
     let shown: readonly Place[] = map;
-    return steps.map(({ inside, ids }) => {
+    return steps.map(({ look: { first }, inside, ids }) => {
       const ranking = this.rank(ids, inside);
       const cells = new Map(shown.map(({ id, cell }) => [id, cell]));
-      const stay = ranking.filter(({ id }) => cells.has(id));
-      const come = pickMains(ranking, stay, CELLS - stay.length);
+      const isFirst = new Set(first);
+      // The strongest of the others keep their places, as far as the first leave some.
+      const others = ranking.filter(({ id }) => cells.has(id) && !isFirst.has(id));
+      const gone = new Set(others.slice(CELLS - first.length));
+      const stay = ranking.filter((stash) => cells.has(stash.id) && !gone.has(stash));
+      const fresh = first.filter((id) => !cells.has(id));
+      const come = fresh.map((id) => ranking.find((stash) => stash.id === id)!);
+      const mains = [...stay, ...come];
+      come.push(...pickMains(ranking, mains, CELLS - mains.length));
       const kept = stay.map(({ id }) => ({ id, cell: cells.get(id)! }));
-      return (shown = [...kept, ...placesFor(come, stay, kept, nobodys)]);
+      return (shown = [...kept, ...placesFor(come, stay, kept, map, nobodys)]);
     });
   }
 
-  private rowsOf({ from }: Step, places: readonly Place[]): MainRow[] {
+  private mainsOf({ look, inside }: Step, places: readonly Place[]): WindowMains {
     this.loadShown(places);
-    const ties = new Map(
-      places.map(({ id }) => [id, this.shown.get(id)!.filter((tie) => tie.updated >= from)]),
-    );
-    return this.map.rowsOf(places, ties, this.reads!);
+    // Of the ended ones, which are never inside, those of the same time.
+    const isShown = (tie: Tie) =>
+      tie.ended ? tie.updated >= look.window.from : inside.has(tie.id);
+    const ties = new Map(places.map(({ id }) => [id, this.shown.get(id)!.filter(isShown)]));
+    return { ...look, mains: this.map.rowsOf(places, ties, this.reads!) };
   }
 
   /**
    * Of more stashes than are ranked those that would rank highest if every tie
    * counted, also the weak ones and those to stashes outside: two sums over the
-   * store, no look at single ties. And those on the map; whoever is shown in one
-   * window is so among the ranked ones of the next.
+   * store, no look at single ties. And those on the map and the `first` ones up to
+   * here; whoever is shown in one window is so among the ranked ones of the next.
    */
-  private toRank(running: readonly Running[], inside: readonly string[]): readonly string[] {
+  private toRank(
+    running: readonly Running[],
+    inside: readonly string[],
+    first: readonly string[],
+  ): readonly string[] {
     if (inside.length <= MAX_RANKED) return inside;
     const isInside = new Set(inside);
     this.byPromise ??= this.sortByPromise(running);
@@ -189,7 +190,8 @@ export class MapWindow {
       if (ids.size === MAX_RANKED) break;
       if (isInside.has(id)) ids.add(id);
     }
-    for (const { id } of this.map.places()) if (isInside.has(id)) ids.add(id);
+    const known = [...this.map.places().map(({ id }) => id), ...first];
+    for (const id of known) if (isInside.has(id)) ids.add(id);
     return [...ids];
   }
 
@@ -205,6 +207,11 @@ export class MapWindow {
     const near = (id: string) => this.near.get(id)!.filter((tie) => inside.has(tie.id));
     return ids.map((id) => rankOf(id, this.reads!.get(id), near(id))).sort(byRank);
   }
+
+  private readonly tiesOf: TiesOf = (ids) => {
+    this.loadNear(ids);
+    return new Map(ids.map((id) => [id, this.near.get(id)!]));
+  };
 
   private loadNear(ids: readonly string[]): void {
     const missing = [...new Set(ids)].filter((id) => !this.near.has(id));
@@ -223,18 +230,29 @@ export class MapWindow {
 }
 
 /**
- * Free cells for the signs that come to those that `stay`, the strongest first: if
- * possible one of `nobodys`, which no stash owns on the map of the store.
+ * Free cells for the signs that come to those that `stay`. One with a place on the
+ * `map` of the store takes that, and before the others, so that none of them is in
+ * it: `auto` brings back what is too old for the longer time, or gave way before.
+ * Then the strongest first, if possible in one of `nobodys`, which no stash owns.
  */
 function placesFor(
   come: readonly Ranked[],
   stay: readonly Ranked[],
   kept: readonly Place[],
+  map: readonly Place[],
   nobodys: readonly number[],
 ): Place[] {
   const signs = [...stay];
   const cells = kept.map(({ cell }) => cell);
-  return come.map((stash) => {
+  const own = new Map(
+    map.filter(({ cell }) => !cells.includes(cell)).map(({ id, cell }) => [id, cell]),
+  );
+  const home = come.filter(({ id }) => own.has(id));
+  signs.push(...home);
+  const back = home.map(({ id }) => ({ id, cell: own.get(id)! }));
+  cells.push(...back.map(({ cell }) => cell));
+  const others = come.filter(({ id }) => !own.has(id));
+  const fresh = others.map((stash) => {
     signs.push(stash);
     const lines = linesBetween(signs);
     // Never null: at most as many are picked as there are cells.
@@ -242,4 +260,5 @@ function placesFor(
     cells.push(cell);
     return { id: stash.id, cell };
   });
+  return [...back, ...fresh];
 }

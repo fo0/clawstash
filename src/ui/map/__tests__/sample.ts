@@ -1,5 +1,5 @@
 import type { ChangedStash, MapLevels, MapSign, Overview, Tie } from '../../../knowledge-types';
-import { MAP_DAYS } from '../../../map-days';
+import { MAP_TIMES, type MapTime } from '../../../map-days';
 import type { Measure } from '../words';
 
 /** An invented store; every letter is about half as wide as it is high. */
@@ -77,10 +77,10 @@ export const overview = (more: Partial<Overview> = {}): Overview => ({
   ...more,
 });
 
-/** The answer with every time in it, made of what `answer` says of each; no days is all time. */
-export function levelsOf(answer: (days?: number) => Overview): MapLevels {
+/** The answer with every time in it, made of what `answer` says of each; no time is all of it. */
+export function levelsOf(answer: (time?: MapTime) => Overview): MapLevels {
   const { window: _w, mains: _m, lines: _l, loose: _o, tags: _t, ...store } = answer();
-  const each = store.ready ? [answer(), ...MAP_DAYS.map(answer)] : [];
+  const each = store.ready ? [answer(), ...MAP_TIMES.map((time) => answer(time))] : [];
   const names: MapLevels['names'] = {};
   const signs: MapLevels['signs'] = {};
   for (const { mains, loose } of each) {

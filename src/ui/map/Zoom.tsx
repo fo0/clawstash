@@ -1,3 +1,4 @@
+import { AUTO } from '../../map-days';
 import { Icon } from '../shared/icons';
 import { Menu, MenuItem } from '../shared/Menu';
 import { NAMED, nameOf, nextOf, spanSetting, zoom, type Way } from './span';
@@ -39,7 +40,12 @@ export function Zoom() {
         )}
       >
         {NAMED.map((it) => (
-          <MenuItem key={it} on={it === span} onSelect={() => spanSetting.set(it)}>
+          <MenuItem
+            key={it}
+            on={it === span}
+            hint={it === AUTO ? 'Recent first, filled up with older' : undefined}
+            onSelect={() => spanSetting.set(it)}
+          >
             {nameOf(it)}
           </MenuItem>
         ))}
