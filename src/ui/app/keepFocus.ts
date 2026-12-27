@@ -21,7 +21,7 @@ const usable = (element: HTMLElement): boolean =>
   !element.matches(':disabled') &&
   !element.closest('[hidden], [inert]') &&
   // Not in a test DOM.
-  (element.checkVisibility?.() ?? true);
+  (element.checkVisibility?.({ checkVisibilityCSS: true }) ?? true);
 
 interface Held {
   element: HTMLElement;

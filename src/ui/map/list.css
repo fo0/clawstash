@@ -214,14 +214,36 @@ a.mp-note:hover {
 
 @container app (width < 700px) {
   .mp-bar {
+    flex-wrap: wrap;
     gap: 0;
-    height: 52px;
-    padding: 0 8px 0 10px;
+    height: auto;
+    min-height: 52px;
+    padding: 4px 8px 4px 0;
+  }
+  /* A line of its own below, so the time and the switch keep their places. */
+  .mp-news {
+    order: 1;
+    display: flex;
+    flex-basis: 100%;
+    padding-left: 10px;
+  }
+  .mp-span {
+    height: 44px;
+  }
+  .mp-inside {
+    flex: 1 1 0;
+    height: 44px;
+    padding: 0 8px 0 6px;
+  }
+  /* No room to see it, still read out. */
+  .mp-inside > span > span {
+    position: absolute;
+    clip-path: inset(50%);
   }
   .mp-count {
     line-height: 44px;
   }
-  .mp-bar > .t-btn {
+  .mp-news > .t-btn {
     height: 44px;
     padding: 0 10px;
   }

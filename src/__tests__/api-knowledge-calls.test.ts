@@ -35,7 +35,11 @@ it('asks for the extra fields with every list and every search', async () => {
 
 it('reaches the other new routes', async () => {
   expect(await urlOf(() => api.getOverview())).toBe('/api/overview');
-  expect(await urlOf(() => api.getOverview('2026-03-01'))).toBe('/api/overview?since=2026-03-01');
+  expect(await urlOf(() => api.getOverview({ since: '2026-03-01' }))).toBe(
+    '/api/overview?since=2026-03-01',
+  );
+  expect(await urlOf(() => api.getOverview({ days: 7 }))).toBe('/api/overview?days=7');
+  expect(await urlOf(() => api.getMapLevels())).toBe('/api/overview/levels');
   expect(await urlOf(() => api.getActivity(7))).toBe('/api/stashes/activity?days=7');
   expect(await urlOf(() => api.getRelated('a/b'))).toBe('/api/stashes/a%2Fb/related');
   expect(await urlOf(() => api.setSeen(null))).toBe('/api/seen');

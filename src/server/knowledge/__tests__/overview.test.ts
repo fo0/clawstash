@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ChangedStash, Overview } from '../../../knowledge-types';
+import type { ChangedStash } from '../../../knowledge-types';
 import { ClawStashDB } from '../../db';
 import { runBuilderToEnd } from '../builder';
-import { MapFixture, randomNumbers } from './map-fixture';
+import { countRunning, expectNoneTwice, MapFixture, randomNumbers } from './map-fixture';
 
 const SINCE = '2026-05-01T00:00:00.000Z';
 
@@ -21,18 +21,6 @@ afterEach(() => {
 const overview = () => store.db.knowledge.overview(SINCE);
 const change = (id: string, main: string | null = null) => ({ id, main }) as ChangedStash;
 
-/** Every running stash is a sign, a leaf, or counted in one `more`. */
-function countRunning({ mains, loose }: Overview): number {
-  const hanging = mains.map((main) => main.leaves.length + main.more);
-  return mains.length + hanging.reduce((a, b) => a + b, 0) + loose.items.length + loose.more;
-}
-
-/** No stash is named twice. */
-function expectNoneTwice({ mains, loose }: Overview): void {
-  const named = [...mains, ...mains.flatMap((main) => main.leaves), ...loose.items];
-  expect(new Set(named.map(({ id }) => id)).size).toBe(named.length);
-}
-
 describe('overview', () => {
   it('of an empty store is ready and empty', () => {
     store.refresh();
@@ -48,6 +36,7 @@ describe('overview', () => {
       lines: [],
       loose: { items: [], more: 0 },
       tags: [],
+      window: null,
     });
   });
 

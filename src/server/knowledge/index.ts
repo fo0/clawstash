@@ -3,6 +3,7 @@ import type {
   Activity,
   AnswerRow,
   CheckRow,
+  MapLevels,
   Overview,
   StashContext,
   StashExtras,
@@ -16,7 +17,8 @@ import { FactStore } from './fact-store';
 import { IndexStore } from './index-store';
 import { LinkStore } from './link-store';
 import { MapStore } from './map-store';
-import { buildOverview } from './overview';
+import { MapWindow } from './map-window';
+import { buildLevels, buildOverview, prepareLevels } from './overview';
 import { Readiness } from './readiness';
 import { countReads } from './reads';
 import { defaultSince, takeSeenBack } from './seen';
@@ -29,6 +31,12 @@ const MAX_RELATED = 18;
 const MAX_ECHO = 5;
 /** Table rows above the hits of a search. */
 const MAX_ANSWERS = 2;
+
+/**
+ * How long the map at all its times is answered from memory while agents only
+ * read: the reads they add change the order of the signs slowly.
+ */
+const LEVELS_MS = 60_000;
 
 /** What `Knowledge` needs from the store that owns it. */
 export interface StashSource {
@@ -54,9 +62,12 @@ export class Knowledge {
   readonly facts: FactStore;
   readonly ties: TieStore;
   readonly map: MapStore;
+  readonly window: MapWindow;
   readonly changes: ChangeStore;
   readonly readiness: Readiness;
   private kickBuilder: (() => void) | null = null;
+  private levelsKept: { content: string; at: number; answer: MapLevels } | null = null;
+  private levelsWork: Promise<MapLevels> | null = null;
 
   constructor(
     readonly db: Database.Database,
@@ -69,6 +80,7 @@ export class Knowledge {
     this.facts = new FactStore(db, this.cards);
     this.ties = new TieStore(db, this.cards);
     this.map = new MapStore(db, this.names, this.ties);
+    this.window = new MapWindow(db, this.ties, this.map);
     this.changes = new ChangeStore(db, this.cards, this.map);
     this.readiness = new Readiness(db, this.map);
   }
@@ -163,8 +175,32 @@ export class Knowledge {
     return this.facts.answer(query, MAX_ANSWERS);
   }
 
-  overview(since?: string): Overview {
-    return buildOverview(this, this.since(since));
+  /** `days` narrows the map to what changed in that many days. */
+  overview(since?: string, days?: number): Overview {
+    return buildOverview(this, this.since(since), days);
+  }
+
+  /**
+   * The map of every time in `MAP_DAYS`, for a zoom that waits for nothing. Every
+   * write but the log of a read ends what is kept, so nothing that is deleted or
+   * ended since is in it. Two requests at a time share the work.
+   */
+  async levels(): Promise<MapLevels> {
+    const { content } = this.window.versions();
+    const kept = this.levelsKept;
+    const age = kept ? Date.now() - kept.at : NaN;
+    if (kept?.content === content && age >= 0 && age < LEVELS_MS) return kept.answer;
+    this.levelsWork ??= this.workOutLevels().finally(() => (this.levelsWork = null));
+    return this.levelsWork;
+  }
+
+  private async workOutLevels(): Promise<MapLevels> {
+    // A write in between ends it early; then the rest is done in one go below.
+    for (const _step of prepareLevels(this)) await new Promise(setImmediate);
+    const { content } = this.window.versions();
+    const answer = buildLevels(this, this.since());
+    this.levelsKept = { content, at: Date.now(), answer };
+    return answer;
   }
 
   activity(days: number): Activity {

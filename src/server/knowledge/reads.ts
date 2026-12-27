@@ -21,3 +21,14 @@ export function countReads(db: Database.Database, ids: readonly string[]): Map<s
     .all(JSON.stringify(ids)) as { id: string; reads: number }[];
   return new Map(rows.map((row) => [row.id, row.reads]));
 }
+
+/** The same for every stash, in half the time it takes to name them all. */
+export function countAllReads(db: Database.Database): Map<string, number> {
+  const rows = db
+    .prepare(
+      `SELECT l.stash_id, COUNT(*) FROM access_log l WHERE ${isAgentReadSql('l')} GROUP BY l.stash_id`,
+    )
+    .raw()
+    .all() as [string, number][];
+  return new Map(rows);
+}

@@ -7,6 +7,7 @@ import type { Stash, StashVersion, StashVersionListItem } from '../../../types';
 import App from '../../app/App';
 import { dismiss, getNotices } from '../../app/toast';
 import { forgetAll } from '../../app/useLoad';
+import { day } from '../../shared/when';
 import { showAs } from '../useChangePages';
 import { changeWords, pickOf } from '../useVersions';
 
@@ -164,7 +165,7 @@ describe('changes', () => {
       main: null,
     };
     await open('tab=changes', '.t-add');
-    expect(screen.getByText('since 3 Dec, v5 → v7')).toBeTruthy();
+    expect(screen.getByText(`since ${day(local(12, 3, 12))}, v5 → v7`)).toBeTruthy();
     expect(document.querySelector('.sv-values')?.textContent).toBe('Runswas 2.5now 2.7+2');
     expect([lines('del'), lines('add')]).toEqual([['Runs 2.5'], ['Runs 2.7']]);
     expect(mocked.getVersion.mock.calls.map(([, n]) => n)).toEqual([5]);
@@ -172,7 +173,7 @@ describe('changes', () => {
 
   it('else shows the last two versions', async () => {
     await open('tab=changes', '.t-add');
-    expect(screen.getByText('2 Dec, v6 → v7')).toBeTruthy();
+    expect(screen.getByText(`${day(local(12, 2, 12))}, v6 → v7`)).toBeTruthy();
     expect(lines('del')).toEqual(['Runs 2.6']);
   });
 
@@ -220,7 +221,7 @@ describe('versions', () => {
   it('shows the newest one, and any other by click or arrow, without a step in the history', async () => {
     await openVersions();
     await shows(7);
-    expect(rows()[0]?.textContent).toMatch(/^v71 Nov, 10:07\+1 BMCP$/);
+    expect(rows()[0]?.textContent).toBe(`v7${day(local(11, 1, 12))}, 10:07+1 BMCP`);
     expect(row(7).getAttribute('aria-current')).toBe('true');
     const steps = history.length;
     fireEvent.click(row(4));

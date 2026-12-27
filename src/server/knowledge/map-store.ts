@@ -45,7 +45,7 @@ export interface MainRow {
   ties: Tie[];
 }
 
-interface Place {
+export interface Place {
   id: string;
   cell: number;
 }
@@ -111,8 +111,15 @@ export class MapStore {
   mains(): MainRow[] {
     const places = this.runningPlaces();
     const ids = places.map(({ id }) => id);
-    const ties = this.ties.shownFor(ids);
-    const reads = countReads(this.db, ids);
+    return this.rowsOf(places, this.ties.shownFor(ids), countReads(this.db, ids));
+  }
+
+  /** The stashes in `places` as main stashes, the strongest first; `ties` are those that count. */
+  rowsOf(
+    places: readonly Place[],
+    ties: ReadonlyMap<string, Tie[]>,
+    reads: ReadonlyMap<string, number>,
+  ): MainRow[] {
     return places
       .map((row) => ({ ...row, ...rankOf(row.id, reads.get(row.id), ties.get(row.id)) }))
       .sort(byRank)
@@ -191,7 +198,7 @@ export class MapStore {
   // === Places ===
 
   /** Every place, also those that ended main stashes still hold. */
-  private places(): Place[] {
+  places(): Place[] {
     return this.db
       .prepare('SELECT stash_id AS id, cell FROM map_places ORDER BY cell')
       .all() as Place[];

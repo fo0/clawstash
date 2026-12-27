@@ -67,6 +67,11 @@ describe('bestFreeCell', () => {
     expect([1, 5, 6]).toContain(cell);
   });
 
+  it('takes one of the cells it may choose from, or none', () => {
+    expect(bestFreeCell([0, 10], [[0, 2, 0.6]], [0, 13, 19])).toBe(13);
+    expect(bestFreeCell([0, 10], [[0, 2, 0.6]], [0, 10])).toBeNull();
+  });
+
   it('is null on a full map', () => {
     expect(
       bestFreeCell(

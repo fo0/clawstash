@@ -23,7 +23,8 @@ export function isTextField(target: EventTarget | null): boolean {
   return target.isContentEditable || /^(TEXTAREA|SELECT)$/.test(target.tagName);
 }
 
-const blocked = () => modalOpen() || containsAppModal(document, '[aria-modal="true"]');
+/** A menu or dialog is open: what lies under it rests. */
+export const isBlocked = () => modalOpen() || containsAppModal(document, '[aria-modal="true"]');
 
 export function useKeys(keys: Keys, active = true): void {
   const latest = useRef(keys);
@@ -37,7 +38,7 @@ export function useKeys(keys: Keys, active = true): void {
       if (event.defaultPrevented || event.isComposing || event.repeat) return;
       if (event.ctrlKey || event.metaKey || event.altKey || isTextField(event.target)) return;
       const run = Object.hasOwn(latest.current, event.key) && latest.current[event.key];
-      if (!run || blocked()) return;
+      if (!run || isBlocked()) return;
       event.preventDefault();
       run(event);
     };
@@ -57,7 +58,7 @@ export function useEscape(active: boolean): void {
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
       const inField = isTextField(event.target);
       if (closeTop(inField)) event.preventDefault();
-      else if (!inField && !blocked() && getHere().route.screen !== 'start') back();
+      else if (!inField && !isBlocked() && getHere().route.screen !== 'start') back();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);

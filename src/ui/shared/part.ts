@@ -11,7 +11,8 @@ import { NoPart } from './NoPart';
 /** All of them, in the order in which their modules came. */
 const parts: (() => Promise<void>)[] = [];
 
-const idle = () =>
+/** Resolves when the browser has nothing to do. */
+export const idle = () =>
   new Promise<unknown>((resolve) => {
     if ('requestIdleCallback' in window) requestIdleCallback(resolve, { timeout: 2000 });
     else setTimeout(resolve, 100);

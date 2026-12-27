@@ -6,31 +6,34 @@
   --mp-hot: var(--t-text);
   --mp-old: var(--t-del);
   --mp-new: var(--t-add);
-  position: absolute;
-  padding: var(--mp-pad);
-  border-radius: 4px;
-  background: var(--mp-sign);
-  color: var(--mp-b);
-  transition:
-    background 0.14s,
-    color 0.14s;
-}
-.mp-name {
   display: block;
+  position: absolute;
+  color: var(--mp-b);
+  transform-origin: 0 0;
+  transition: color 0.14s;
+}
+/* Its ground, stretched by itself while the sign takes another size. */
+.mp-back {
+  position: absolute;
+  inset: 0;
+  border-radius: 4px;
+  background: var(--mp-ground, var(--mp-sign));
+  transform-origin: 0 0;
+  transition: background 0.14s;
+}
+.mp-word {
   color: var(--mp-n);
   transition: color 0.14s;
 }
 /* The whole sign is the link; the names on it lie above. */
-.mp-name::after {
-  content: '';
+.mp-name {
   position: absolute;
   inset: 0;
-  border-radius: 4px;
 }
 .mp-name:focus-visible {
   outline: 0;
 }
-.mp-sign:has(> .mp-name:focus-visible) {
+.mp-sign:has(> .mp-name:focus-visible) > .mp-back {
   outline: 2px solid var(--t-ink);
   outline-offset: 3px;
 }
@@ -44,12 +47,11 @@
 }
 .mp-body,
 .mp-why {
+  font: 400 var(--mp-body) var(--t-body);
+}
+.mp-why {
   position: absolute;
   left: var(--mp-side);
-  font: 400 var(--mp-body) var(--t-body);
-  white-space: nowrap;
-  /* A click on the words is one on the sign. */
-  pointer-events: none;
 }
 /* Nobody wrote how it stands: the first sentence of the page. */
 .mp-weak {
@@ -75,17 +77,14 @@
   color: var(--mp-n);
   font-weight: 600;
 }
+/* Above the link; between the names a click is one on the sign. */
 .mp-leaves {
   position: absolute;
+  inset: 0;
   z-index: 1;
   color: var(--mp-q);
   font: 400 var(--mp-small) var(--t-body);
-  white-space: nowrap;
   pointer-events: none;
-}
-.mp-leaves > p {
-  display: flex;
-  gap: 11px;
 }
 .mp-leaf {
   transition: color 0.14s;
@@ -109,7 +108,7 @@ a.mp-leaf:hover {
   --mp-hot: var(--t-on-ink);
   --mp-old: var(--mp-on-old);
   --mp-new: var(--mp-on-new);
-  background: var(--t-ink);
+  --mp-ground: var(--t-ink);
 }
 .mp-sign.on {
   z-index: 3;
@@ -123,12 +122,18 @@ a.mp-leaf:hover {
   --mp-n: var(--t-text);
   --mp-q: var(--mp-lit-quiet);
   --mp-hot: var(--mp-lit-quiet);
+  --mp-ground: var(--mp-lit);
   z-index: 2;
-  background: var(--mp-lit);
+}
+.mp-sign.lit > .mp-back {
   box-shadow: inset 0 0 0 1.75px var(--t-ink);
 }
 .mp-sign.lit > .mp-body,
 .mp-leaves.off {
+  visibility: hidden;
+}
+/* What tells of the chosen one stands where the signs are at rest. */
+.mp-plane[data-moving] :is(.mp-tag, .mp-plate) {
   visibility: hidden;
 }
 /* The chosen one, or one that belongs to it, is a name on this sign. */
@@ -140,18 +145,18 @@ a.mp-leaf:hover {
   --mp-hot: var(--mp-dim-text);
   --mp-old: var(--mp-dim-text);
   --mp-new: var(--mp-dim-text);
-  background: var(--mp-dim);
+  --mp-ground: var(--mp-dim);
 }
 .mp-sign.mp-half {
   --mp-n: var(--t-muted);
   --mp-b: var(--mp-dim-name);
   --mp-q: var(--mp-dim-name);
   --mp-hot: var(--mp-dim-name);
+  --mp-ground: var(--mp-sign);
   z-index: 2;
-  background: var(--mp-sign);
 }
 .mp-sign.dim.hot {
-  background: var(--mp-hot-dim);
+  --mp-ground: var(--mp-hot-dim);
 }
 .mp-sign:is(.lit, .mp-half) .mp-leaf.lit {
   color: var(--t-text);
@@ -189,13 +194,13 @@ a.mp-leaf:hover {
 }
 
 @media (forced-colors: active) {
-  .mp-sign.hot {
+  .mp-sign.hot > .mp-back {
     outline: 1px solid;
   }
-  .mp-sign.lit {
+  .mp-sign.lit > .mp-back {
     outline: 2px dashed;
   }
-  .mp-sign.on,
+  .mp-sign.on > .mp-back,
   .mp-leaf.on {
     outline: 3px solid Highlight;
   }

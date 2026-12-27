@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { GET as SESSION } from '@/app/api/admin/session/route';
+import { GET as LEVELS } from '@/app/api/overview/levels/route';
 import { GET as OVERVIEW } from '@/app/api/overview/route';
 import { GET as SEEN, PUT as SET_SEEN } from '@/app/api/seen/route';
 import { GET as RELATED } from '@/app/api/stashes/[id]/related/route';
@@ -9,6 +10,7 @@ import { GET as ACCESS_LOG } from '@/app/api/stashes/[id]/access-log/route';
 import { GET as ACTIVITY } from '@/app/api/stashes/activity/route';
 import { GET as STATS } from '@/app/api/stashes/stats/route';
 import { POST as VALIDATE } from '@/app/api/tokens/validate/route';
+import { MAP_DAYS } from '@/map-days';
 import { runBuilderToEnd } from '@/server/knowledge/builder';
 import { getDb } from '@/server/singleton';
 
@@ -92,6 +94,47 @@ describe('GET /api/overview', () => {
     expect(await since('?since=2026-02-01')).toBe('2026-02-01T00:00:00.000Z');
     expect((await OVERVIEW(req('/overview?since=soon'))).status).toBe(400);
   });
+
+  it('takes a number of days for the map, and nothing else', async () => {
+    const overview = async (query: string) => (await OVERVIEW(req(`/overview${query}`))).json();
+    expect((await overview('')).window).toBeNull();
+    for (const days of [1, 90, 3650]) {
+      const { as_of, window } = await overview(`?days=${days}&since=2026-02-01`);
+      const from = new Date(Date.parse(as_of) - days * 86_400_000).toISOString();
+      expect(window).toEqual({ days, from, inside: 1 });
+    }
+    for (const bad of [
+      '',
+      '0',
+      '-1',
+      '+7',
+      '1.5',
+      '1e2',
+      '3651',
+      '99999999999',
+      'week',
+      '7d',
+      ' 7',
+    ]) {
+      const res = await OVERVIEW(req(`/overview?days=${encodeURIComponent(bad)}`));
+      expect(res.status, bad).toBe(400);
+      expect((await res.json()).error).toContain("'days'");
+    }
+  });
+});
+
+describe('GET /api/overview/levels', () => {
+  it('has the map of every time the web GUI zooms through', async () => {
+    const levels = async () => (await LEVELS(req('/overview/levels'))).json();
+    expect(await levels()).toMatchObject({ ready: false, levels: [] });
+    runBuilderToEnd(getDb());
+    const { ready, levels: all, names } = await levels();
+    expect(ready).toBe(true);
+    expect(all.map((it: { window: { days: number } | null }) => it.window?.days ?? 'all')).toEqual([
+      ...['all', ...MAP_DAYS],
+    ]);
+    expect(names[id]).toMatchObject({ name: 'Proxy' });
+  });
 });
 
 describe('GET /api/stashes/:id/related', () => {
@@ -145,6 +188,7 @@ describe('GET /api/stashes/stats', () => {
 describe('scopes', () => {
   const READS: Record<string, () => Promise<Response>> = {
     overview: () => OVERVIEW(req('/overview')),
+    levels: () => LEVELS(req('/overview/levels')),
     seen: () => SEEN(req('/seen')),
     related: () => RELATED(req(`/stashes/${id}/related`), at(id)),
     activity: () => ACTIVITY(req('/stashes/activity')),

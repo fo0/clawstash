@@ -3,11 +3,9 @@ import type { ChangedStash, MapLine, Overview } from '../../knowledge-types';
 /**
  * The overview as the map shows it: a changed stash stands where it belongs,
  * on its own sign, first among the names of the sign it hangs on, or first at
- * the foot. Pure.
+ * the foot. While the map looks at a time only (`span.ts`), a change from before
+ * it is left out. Pure.
  */
-
-/** Key of the answer the map shows. */
-export const OVERVIEW = 'overview';
 
 /** A stash shown by its name only. */
 export interface Small {
@@ -20,6 +18,7 @@ export interface SignData extends Small {
   cell: number;
   size: 1 | 2 | 3;
   state: string;
+  updated: string;
   /** Nobody wrote the state; it is the first sentence of the page. */
   weak: boolean;
   leaves: Small[];
@@ -32,13 +31,17 @@ export interface MapData {
   signs: SignData[];
   lines: MapLine[];
   foot: { items: Small[]; more: number; ended: number };
+  /** What changed since "seen until", as far back as the map looks. */
+  news: ChangedStash[];
 }
 
 /** Names on a sign. */
 const LEAVES = 5;
 
 export function mapData(overview: Overview): MapData {
-  const { mains, changed, loose, lines } = overview;
+  const { mains, loose, lines, window } = overview;
+  const from = window ? Date.parse(window.from) : 0;
+  const changed = overview.changed.filter(({ at }) => !window || Date.parse(at) >= from);
   const changes = new Map(changed.map((change) => [change.id, change]));
   const small = ({ id, sign, name }: Small): Small => ({ id, sign, name, change: changes.get(id) });
   const onMap = new Set(mains.map(({ id }) => id));
@@ -56,6 +59,7 @@ export function mapData(overview: Overview): MapData {
         cell: main.cell,
         size: main.size,
         state: main.state,
+        updated: main.updated,
         weak: main.state_by !== 'agent',
         leaves,
         more: Math.max(0, running - leaves.length),
@@ -74,7 +78,9 @@ export function mapData(overview: Overview): MapData {
     foot: {
       items: [...hot, ...calm].map(small),
       more: loose.more,
-      ended: Math.max(0, overview.ended - below),
+      // Known for the whole store only.
+      ended: window ? 0 : Math.max(0, overview.ended - below),
     },
+    news: changed,
   };
 }

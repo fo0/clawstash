@@ -25,6 +25,7 @@ import type {
   VersionResponse,
   Activity,
   ImportResult,
+  MapLevels,
   Overview,
   SearchQuery,
   SearchResponse,
@@ -343,9 +344,14 @@ export const api = {
     return request(`${BASE}/${seg(id)}/related`, { headers: getHeaders() });
   },
 
-  /** The map and what changed; ask again while `ready` is false. */
-  getOverview(since?: string): Promise<Overview> {
-    return request(`/api/overview${queryString({ since })}`, { headers: getHeaders() });
+  /** The map and what changed, with `days` the map of that time; ask again while `ready` is false. */
+  getOverview(params: { days?: number; since?: string } = {}): Promise<Overview> {
+    return request(`/api/overview${queryString(params)}`, { headers: getHeaders() });
+  },
+
+  /** The map at every time it can look at, each as `getOverview` answers for its days. */
+  getMapLevels(): Promise<MapLevels> {
+    return request('/api/overview/levels', { headers: getHeaders() });
   },
 
   getSeen(): Promise<SeenState> {

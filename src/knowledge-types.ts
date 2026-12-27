@@ -182,14 +182,43 @@ export interface Overview {
   ended: number;
   changed: ChangedStash[];
   changed_total: number;
+  /**
+   * Set when the map was asked for a number of days: `mains`, `lines` and `loose`
+   * then hold only stashes that changed since `from`, `inside` running ones. All
+   * else counts the whole store.
+   */
+  window: { days: number; from: string; inside: number } | null;
   mains: MapSign[];
   lines: MapLine[];
   /**
    * Running stashes that hang on no main stash, newest change first; `more` counts
-   * those beyond `items`. Every running stash is a main stash, hangs on one, or is here.
+   * those beyond `items`. Every running stash (of the window) is a main stash, hangs on one, or is here.
    */
   loose: { items: { id: string; sign: string; name: string }[]; more: number };
   tags: { tag: string; count: number }[];
+}
+
+/** The map of one time, as in `Overview`; the stashes are named in `MapLevels`. */
+export interface MapLevel {
+  /** Null for all time. */
+  window: Overview['window'];
+  mains: (Pick<MapSign, 'id' | 'cell' | 'size' | 'more' | 'ended'> & {
+    leaves: { id: string; why: string }[];
+  })[];
+  lines: MapLine[];
+  loose: { items: string[]; more: number };
+  /** The main stash that a changed one hangs on here, by the ID of the changed one. */
+  homes: Record<string, string>;
+}
+
+/** The map at every time it can look at (`MAP_DAYS`), from all time to one day. */
+export interface MapLevels extends Omit<Overview, 'window' | 'mains' | 'lines' | 'loose' | 'tags'> {
+  /** Every stash named in `levels`. */
+  names: Record<string, { sign: string; name: string }>;
+  /** What the signs say, for each that is a main stash somewhere. */
+  signs: Record<string, Pick<MapSign, 'state' | 'state_by' | 'updated'>>;
+  /** Empty until `ready`. */
+  levels: MapLevel[];
 }
 
 export interface Activity {

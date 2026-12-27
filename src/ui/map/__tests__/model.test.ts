@@ -42,6 +42,17 @@ describe('the overview on the map', () => {
     expect(foot.items[0]!.id).toBe('x');
   });
 
+  it('leaves out what changed before the time it looks at', () => {
+    const window = { days: 7, from: '2026-12-10T00:00:00.000Z', inside: 2 };
+    const old = changed('o1', { at: '2026-12-09T23:00:00.000Z' });
+    const { news, foot } = mapData(
+      overview({ window, changed: [changed('o2'), old], loose: { items: [leaf('o2')], more: 0 } }),
+    );
+    expect(ids(news)).toEqual(['o2']);
+    expect(ids(foot.items)).toEqual(['o2']);
+    expect(foot.ended).toBe(0);
+  });
+
   it('counts at the foot the ended stashes that hang on no sign', () => {
     expect(mapData(overview()).foot.ended).toBe(3);
   });

@@ -88,6 +88,9 @@ export function put(key: string, data: unknown): void {
   set(key, { data, busy: false, turn: ++turns, at: Date.now() });
 }
 
+/** The answer kept for a key, for who changes several at once with `put`. */
+export const peek = <T>(key: string): T | undefined => answers.get(key)?.data as T | undefined;
+
 /**
  * Asks before the screen that shows the answer is there, so code and data come
  * side by side. After a failure the screen asks for itself.
