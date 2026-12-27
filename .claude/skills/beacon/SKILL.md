@@ -108,3 +108,7 @@ Apply ONLY the safe class, as one small, reviewable batch:
 - Updates you decided against — or that failed — record with `compat_decide`
   (`project:"fo0/clawstash"`, `rejected`/`failed`/`abandoned` + note), so the project
   dashboard shows why.
+
+## 8 · This repo
+
+- **Check chain in step 6:** install → format-check → typecheck → lint → test → build — the order of `CLAUDE.md` → *Commands*: typecheck before lint, test before build.

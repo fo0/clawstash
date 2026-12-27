@@ -6,7 +6,7 @@
 
 ## Workflow Triggers
 
-Skills: `done` ("done" / "fertig"; never auto-runs a review, and **does not push unless asked**) · `pr` · `basic-review` · `basic-sec-review` · `rollback` · `ci` (which workflows actually run: `agent_docs/development-notes.md -> CI/CD`) · `stuck` · `beacon` · `verify` (browser UI check) · `scheduler` (bare `/loop`: `.claude/loop.md`) · `orca` · `lhf` · `issue-roundtrip` · `security-roundtrip` · `ui-mockup` (views, mockups, UI rules) · `bug-roundtrip` (core flows run, bugs found and fixed). Diagram -> `agent_docs/diagram_prompt.md`. Findings -> `BACKLOG.md`, knowledge -> `MEMORY.md` / `SCRATCHPAD.md`, a recurring procedure -> a project skill past its threshold (`agent_docs/backlog_process.md`, `memory_process.md`).
+Skills: `done` ("done" / "fertig"; never auto-runs a review, and **does not push unless asked** -- what counts as asked: skill step 7) · `pr` · `basic-review` · `basic-sec-review` · `rollback` · `ci` (which workflows actually run: `agent_docs/development-notes.md -> CI/CD`) · `stuck` · `beacon` · `verify` (browser UI check) · `scheduler` (bare `/loop`: `.claude/loop.md`) · `orca` · `lhf` · `issue-roundtrip` · `security-roundtrip` · `ui-mockup` (views, mockups, UI rules) · `bug-roundtrip` (core flows run, bugs found and fixed). Diagram -> `agent_docs/diagram_prompt.md`. Findings -> `BACKLOG.md`, knowledge -> `MEMORY.md` / `SCRATCHPAD.md`, a recurring procedure -> a project skill past its threshold (`agent_docs/backlog_process.md`, `memory_process.md`).
 
 ## Output Languages
 
