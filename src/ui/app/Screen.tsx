@@ -36,10 +36,12 @@ const FRAMES = 12;
  */
 function settle(heading: HTMLElement | null): void {
   const { how, visit } = getHere();
+  // Another view of the same visit: the reader is where they are.
+  if (greeted === visit) return;
   const place = how === 'go' ? null : placeHere();
   const key = how === 'back' ? place?.focus : '';
   const top = () => heading?.focus({ preventScroll: true });
-  if (how === 'go' && greeted !== visit && !inUse()) top();
+  if (how === 'go' && !inUse()) top();
   greeted = visit;
   if (!place) {
     if (how === 'back' && !typing()) top();

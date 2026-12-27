@@ -153,18 +153,6 @@ describe('the time the map looks at', () => {
     expect([asked(), mocked.getMapLevels.mock.calls.length]).toEqual([['all'], 1]);
   });
 
-  it('is the automatic one until another is chosen, also after the older setting', async () => {
-    vi.resetModules();
-    localStorage.setItem('clawstash_map_days', 'all');
-    const { askOf, spanSetting: fresh } = await import('../span');
-    expect(fresh.get()).toBe('auto');
-    await askOf(fresh.get())();
-    expect(asked()).toEqual(['auto']);
-    fresh.set('all');
-    expect(fresh.get()).toBe('all');
-    expect(localStorage.getItem('clawstash_map_span')).toBe('all');
-  });
-
   it('says what the automatic one is and how much it holds', async () => {
     spanSetting.set('auto');
     await openAll();

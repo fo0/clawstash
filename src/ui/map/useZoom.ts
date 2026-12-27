@@ -1,8 +1,9 @@
 import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
 import type { Frame } from './layout';
-import { levelOf, SPANS, spanSetting } from './span';
+import { levelOf, SPANS } from './span';
 import type { Rest } from './useRest';
 import { useWheel } from './useWheel';
+import { useMapView } from './view';
 import { Engine } from './zoom/engine';
 import type { Elements } from './zoom/movers';
 import type { Score } from './zoom/score';
@@ -36,6 +37,7 @@ export function useZoom({ plane, frame, score, level, span, rest, onStart, onRes
   useLayoutEffect(() => {
     latest.current = { onStart, onRest };
   });
+  const { time } = useMapView();
   const engine = useMemo(
     () =>
       new Engine({
@@ -50,10 +52,10 @@ export function useZoom({ plane, frame, score, level, span, rest, onStart, onRes
           rest.end();
           latest.current.onRest(level);
         },
-        onChosen: (level) => spanSetting.set(SPANS[level]!),
+        onChosen: (level) => time.set(SPANS[level]!),
         isStill,
       }),
-    [plane, rest],
+    [plane, rest, time],
   );
   // Before the browser paints what React has drawn.
   useLayoutEffect(() => {

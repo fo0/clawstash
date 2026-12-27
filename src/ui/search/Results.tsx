@@ -29,16 +29,19 @@ interface Choice {
 }
 const NONE: readonly Spot[] = [];
 
-export function Results({ asked }: { asked: string }) {
+export function Results({ asked, tag }: { asked: string; tag: string }) {
   const { width } = useApp();
   const phone = width === 'phone';
   const now = useMinute();
-  // On the way back everything stands as it was left.
-  const [start] = useState(() => ({
-    ...{ words: asked, tag: '', at: '', place: null, count: 0, top: 0 },
-    ...(getHere().how !== 'go' && leftAt(asked)),
-  }));
-  const [tag, setTag] = useState(start.tag);
+  // On the way back, and from the map, everything stands as it was left.
+  const [start] = useState(() => {
+    const { how, mount } = getHere();
+    const left = leftAt(asked, tag);
+    return {
+      ...{ words: asked, at: '', place: null, count: 0, top: 0 },
+      ...((how !== 'go' || left?.mount === mount) && left),
+    };
+  });
   const { hits, settled, error, more, reload } = useSearch(
     asked,
     tag,
@@ -137,8 +140,10 @@ export function Results({ asked }: { asked: string }) {
   const count = hits?.stashes.length ?? 0;
   const { place } = mine;
   useEffect(() => {
+    const { mount } = getHere();
     const keep = () => {
-      if (words && words === asked) leave(words, { tag, at, place, count, top: top.current });
+      if (words && words === asked)
+        leave(words, tag, { at, place, count, top: top.current, mount });
     };
     keep();
     window.addEventListener('pagehide', keep);
@@ -156,10 +161,10 @@ export function Results({ asked }: { asked: string }) {
     <Screen title="Search" ready={!!hits || !!error} className="sr-screen">
       {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- arrows of the links in it */}
       <div className="sr-side" ref={walk.box} onKeyDown={walk.onKeyDown}>
-        <Bar hits={hits} tag={tag} onTag={setTag} />
+        <Bar hits={hits} tag={tag} />
         {!phone && answers}
         {hits?.total === 0 && !error ? (
-          <Nothing hits={hits} onAllTags={() => setTag('')} />
+          <Nothing hits={hits} />
         ) : (
           <div className="sr-list t-scroll" data-scroll="hits" aria-busy={!settled}>
             {phone && answers}

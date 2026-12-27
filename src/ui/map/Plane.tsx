@@ -1,7 +1,6 @@
 import { useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { useShown } from '../app/shown';
 import { part } from '../shared/part';
-import { Bar } from './Bar';
 import { Calm } from './Calm';
 import { Foot } from './Foot';
 import type { Frame } from './layout';
@@ -10,10 +9,11 @@ import { Sign } from './Sign';
 import { levelOf, SPANS } from './span';
 import type { Direction } from './spots';
 import { useChoice, useRelated } from './useChoice';
-import type { Shown } from './useOverview';
+import type { Shown } from './useKept';
 import { usePlans } from './usePlans';
 import { useRest } from './useRest';
 import { useZoom } from './useZoom';
+import { useMapView } from './view';
 import type { Measure } from './words';
 import { castOf } from './zoom/cast';
 import { scoreOf } from './zoom/score';
@@ -38,6 +38,7 @@ const insideOf = ({ overview: { window, total, ended } }: Shown) => window?.insi
  * the sign go.
  */
 export function Plane({ byLevel, span, frame, measure }: Props) {
+  const { Bar } = useMapView();
   const plane = useRef<HTMLDivElement>(null);
   const aim = levelOf(span);
   const [rested, setRested] = useState(aim);

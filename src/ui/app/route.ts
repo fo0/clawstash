@@ -1,3 +1,5 @@
+import { MAP_TIMES } from '../../map-days';
+
 /**
  * Every address of the GUI, both ways, without a browser.
  *
@@ -64,6 +66,11 @@ export interface NewRoute {
 export interface SearchRoute {
   screen: 'search';
   q: string;
+  /** '' is the list. */
+  view: 'map' | '';
+  tag: string;
+  /** The time its map looks at (`map/span.ts`); '' is all of it. */
+  days: string;
 }
 export interface SettingsRoute {
   screen: 'settings';
@@ -101,12 +108,21 @@ export const to = {
     ...more,
   }),
   fresh: (more: Rest<NewRoute> = {}): NewRoute => ({ screen: 'new', from: '', as: '', ...more }),
-  search: (q = ''): SearchRoute => ({ screen: 'search', q }),
+  search: (q = '', more: Rest<SearchRoute, 'q'> = {}): SearchRoute => ({
+    screen: 'search',
+    q,
+    view: '',
+    tag: '',
+    days: '',
+    ...more,
+  }),
   settings: (area: Area | '' = ''): SettingsRoute => ({ screen: 'settings', area }),
 };
 
 const one = <T extends string>(list: readonly T[], value: string | null | undefined): T | '' =>
   list.find((item) => item === value) ?? '';
+
+const DAYS = MAP_TIMES.map(String);
 
 /** Ids are hex with dashes; anything a server could not know leads home instead. */
 const ID = /^[0-9a-f][0-9a-f-]*$/i;
@@ -143,7 +159,13 @@ export function parse(pathname: string, search = ''): Route {
       as: one(['file', 'clipboard'] as const, text('as')),
     });
   }
-  if (first === 'search') return to.search(text('q'));
+  if (first === 'search') {
+    return to.search(text('q'), {
+      view: one(['map'] as const, text('view')),
+      tag: text('tag'),
+      days: one(DAYS, text('days')),
+    });
+  }
   if (first === 'settings') return to.settings(second === 'api' ? 'tokens' : one(AREAS, second));
   if (first === 'graph') return to.start({ view: 'map' });
   if (first) return to.start();
@@ -177,8 +199,10 @@ export function format(route: Route): string {
       return withQuery(`/stash/${route.id}/edit`, { file: route.file, line: route.line });
     case 'new':
       return withQuery('/new', { from: route.from, as: route.as });
-    case 'search':
-      return withQuery('/search', { q: route.q });
+    case 'search': {
+      const { q, view, tag, days } = route;
+      return withQuery('/search', { q, view, tag, days });
+    }
     case 'settings':
       return route.area ? `/settings/${route.area}` : '/settings';
   }

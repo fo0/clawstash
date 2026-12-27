@@ -212,8 +212,16 @@ export interface MapLevel {
   homes: Record<string, string>;
 }
 
-/** The map at every time it can look at (`MAP_TIMES`), from all time to one day. */
+/**
+ * The map at every time it can look at (`MAP_TIMES`), from all time to one day. Of a
+ * search it holds the hits alone, and so do `total`, `ended` and `changed`.
+ */
 export interface MapLevels extends Omit<Overview, 'window' | 'mains' | 'lines' | 'loose' | 'tags'> {
+  /**
+   * With a search only, as in its list: `any` when no stash has all words. Absent
+   * when there was no word to look for.
+   */
+  match?: 'all' | 'any';
   /** Every stash named in `levels`. */
   names: Record<string, { sign: string; name: string }>;
   /** What the signs say, for each that is a main stash somewhere. */

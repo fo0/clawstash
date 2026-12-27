@@ -1,12 +1,13 @@
 import type Database from 'better-sqlite3';
 import type {
+  SearchHits,
   SearchStashItem,
   SearchStashesResult,
   StashFileInfo,
   StashListItem,
   ListStashesOptions,
 } from '../db-types';
-import { safeParseTags, clampPagination, rowToStashListItem } from './_parsers';
+import { clampPagination, MAX_PAGE_LIMIT, rowToStashListItem, safeParseTags } from './_parsers';
 import { fileInfoColumnsSql, indexableContent, rowToFileInfo } from '../file-encoding';
 import { FTS_MATCHES } from '../knowledge/fts';
 import type { QueryPhrase } from './_fts-query';
@@ -23,10 +24,16 @@ interface SearchHit extends Pick<SearchStashItem, 'snippets' | 'places'> {
   rank: number;
 }
 
-interface SearchPage {
-  hits: SearchHit[];
+/** The hits asked for, the best first, and how many there are. */
+interface RankedPage {
+  rows: RankedRow[];
   total: number;
   match: 'all' | 'any';
+}
+
+interface SearchFilter {
+  tag?: string;
+  archived?: boolean;
 }
 
 /**
@@ -196,35 +203,11 @@ export class SearchStore {
       return { stashes: [], total: 0, query };
     }
 
-    // Build the shared WHERE clauses (tag + archived) that are appended
-    // identically to both the COUNT and the row-fetch queries. Extracting
-    // them once prevents count/rows from diverging when filters are added.
-    const filterSuffix = { sql: '', params: [] as unknown[] };
-    if (tag) {
-      filterSuffix.sql += ` AND s.tags LIKE ? ESCAPE '\\'`;
-      filterSuffix.params.push(tagLikePattern(tag));
-    }
-    if (archived !== undefined) {
-      filterSuffix.sql += ' AND s.archived = ?';
-      filterSuffix.params.push(archived ? 1 : 0);
-    }
-
-    // Run FTS5 query — may throw on syntax errors despite sanitization
-    let page: SearchPage;
-    try {
-      page = this.findHits(phrases, filterSuffix, limit, offset);
-    } catch (err) {
-      // Only fall back to LIKE search for FTS5-specific errors (syntax /
-      // malformed MATCH). Other errors (Zod, schema, I/O, etc.) must
-      // propagate so real bugs are not silently swallowed.
-      const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
-      const isFtsSyntaxError =
-        msg.includes('fts5') || msg.includes('syntax') || msg.includes('malformed');
-      if (!isFtsSyntaxError) throw err;
-      console.warn(
-        '[DB] FTS5 search failed, falling back to LIKE:',
-        err instanceof Error ? err.message : err,
-      );
+    const found = this.unlessRefused(() => {
+      const page = this.rank(phrases, options, limit, offset);
+      return { ...page, hits: this.withTexts(page.rows, phrases) };
+    });
+    if (!found) {
       // Forward the original raw page/limit; listStashes clamps them
       // identically. Both call paths converge on the same defaults.
       const fallback = this.listStashes({
@@ -247,7 +230,7 @@ export class SearchStore {
     // Batch-load the stash rows and their files in two IN(...) queries instead
     // of two queries per result row (former N+1 pattern). Bounded by the search
     // limit (default 20). Closes BACKLOG #45.
-    const ids = page.hits.map((hit) => hit.stashId);
+    const ids = found.hits.map((hit) => hit.stashId);
     const placeholders = ids.map(() => '?').join(', ');
 
     const stashRowsById = new Map<string, Record<string, unknown>>();
@@ -276,7 +259,7 @@ export class SearchStore {
       }
     }
 
-    const stashes: SearchStashItem[] = page.hits.flatMap(({ stashId, rank, snippets, places }) => {
+    const stashes: SearchStashItem[] = found.hits.flatMap(({ stashId, rank, snippets, places }) => {
       const stashRow = stashRowsById.get(stashId);
       // The FTS hit and the batched `stashes` fetch are two separate
       // statements. A stash deleted between them (the stdio MCP server runs in
@@ -302,25 +285,80 @@ export class SearchStore {
       ];
     });
 
-    return { stashes, total: page.total, query, match: page.match };
+    return { stashes, total: found.total, query, match: found.match };
   }
 
   /**
-   * One page of hits: the stashes that hold every word or, when there is none,
-   * those that hold any of them.
+   * Every hit of `searchStashes`, in its order, each with how well it matches: 1
+   * for the best one. No text is read, so it may be asked for all of a large store.
    */
-  private findHits(
+  searchHits(query: string, filter: SearchFilter = {}): SearchHits {
+    const phrases = this.buildFtsQuery(query);
+    if (phrases.length === 0) return { hits: new Map() };
+    const found = this.unlessRefused(() => this.rank(phrases, filter, -1, 0));
+    if (!found) return { hits: this.listAll(query, filter), match: 'all' };
+    // Ranks are negative, the best one is furthest from zero.
+    const best = found.rows[0]?.rank;
+    const hits = new Map(found.rows.map((row) => [row.stash_id, best < 0 ? row.rank / best : 1]));
+    return { hits, match: found.match };
+  }
+
+  /** What `searchStashes` lists when FTS5 refuses the query: LIKE knows no ranks. */
+  private listAll(search: string, filter: SearchFilter): Map<string, number> {
+    const hits = new Map<string, number>();
+    for (let page = 1; ; page++) {
+      const { stashes } = this.listStashes({ search, ...filter, page, limit: MAX_PAGE_LIMIT });
+      for (const { id } of stashes) hits.set(id, 1);
+      if (stashes.length < MAX_PAGE_LIMIT) return hits;
+    }
+  }
+
+  /** Null when FTS5 takes the query for a syntax error, whatever `parseQuery` did to it. */
+  private unlessRefused<T>(search: () => T): T | null {
+    try {
+      return search();
+    } catch (err) {
+      // Only fall back to LIKE search for FTS5-specific errors (syntax /
+      // malformed MATCH). Other errors (Zod, schema, I/O, etc.) must
+      // propagate so real bugs are not silently swallowed.
+      const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+      const isFtsSyntaxError =
+        msg.includes('fts5') || msg.includes('syntax') || msg.includes('malformed');
+      if (!isFtsSyntaxError) throw err;
+      console.warn(
+        '[DB] FTS5 search failed, falling back to LIKE:',
+        err instanceof Error ? err.message : err,
+      );
+      return null;
+    }
+  }
+
+  /**
+   * The stashes that hold every word or, when there is none, those that hold any
+   * of them. A `limit` of -1 is none.
+   */
+  private rank(
     phrases: QueryPhrase[],
-    filter: { sql: string; params: unknown[] },
+    { tag, archived }: SearchFilter,
     limit: number,
     offset: number,
-  ): SearchPage {
+  ): RankedPage {
+    // Once for the count and the rows, so that they cannot diverge.
+    const filter = { sql: '', params: [] as unknown[] };
+    if (tag) {
+      filter.sql += ` AND s.tags LIKE ? ESCAPE '\\'`;
+      filter.params.push(tagLikePattern(tag));
+    }
+    if (archived !== undefined) {
+      filter.sql += ' AND s.archived = ?';
+      filter.params.push(archived ? 1 : 0);
+    }
     const from = `
       FROM ${FTS_MATCHES} CROSS JOIN stashes s ON s.id = c.c0
       WHERE stashes_fts MATCH ?${filter.sql}
     `;
     // Counted in the same pass: another one takes half as long again. The texts
-    // are read below, one row at a time: a sorted result would hold those of the
+    // are read in `withTexts`, one row at a time: a sorted result would hold those of the
     // whole page in memory.
     const ranked = this.db.prepare(
       `SELECT f.rowid, c.c0 AS stash_id, f.rank, COUNT(*) OVER () AS total
@@ -335,21 +373,24 @@ export class SearchStore {
       return { rows, total };
     };
 
-    let match: SearchPage['match'] = 'all';
+    let match: RankedPage['match'] = 'all';
     let { rows, total } = pageOf(matchAll(phrases));
     if (total === 0 && phrases.length > 1) {
       match = 'any';
       const ftsQuery = this.anyWordQuery(phrases);
       if (ftsQuery !== undefined) ({ rows, total } = pageOf(ftsQuery));
     }
-    if (total === 0) return { hits: [], total, match };
+    return { rows, total, match };
+  }
 
+  private withTexts(rows: readonly RankedRow[], phrases: QueryPhrase[]): SearchHit[] {
+    if (rows.length === 0) return [];
     const texts = this.db.prepare(
       `SELECT ${SNIPPET_COLUMN_NAMES.join(', ')} FROM stashes_fts WHERE rowid = ?`,
     );
     const snippetFinder = new SnippetFinder(phrases);
     const placeFinder = new PlaceFinder(this.db, phrases);
-    const hits = rows.map(({ rowid, stash_id, rank }): SearchHit => {
+    return rows.map(({ rowid, stash_id, rank }): SearchHit => {
       // Gone when another process has changed the stash since the query above.
       const row = texts.get(rowid) as IndexedTexts | undefined;
       const snippets = row && snippetFinder.find(row);
@@ -360,7 +401,6 @@ export class SearchStore {
         places: snippets?.file_content ? placeFinder.find(stash_id) : undefined,
       };
     });
-    return { hits, total, match };
   }
 
   private anyWordQuery(phrases: QueryPhrase[]): string | undefined {

@@ -53,6 +53,7 @@ import type {
   StashNotesInput,
   UpdateStashInput,
   ListStashesOptions,
+  SearchHits,
   SearchStashesResult,
   TagGraphOptions,
   TagGraphResult,
@@ -714,6 +715,11 @@ export class ClawStashDB {
     options: { tag?: string; archived?: boolean; limit?: number; page?: number } = {},
   ): SearchStashesResult {
     return this.search.searchStashes(query, options);
+  }
+
+  /** The IDs behind `searchStashes`, all of them. */
+  searchHits(query: string, filter: { tag?: string; archived?: boolean } = {}): SearchHits {
+    return this.search.searchHits(query, filter);
   }
 
   updateStash(id: string, input: UpdateStashInput, createdBy = 'system'): Stash | null {

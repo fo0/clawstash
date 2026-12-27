@@ -7,7 +7,6 @@ import type { Spot } from './spots';
  * browser tab; the list and its scroll position are kept by the shell.
  */
 export interface Left {
-  tag: string;
   /** The chosen answer or hit, '' for none. */
   at: string;
   place: Spot | null;
@@ -15,6 +14,8 @@ export interface Left {
   count: number;
   /** How far the text on the right was scrolled. */
   top: number;
+  /** Which screen that was (`Here`): from its own map one comes back to it too. */
+  mount: string;
 }
 
 const KEY = 'clawstash_search';
@@ -41,11 +42,16 @@ onForget(() => {
   }
 });
 
-export const leftAt = (query: string): Left | undefined => all().get(query);
+/** With another tag it is another search. */
+const keyOf = (query: string, tag: string) => JSON.stringify([tag, query]);
 
-export function leave(query: string, left: Left): void {
-  all().delete(query);
-  kept = new Map([...all().set(query, left)].slice(-MOST));
+export const leftAt = (query: string, tag: string): Left | undefined =>
+  all().get(keyOf(query, tag));
+
+export function leave(query: string, tag: string, left: Left): void {
+  const key = keyOf(query, tag);
+  all().delete(key);
+  kept = new Map([...all().set(key, left)].slice(-MOST));
   try {
     sessionStorage.setItem(KEY, JSON.stringify([...kept]));
   } catch {

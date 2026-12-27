@@ -25,11 +25,12 @@
   align-items: center;
   gap: 8px;
   height: 40px;
-  padding: 0 0 6px 14px;
+  padding: 0 0 0 4px;
 }
 .sr-count {
   flex: 1;
   min-width: 0;
+  margin-left: 6px;
   overflow: hidden;
   color: var(--t-muted);
   text-overflow: ellipsis;
@@ -242,7 +243,11 @@
   }
   .sr-bar {
     height: 48px;
-    padding-bottom: 0;
+    padding: 0;
+  }
+  .sr-bar > .t-seg > .t-seg-b {
+    padding: 0 13px;
+    font-size: 14px;
   }
   .sr-tag {
     height: 44px;

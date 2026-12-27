@@ -36,7 +36,7 @@ page errors and requests to other hosts: all three stay empty.
 | Leave unsaved | link **Stashes** → notice **Draft kept**, its **Undo** leads back with the text. No `window.confirm`; the browser asks only on closing or reloading the tab |
 | Saved meanwhile | open the editor, type, `PATCH` the same stash over REST, save → **vN was saved meanwhile**: **Show changes**, **Take theirs**, **Keep mine** |
 | Tabs of a stash | `1`–`5`, or `?tab=source`, `changes`, `versions`, `details`, `belongs` |
-| Search | `/`, `Ctrl+K` or `Alt+K` puts the focus into `#search-field`; typing opens `/search?q=…`, arrows choose, Enter opens |
+| Search | `/`, `Ctrl+K` or `Alt+K` puts the focus into `#search-field`; typing opens `/search?q=…`, arrows choose, Enter opens; **List \| Map** (`&view=map`) shows the hits on the map |
 | Keys | `?` → dialog **Keys**, Esc closes it and nothing below |
 | Archive, favorite | `a` (notice with **Undo**), `f` |
 | Delete | button **More** (`exact: true`) → **Delete**, a second click on the same item |

@@ -22,7 +22,7 @@ For people who want a quick look. Light and dark, on a phone too, and it loads n
 
 - **Map** — up to 20 main stashes with what belongs to them, how they stand and what changed; zoom through time with the wheel or `+` / `-`, from everything to the last day
 - **Table** — all stashes, to filter, sort and change several at once
-- **Search** — the answer first, then the hits with the place in the text beside them (`/` or `Ctrl+K`)
+- **Search** — the answer first, then the hits with the place in the text beside them (`/` or `Ctrl+K`), or all of them on the map
 - **Stash** — its files in a list beside the text, the text in one column, two or as many as fit, source, changes, versions with restore, details
 - **Edit** — the finished page beside the text; drafts survive a crash, and what others saved meanwhile can be merged
 - **Settings** — tokens, GitHub backup, activity of agents, export and import, MCP and REST access, theme, updates

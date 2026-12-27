@@ -177,14 +177,17 @@ export function back(): void {
 
 /**
  * The search field: the first letter opens the search, further ones change it,
- * an emptied field leaves it. Decided when it runs, not when the key is hit: a
+ * an emptied field leaves it. View, tag and time stay while one types; a search
+ * opened anew begins without them. Decided when it runs, not when the key is hit: a
  * step back may still be on its way.
  */
 export function searchFor(text: string): void {
   run(() => {
-    const open = here.route.screen === 'search';
-    if (text.trim()) (open ? replace : go)(to.search(text), { soon: true });
-    else if (open) back();
+    const { route } = here;
+    const open = route.screen === 'search';
+    if (!text.trim()) return open ? back() : undefined;
+    if (open) replace({ ...route, q: text }, { soon: true });
+    else go(to.search(text));
   });
 }
 

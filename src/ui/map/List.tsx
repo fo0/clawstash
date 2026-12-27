@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import type { Overview } from '../../knowledge-types';
 import { AUTO } from '../../map-days';
-import { Link } from '../app/Link';
 import { getHere } from '../app/nav';
 import { to } from '../app/route';
 import { count } from '../shared/count';
@@ -12,8 +11,9 @@ import { ago, full, useMinute } from '../shared/when';
 import { useRelated } from '../stash/useRelated';
 import type { MapData, SignData, Small } from './model';
 import { Calm } from './Calm';
+import { RestLink, StashLink } from './Links';
 import { spanOf } from './span';
-import { placeOf, REST } from './ways';
+import { placeOf } from './ways';
 
 interface RowData extends Small {
   at: string;
@@ -40,7 +40,7 @@ function Ties({ id }: { id: string }) {
   return (
     <>
       {shown.map((tie) => (
-        <Link
+        <StashLink
           key={tie.id}
           to={to.stash(tie.id)}
           className="mp-tie"
@@ -49,7 +49,7 @@ function Ties({ id }: { id: string }) {
         >
           <b dir="auto">{tie.sign}</b>
           <span>{tie.ended ? `ended, ${tie.why}` : tie.why}</span>
-        </Link>
+        </StashLink>
       ))}
       {shown.length < related.length && (
         <button type="button" className="mp-tie" onClick={() => setAll(true)}>
@@ -66,7 +66,7 @@ function Row({ row, open, onToggle }: { row: RowData; open: boolean; onToggle?: 
   return (
     <li className={['mp-item', change && 'hot', open && 'on'].filter(Boolean).join(' ')}>
       <div className="mp-item-top">
-        <Link to={placeOf(row)} className="mp-item-link" title={name} data-key={id}>
+        <StashLink to={placeOf(row)} className="mp-item-link" title={name} data-key={id}>
           <span className="mp-item-name">
             <b dir="auto">{sign}</b>
             <span title={full(at)}>
@@ -86,7 +86,7 @@ function Row({ row, open, onToggle }: { row: RowData; open: boolean; onToggle?: 
               </span>
             )
           )}
-        </Link>
+        </StashLink>
         {onToggle && (
           <button
             type="button"
@@ -169,9 +169,9 @@ export function List({ overview, data }: { overview: Overview; data: MapData }) 
       )}
       {news.length > 0 && rows(news)}
       {rest > 0 && (
-        <Link to={to.start({ view: 'table', only: 'changed' })} className="mp-note">
+        <RestLink of="changed" className="mp-note">
           +{count(rest)} changed
-        </Link>
+        </RestLink>
       )}
       {calm.length > 0 && (
         <>
@@ -191,7 +191,7 @@ export function List({ overview, data }: { overview: Overview; data: MapData }) 
           </h2>
           <div className="mp-names">
             {others.map((stash) => (
-              <Link
+              <StashLink
                 key={stash.id}
                 to={placeOf(stash)}
                 dir="auto"
@@ -199,17 +199,17 @@ export function List({ overview, data }: { overview: Overview; data: MapData }) 
                 data-key={stash.id}
               >
                 {stash.sign}
-              </Link>
+              </StashLink>
             ))}
             {more > 0 && (
-              <Link to={REST.more.route} title={REST.more.title} data-key="more">
+              <RestLink of="more" data-key="more">
                 +{count(more)}
-              </Link>
+              </RestLink>
             )}
             {ended > 0 && (
-              <Link to={REST.ended.route} title={REST.ended.title} data-key="ended">
+              <RestLink of="ended" data-key="ended">
                 {count(ended)} ended
-              </Link>
+              </RestLink>
             )}
           </div>
         </>

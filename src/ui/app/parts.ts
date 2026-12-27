@@ -1,4 +1,4 @@
-import { lazily } from '../shared/part';
+import { lazily, part } from '../shared/part';
 
 /**
  * What comes in a chunk of its own and can be asked for before the screen
@@ -14,6 +14,9 @@ export const SCREENS = {
   edit: lazily(() => import('../edit/EditScreen').then((it) => it.EditScreen)),
   settings: lazily(() => import('../settings/SettingsScreen').then((it) => it.SettingsScreen)),
 };
+
+/** The hits of a search on the map: nobody who only reads the list waits for it. */
+export const HitMap = part(() => import('../search/HitMap'));
 
 /** The tabs of a stash: its head and the band stand before the text is there. */
 export const PageTab = lazily(() => import('../stash/PageTab').then((it) => it.PageTab));

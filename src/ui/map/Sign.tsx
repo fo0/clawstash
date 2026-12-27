@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { Values } from '../shared/Values';
-import { Link } from '../app/Link';
 import type { Mood } from './chosen';
+import { StashLink } from './Links';
 import { NEW, type LeafItem } from './look';
 import type { OnSign } from './reasonPlaces';
 import { placeOf, tipOf } from './ways';
@@ -97,7 +97,7 @@ function Leaf(
     );
   }
   return (
-    <Link
+    <StashLink
       {...place}
       to={placeOf(stash)}
       className={className}
@@ -111,7 +111,7 @@ function Leaf(
       tabIndex={isHere && tabStop === key ? 0 : -1}
     >
       {text}
-    </Link>
+    </StashLink>
   );
 }
 
@@ -142,7 +142,7 @@ export const Sign = memo(function Sign(props: Props) {
       {bodies.map((body) => (
         <Body key={body.key} piece={body} level={level} id={id} of={placed} />
       ))}
-      <Link
+      <StashLink
         to={placeOf(sign)}
         className="mp-name"
         title={tipOf(sign, sign.state, look.cut)}

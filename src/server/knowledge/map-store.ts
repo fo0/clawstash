@@ -114,14 +114,21 @@ export class MapStore {
     return this.rowsOf(places, this.ties.shownFor(ids), countReads(this.db, ids));
   }
 
-  /** The stashes in `places` as main stashes, the strongest first; `ties` are those that count. */
+  /**
+   * The stashes in `places` as main stashes, the strongest first; `ties` are those
+   * that count, `hits` those of a search, with how well they match.
+   */
   rowsOf(
     places: readonly Place[],
     ties: ReadonlyMap<string, Tie[]>,
     reads: ReadonlyMap<string, number>,
+    hits?: ReadonlyMap<string, number>,
   ): MainRow[] {
     return places
-      .map((row) => ({ ...row, ...rankOf(row.id, reads.get(row.id), ties.get(row.id)) }))
+      .map((row) => {
+        const { id } = row;
+        return { ...row, ...rankOf(id, reads.get(id), ties.get(id), hits?.get(id)) };
+      })
       .sort(byRank)
       .map(({ id, cell }, i) => ({
         id,

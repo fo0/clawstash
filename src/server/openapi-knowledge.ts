@@ -80,15 +80,17 @@ export const LIST_PARAMS = [
 ];
 export const LIST_RULE = `Any of \`ids\`, \`ended\`, \`since\`, \`changed\`, \`sort\`, \`dir\` and \`after\` adds the fields of \`StashExtras\` to every item and \`next\` to the list, with at most ${MAX_FOUND_PAGE} items per page. Without them the answer is the plain list. Of these, a search takes \`since\` only.`;
 
+const MATCH: Schema = {
+  type: 'string',
+  enum: ['all', 'any'],
+  description:
+    'Search only. `any`: no stash holds every word, these hold at least one. Absent without a searchable word.',
+};
+
 export const LIST_ANSWER = {
   next: orNull(text('For `after`; null on the last page. Only with the parameters above.')),
   since: date('The date behind `since` or `changed`; only with them'),
-  match: {
-    type: 'string',
-    enum: ['all', 'any'],
-    description:
-      'Search only. `any`: no stash holds every word, these hold at least one. Absent without a searchable word.',
-  },
+  match: MATCH,
   rows: list(
     ref('AnswerRow'),
     'Search only, first page: up to two table rows that answer it. Absent without any.',
@@ -276,6 +278,7 @@ export const knowledgeSchemas: Record<string, Schema> = {
   MapLevels: object(
     {
       ready: flag('As in `Overview`; while it is false `levels` is empty'),
+      match: MATCH,
       as_of: date('Moment these maps were worked out, at most a minute ago'),
       since: date('What `changed` counts from'),
       total: count(),
@@ -308,10 +311,10 @@ export const knowledgeSchemas: Record<string, Schema> = {
           loose: object({ items: list(text()), more: count() }),
           homes: byId(text(), 'The main stash a changed one hangs on at this level'),
         }),
-        `The whole store first, then these times: ${MAP_TIMES.join(', ')} (days)`,
+        `All time first, then these times: ${MAP_TIMES.join(', ')} (days)`,
       ),
     },
-    'The answers of `GET /api/overview` for a row of times, with each stash described once',
+    'The answers of `GET /api/overview` for a row of times, with each stash described once; with `search` all of it, the totals too, about the hits alone',
   ),
   Activity: object({
     since: date(),
@@ -413,8 +416,19 @@ export const knowledgePaths: Paths = {
       tags: ['Stashes'],
       summary: 'Get the map at every time the web GUI zooms through',
       description:
-        'For a client that moves through time without asking at each step. An agent is served better by one `GET /api/overview`.',
-      responses: { 200: answer('The maps', ref('MapLevels')) },
+        'For a client that moves through time without asking at each step. An agent is served better by one `GET /api/overview`. With `search` the maps hold the hits of that search alone, and how well a stash matches counts for its place among the main stashes.',
+      parameters: [
+        query(
+          'search',
+          text(),
+          'Only the hits that `GET /api/stashes` lists for this `search`, archived ones included',
+        ),
+        query('tag', text(), 'Of those only the ones with this tag; needs `search`'),
+      ],
+      responses: {
+        200: answer('The maps', ref('MapLevels')),
+        400: error('`tag` without `search`'),
+      },
     }),
   },
   '/api/seen': {

@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from 'react';
+import type { MouseEvent } from 'react';
 import { api } from '../../api';
 import type { Overview } from '../../knowledge-types';
 import { Link } from '../app/Link';
@@ -6,10 +6,12 @@ import { getHere, replace } from '../app/nav';
 import { to } from '../app/route';
 import { fail, say } from '../app/toast';
 import { peek, put, refresh } from '../app/useLoad';
-import { count, some } from '../shared/count';
+import { count } from '../shared/count';
 import { Seg } from '../shared/Seg';
 import { day, full, since } from '../shared/when';
-import { keyOf, LEVELS, nameOf, OVERVIEW, spanOf, SPANS } from './span';
+import { Inside } from './Inside';
+import { keyOf, LEVELS, OVERVIEW, SPANS } from './span';
+import type { BarProps } from './view';
 import { Zoom } from './Zoom';
 
 /** The day alone says nothing on the day itself. */
@@ -46,20 +48,12 @@ async function markSeen(shown: Overview): Promise<void> {
   refresh(OVERVIEW);
 }
 
-interface Props {
-  overview?: Overview;
-  /** The time can be changed. */
-  zooms?: boolean;
-  children?: ReactNode;
-}
-
 /**
  * How much changed since when, as soon as that is known, the time the map looks
  * at with how many stashes are in it, and the switch to the table.
  */
-export function Bar({ overview, zooms = true, children }: Props) {
-  const { changed_total: changed = 0, total = 0, ended = 0, ready, window: time } = overview ?? {};
-  const inside = time ? time.inside : total - ended;
+export function Bar({ overview, zooms = true, children }: BarProps) {
+  const changed = overview?.changed_total ?? 0;
   const seen = (shown: Overview) => (event: MouseEvent) => {
     // The button goes; the keyboard stays in this row.
     event.currentTarget
@@ -90,26 +84,7 @@ export function Bar({ overview, zooms = true, children }: Props) {
         </div>
       )}
       {zooms && <Zoom />}
-      {ready && zooms ? (
-        <div className="mp-count mp-inside">
-          {/* Runs while the map zooms (`zoom/engine.ts`); said once it is there. */}
-          <span aria-hidden="true">
-            <b data-t="inside" style={{ minWidth: `${count(total).length}ch` }}>
-              {count(inside)}
-            </b>{' '}
-            of {count(total)} <span>{total === 1 ? 'stash' : 'stashes'}</span>
-          </span>
-          <p className="t-hide" aria-live="polite">
-            {nameOf(spanOf(time ?? null))}: {count(inside)} of {some(total, 'stash', 'stashes')}
-          </p>
-        </div>
-      ) : (
-        total > 0 && (
-          <p className="mp-count mp-inside">
-            <b>{count(total)}</b> <span>{total === 1 ? 'stash' : 'stashes'}</span>
-          </p>
-        )
-      )}
+      <Inside {...{ overview, zooms }} />
       {children}
       <Seg
         small

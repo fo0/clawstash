@@ -26,16 +26,21 @@ export class ChangeStore {
     this.settings = new BackupStore(db);
   }
 
-  /** Stashes with a file changed or removed after `iso`, newest first. */
-  since(iso: string, limit: number): { items: ChangedStash[]; total: number } {
+  /** Stashes with a file changed or removed after `iso`, newest first; only `among` these. */
+  since(
+    iso: string,
+    limit: number,
+    among?: ReadonlyMap<string, unknown>,
+  ): { items: ChangedStash[]; total: number } {
     const since = toStoredDate(iso);
-    const ids = this.db
+    const changed = this.db
       .prepare(
         `SELECT id FROM (SELECT s.id, ${changedAtSql('s')} AS at FROM stashes s)
          WHERE at > @since ORDER BY at DESC, id`,
       )
       .pluck()
       .all({ since }) as string[];
+    const ids = among ? changed.filter((id) => among.has(id)) : changed;
     const changes = this.many(ids.slice(0, limit), since);
     return { items: [...changes.values()], total: ids.length };
   }

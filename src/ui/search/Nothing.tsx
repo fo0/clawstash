@@ -2,6 +2,7 @@ import { Link } from '../app/Link';
 import { back, to } from '../app/useRoute';
 import { count } from '../shared/count';
 import { partsOf } from '../shared/words';
+import { change } from './address';
 import type { Hits } from './useSearch';
 
 /** The limits of the server (`_search-query.ts`), which finds nothing beyond them. */
@@ -14,7 +15,7 @@ function limitOf(query: string): string {
   return words > MAX_WORDS ? `Too long: at most ${MAX_WORDS} words` : '';
 }
 
-export function Nothing({ hits, onAllTags }: { hits: Hits; onAllTags: () => void }) {
+export function Nothing({ hits }: { hits: Pick<Hits, 'query' | 'tag' | 'match'> }) {
   const { query, tag, match } = hits;
   const nothing = !match && !tag ? limitOf(query) || 'No word to search for' : '';
   return (
@@ -28,7 +29,7 @@ export function Nothing({ hits, onAllTags }: { hits: Hits; onAllTags: () => void
       </h2>
       <div className="t-acts">
         {tag && (
-          <button type="button" className="t-btn main" onClick={onAllTags}>
+          <button type="button" className="t-btn main" onClick={() => change({ tag: '' })}>
             All tags
           </button>
         )}
