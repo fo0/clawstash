@@ -56,6 +56,8 @@ TypeScript 6 (strict, ESM) · Next.js 16 App Router + React 19 · Node `^22.23.4
 
 `vitest.setup.ts` (wired in through `setupFiles`) closes the gap: where the environment's Storage is unusable it installs an in-memory one, so component tests behave the same on every supported Node. Reproduce the CI-side failure locally with `NODE_OPTIONS='--experimental-webstorage' npx vitest run`.
 
+The same file makes `findBy…` and `waitFor` wait until React has run the effects of what it drew (#862). Without that, a slow machine lets a test go on before the screen has asked for its data.
+
 ## Refactoring candidates
 
 When refactoring is allowed to happen at all, plus the principles: `agent_docs/refactoring_guidelines.md`. This section is only the candidate list -- it is not a work queue.

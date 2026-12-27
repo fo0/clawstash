@@ -9,7 +9,7 @@ clawstash/
 ├── tsconfig.json               # TypeScript config (strict, ES2022, Next.js plugin, @/* path alias)
 ├── next.config.ts              # Next.js config (standalone output, better-sqlite3 external, headers of requests with a body; development-notes.md)
 ├── vitest.config.ts            # Vitest config (node env, @/* alias, src/**/*.{test,spec}.{ts,tsx})
-├── vitest.setup.ts             # Vitest setup file: in-memory Storage where Node's own shadows jsdom's (development-notes.md)
+├── vitest.setup.ts             # Vitest setup file: in-memory Storage where Node's own shadows jsdom's, waits for effects (development-notes.md)
 ├── eslint.config.js            # ESLint 9 flat config -- correctness rules only, never formatting (development-notes.md -> Linter scope)
 ├── Dockerfile                  # Multi-stage Docker build (Node 26-slim, Next.js standalone)
 ├── .dockerignore               # Docker build-context excludes (node_modules, data, .git, *.md, .claude, agent_docs, ...)
