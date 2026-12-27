@@ -67,7 +67,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 ### Fixed
 
 - An HTML file follows the theme of the app (#864). A report with a dark look of its own (`prefers-color-scheme`) was always shown light; now it is dark in the dark theme and changes with it, and so does a page without a style. SVG files, and fragments with colours but no dark look, stay on light paper. Marked search hits in an HTML file are readable on dark and light pages.
-- An HTML file that asks for the height of its window (`min-height: 100vh`) gets the height of its text, also after the window or the view got wider or narrower (#873). Before, it could end too early or in an empty strip, and the wheel stopped in it.
+- An HTML file that asks for the height of its window (`min-height: 100vh`) gets the height of its text, also after the window or the view got wider or narrower (#873). Before, it could end too early or in an empty strip, and the wheel stopped in it. One with a cover as high as the window and text below it is as high as the window and scrolls in itself, as in a browser.
 - When the migration of the database fails at the start, the file is closed again (#864). Before, Windows could not replace or delete it until the process ended.
 - A request of more than 10 MB is no longer cut off without a word (#860): a large stash came back as `Invalid JSON body`, and MCP refused anything above 4 MB.
 - Two processes on one database, the web server and the stdio MCP server, wait for each other's writes instead of failing with a locked database (#860).

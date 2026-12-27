@@ -137,6 +137,9 @@
 .sp-view[data-mode='pages'] [data-part='draw'] {
   --in-draw-h: calc(var(--sp-h) - var(--sp-head, 0px) - 8px);
 }
+.sp-view[data-mode='pages'] [data-part='html'] {
+  --in-room: calc(var(--sp-h) - var(--sp-head, 0px) - 32px);
+}
 
 .sp-view[data-mode='pages'] [data-part='long'] .in-md {
   max-width: 820px;
@@ -175,6 +178,13 @@
 .sp-view[data-mode='roll'] [data-part='draw'] {
   --in-draw-h: calc(var(--sp-room) - 32px);
 }
+/* A report is at least as high as the window. */
+.sp-view[data-mode='roll'] [data-part='html'] {
+  --in-room: calc(var(--sp-room) - 32px);
+}
+.sp-view[data-mode='roll'] iframe {
+  min-height: var(--in-room);
+}
 /* === Narrow and phone === */
 @container app (width < 1100px) {
   .sp-view {
@@ -192,7 +202,7 @@
   }
 }
 
-/* A report up to the edges of the sheet, and at least as high as the window. */
+/* A report up to the edges of the sheet. */
 .sp-view[data-fit='edge'] {
   --sp-pad: 0px;
   margin: 0;
@@ -209,8 +219,10 @@
   margin: 0;
   padding: 0 12px 0 32px;
 }
+.sp-view[data-fit='edge'] [data-part='html'] {
+  --in-room: var(--sp-room);
+}
 .sp-view[data-fit='edge'] iframe {
-  min-height: var(--sp-room);
   border-radius: 0;
 }
 

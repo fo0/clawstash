@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { partOf } from './framed';
+import { allIn, partOf } from './framed';
 import { bindHtmlPreviewCopy } from './html-preview-copy';
 
 /** Floor for the preview while its document has not reported a height yet. */
@@ -26,6 +26,29 @@ function heightOf(root: HTMLElement): number {
   return Math.max(HTML_PREVIEW_MIN_HEIGHT, Math.ceil(content));
 }
 
+/**
+ * As high as the window has room, for a document that is made for one: a cover of
+ * `100vh` with text below has no height of its own, as the cover grows with the
+ * iframe. It scrolls in itself, as in a browser. `--in-room` is set by the page around.
+ */
+const WINDOW = 'var(--in-room, 70vh)';
+
+/** Does text or a picture end below this line? What else sticks out is an empty margin. */
+function readsBelow(doc: Document, line: number): boolean {
+  const below = (it: Element | Range) => it.getBoundingClientRect().bottom > line + 1;
+  if ([...allIn(doc, 'img, svg, canvas, video, iframe, object')].some(below)) return true;
+  const texts = document.createTreeWalker(partOf(doc, 'documentElement'), NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  // From the end: there it is found soonest.
+  while (texts.lastChild());
+  for (let text: Node | null = texts.currentNode; text; text = texts.previousNode()) {
+    if (text.nodeType !== Node.TEXT_NODE || !text.textContent?.trim()) continue;
+    range.selectNodeContents(text);
+    if (below(range)) return true;
+  }
+  return false;
+}
+
 interface Props {
   srcDoc: string;
   title: string;
@@ -47,7 +70,7 @@ interface Props {
  */
 export default function HtmlPreview({ srcDoc, title }: Props) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
-  const [height, setHeight] = useState<number | null>(null);
+  const [height, setHeight] = useState<string | null>(null);
   const heightRef = useRef<number | null>(null);
   const observerRef = useRef<ResizeObserver | null>(null);
   const unbindCopyRef = useRef<(() => void) | null>(null);
@@ -72,7 +95,7 @@ export default function HtmlPreview({ srcDoc, title }: Props) {
       if (recent.length > GROW_LOOP_LIMIT) return false;
     }
     heightRef.current = next;
-    setHeight(next);
+    setHeight(`${next}px`);
     return true;
   }, []);
 
@@ -82,25 +105,39 @@ export default function HtmlPreview({ srcDoc, title }: Props) {
    * parent keeps its height meanwhile, or what scrolls around it would jump.
    */
   const fit = useCallback(
-    (frame: HTMLIFrameElement, root: HTMLElement) => {
+    (frame: HTMLIFrameElement, doc: Document, root: HTMLElement) => {
       const { parentElement: parent, style } = frame;
       const [old, held] = [style.height, parent?.style.minHeight ?? ''];
+      const scroller = partOf(doc, 'scrollingElement');
+      const top = scroller?.scrollTop ?? 0;
+      if (scroller) scroller.scrollTop = 0;
       if (parent) parent.style.minHeight = `${parent.offsetHeight}px`;
+      const highIn = (height: number) => {
+        style.height = `${height}px`;
+        return heightOf(root);
+      };
       style.minHeight = '0';
-      style.height = `${HTML_PREVIEW_MIN_HEIGHT}px`;
-      const content = heightOf(root);
-      style.height = `${content}px`;
-      const then = heightOf(root);
-      followsRef.current = then > content;
-      // It sticks out by the same however high the iframe gets: a margin, no
-      // content. Without this the wheel would stop there and not move the page.
-      style.height = `${then}px`;
-      const blank = followsRef.current && heightOf(root) - then === then - content;
-      root.style.overflowY = blank ? 'hidden' : overflowRef.current;
-      const next = Math.min(content, then);
-      style.height = apply(next) ? `${next}px` : old;
+      root.style.overflowY = overflowRef.current;
+      const first = highIn(HTML_PREVIEW_MIN_HEIGHT);
+      const then = highIn(first);
+      // One more is only the rounding of the two ways to measure.
+      followsRef.current = then > first + 1;
+      const cut = followsRef.current && readsBelow(doc, first);
+      if (cut && highIn(then) > then + 1) {
+        growsRef.current = [];
+        heightRef.current = null;
+        setHeight(WINDOW);
+        style.height = WINDOW;
+      } else {
+        // A picture of at most `80vh` has its full size by now, and the height is the next one.
+        const next = cut || then === first + 1 ? then : Math.min(first, then);
+        style.height = apply(next) ? `${next}px` : old;
+        // Only a margin sticks out: without this the wheel would stop there and not move the page.
+        if (followsRef.current && !cut) root.style.overflowY = 'hidden';
+      }
       style.minHeight = '';
       if (parent) parent.style.minHeight = held;
+      if (scroller) scroller.scrollTop = top;
     },
     [apply],
   );
@@ -114,7 +151,7 @@ export default function HtmlPreview({ srcDoc, title }: Props) {
     if (wide !== widthRef.current) growsRef.current = [];
     if (wide !== widthRef.current || followsRef.current) {
       widthRef.current = wide;
-      return fit(frame, root);
+      return fit(frame, doc, root);
     }
     const next = heightOf(root);
     if (next !== heightRef.current) apply(next);
@@ -164,7 +201,7 @@ export default function HtmlPreview({ srcDoc, title }: Props) {
       srcDoc={srcDoc}
       title={title}
       onLoad={handleLoad}
-      style={height !== null ? { height: `${height}px` } : undefined}
+      style={height !== null ? { height } : undefined}
     />
   );
 }

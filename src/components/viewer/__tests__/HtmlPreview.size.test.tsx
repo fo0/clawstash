@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import HtmlPreview, { HTML_PREVIEW_MIN_HEIGHT } from '../HtmlPreview';
 
@@ -38,8 +38,16 @@ it('keeps a floor for a tiny document', () => {
 
 describe('a document as high as the frame', () => {
   let text = 900;
+  /** Where the last line of text ends. */
+  let end = 0;
   let resized: () => void;
+  beforeEach(() => {
+    end = 0;
+    // jsdom has none.
+    Range.prototype.getBoundingClientRect = () => ({ bottom: end }) as DOMRect;
+  });
   afterEach(() => {
+    Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect');
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -58,6 +66,7 @@ describe('a document as high as the frame', () => {
     );
     const iframe = frame();
     const root = iframe.contentDocument!.documentElement;
+    iframe.contentDocument!.body.innerHTML = '<p>Text</p>';
     const high = () => Number.parseInt(iframe.style.height || '200');
     const get = (value: () => number) => ({ configurable: true, get: value });
     Object.defineProperty(root, 'clientHeight', get(high));
@@ -96,12 +105,50 @@ describe('a document as high as the frame', () => {
     }
   });
 
-  it('may scroll in itself where its text is higher than the frame can be', () => {
+  it('is as high as the window where text stands below what grows with the frame', () => {
     text = 0;
-    const { iframe, root } = follows((high) => high * 3);
+    end = 5000;
+    const { iframe, root } = follows((high) => high + 3000);
     fireEvent.load(iframe);
     for (let i = 0; i < 20; i++) act(() => resized());
-    expect(iframe.style.height).toBe('600px');
+    expect(iframe.style.height).toBe('var(--in-room, 70vh)');
+    // The text is only reached by scrolling the document itself.
+    expect(root.style.overflowY).toBe('');
+  });
+
+  it('counts a picture below as well, and the reader stays where they are', () => {
+    text = 0;
+    const { iframe } = follows((high) => high + 3000);
+    const doc = iframe.contentDocument!;
+    const picture = doc.body.appendChild(doc.createElement('img'));
+    picture.getBoundingClientRect = () => ({ bottom: 5000 }) as DOMRect;
+    const scroller = { scrollTop: 0 };
+    Object.defineProperty(Document.prototype, 'scrollingElement', {
+      configurable: true,
+      value: scroller,
+    });
+    fireEvent.load(iframe);
+    expect(iframe.style.height).toBe('var(--in-room, 70vh)');
+    scroller.scrollTop = 1234;
+    act(() => resized());
+    expect(scroller.scrollTop).toBe(1234);
+    Reflect.deleteProperty(Document.prototype, 'scrollingElement');
+  });
+
+  it('grows with a picture that only takes a part of the frame, until that has its size', () => {
+    text = 900;
+    end = 1300;
+    const { iframe, root } = follows((high) => (high < 900 ? 900 : 1340));
+    fireEvent.load(iframe);
+    expect(iframe.style.height).toBe('1340px');
+    expect(root.style.overflowY).toBe('');
+  });
+
+  it('does not take the rounding for more text', () => {
+    text = 900;
+    const { iframe, root } = follows((high) => (high < 900 ? 900 : 901));
+    fireEvent.load(iframe);
+    expect(iframe.style.height).toBe('901px');
     expect(root.style.overflowY).toBe('');
   });
 
