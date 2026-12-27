@@ -153,7 +153,8 @@ one of the two and says which; only new work runs plain.
    one after a push — a cloud session's do — nothing is pushed before the finished work except at a stop or for a
    check the machine cannot run (below): a run that stops early — stuck, a decision, a cut-off — pushes what it
    committed either way: a cloud container keeps nothing, and its report names the packages no milestone has reviewed
-   yet. A stop's push never lands on the default branch: commits made there move to a branch of their own first, named
+   yet. That push counts as asked; whether any other push is due, `done` step 7 decides.
+   A stop's push never lands on the default branch: commits made there move to a branch of their own first, named
    as in objective-run step 1. Never `[skip ci]` to save the run: a squash merge carries every commit message into the default branch, and
    the marker there skips that branch's own workflows. Earlier with CI only for a check the machine cannot run
    (another OS, a secret, a live service), and then once for that check. Nothing gets cheaper in quality: every line
@@ -203,7 +204,8 @@ for. It adds no mechanism: it is the ordering of ones this project already has.
 4. **One overall review over the combined diff at the end,** by an agent that wrote none of it. A boundary that
    moved, a duplication spread over two steps, an interface quietly widened in step four — none of that is visible in
    any single milestone's review.
-5. **Close through `/done`** — the push that runs CI comes here, once (contract 11). Before it, delete the `**Orca
+5. **Close through `/done`** — the push that runs CI comes here, once (contract 11), where `done` step 7 counts it
+   as asked; otherwise the run ends on its local commits and the report says so. Before the close, delete the `**Orca
    objective**` line with its out-of-scope list, so the deletion rides in its commit; a run that stops — `/done` on red
    included — keeps both for the session that picks it up.
 
