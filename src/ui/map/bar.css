@@ -194,8 +194,11 @@ a.mp-count:hover {
 @container app (width < 380px) {
   .mp-bar > .t-seg > .t-seg-b {
     min-width: 40px;
-    padding: 0 6px;
+    padding: 0 5px;
     font-size: 13px;
+  }
+  .mp-news > .t-btn {
+    padding: 0 3px;
   }
 }
 /* The smallest phones: the room is for the numbers, up to 9,999. */
@@ -204,16 +207,14 @@ a.mp-count:hover {
     width: 56px;
     font-size: 12.5px;
   }
-  .mp-news > .t-btn {
-    padding: 0 4px;
-  }
   .mp-news ~ .mp-inside b {
     min-width: 0 !important;
     font-size: 14px;
     font-variant-numeric: normal;
   }
 }
-/* A folded phone: what changed gets a line of its own (`useRoom.ts` sees it). */
+/* A folded phone: what changed gets a line of its own (`useRoom.ts` sees it). There is no
+   room for all in one, so here alone the signs move when all is seen. */
 @container app (width < 320px) {
   .mp-bar {
     grid-template-rows: 44px auto;

@@ -115,6 +115,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+// First of all: the list is not loaded yet.
+it('does not go back and forth where only the lower row would leave the map its room', async () => {
+  size = { width: 390, height: 430 };
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return this.classList.contains('mp-bar') ? 92 : 0;
+  });
+  await open();
+  await waitFor(() => expect(document.querySelector('.mp-list')).toBeTruthy());
+  expect(document.querySelector('.mp-plane')).toBeNull();
+});
+
 describe('the map', () => {
   it('shows signs with their state, old and new values, and what changed since when', async () => {
     await open();

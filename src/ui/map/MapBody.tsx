@@ -63,6 +63,7 @@ export function MapBody(props: Props) {
   useKeys({ '+': zoomIn, '=': zoomIn, '-': () => zoom(time, -1) }, !isNone);
 
   let content: ReactNode = null;
+  let isThere = true;
   if (overview && data) {
     if (Plane && frame && measure) content = <Plane {...{ byLevel, span, frame, measure }} />;
     else {
@@ -73,7 +74,10 @@ export function MapBody(props: Props) {
       ) : (
         again && <NoPart again={again} />
       );
-      content = other && (
+      isThere = !!other;
+      // The row also while the rest is on its way: its height decides what that is (`useRoom.ts`),
+      // and without it the answer would change with every drawing.
+      content = (
         <>
           <Bar overview={overview} zooms={!isNone} />
           {other}
@@ -87,13 +91,13 @@ export function MapBody(props: Props) {
         <Lost error={error} onAgain={reload} />
       </>
     );
-  }
+  } else isThere = false;
   return (
-    <Screen title={title} ready={!!content}>
+    <Screen title={title} ready={isThere}>
       <div
         ref={ref}
         className={className ? `mp-root ${className}` : 'mp-root'}
-        aria-busy={!content || isComing}
+        aria-busy={!isThere || isComing}
       >
         {content || waiting}
       </div>

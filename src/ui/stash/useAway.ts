@@ -175,11 +175,13 @@ export function useAway(sheet: RefObject<HTMLElement | null>, active: boolean, i
       const { target, button, offsetX, pointerType } = event;
       const at = target as HTMLElement;
       if (!sheet.current?.contains(at)) return;
-      if (!gone) leave();
+      const isBar = at.matches(BOXES) && offsetX >= at.clientWidth;
       // The bar of the box, or the middle button: both scroll until the next press.
-      if (at.matches(BOXES) && offsetX >= at.clientWidth) until = Infinity;
-      else if (button === 1 && at.closest(BOXES)) until = Infinity;
-      else marks = button === 0 && pointerType !== 'touch';
+      if (isBar || (button === 1 && at.closest(BOXES))) until = Infinity;
+      marks = !isBar && button === 0 && pointerType !== 'touch';
+      // Also one that is on its way up, or held by the focus that this press takes from it.
+      if (marks) turn(true);
+      else if (!gone) leave();
     };
     const onLift = () => void (marks = false);
     const isLow = (y: number) => innerHeight - y < (screen.querySelector(PAGES) ? BELOW : STRIP);

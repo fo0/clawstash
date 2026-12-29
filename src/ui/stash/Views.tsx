@@ -27,7 +27,13 @@ export function Views({ room = Infinity }: { room?: number }) {
       worded
       side="right"
       button={(props) => (
-        <button {...props} className="t-btn ghost sp-view-pick" title={`View: ${now.title}`}>
+        <button
+          {...props}
+          className="t-btn ghost sp-view-pick"
+          title={`View: ${now.title}`}
+          // Split may put this in the place of the button that was pressed (`keepFocus.ts`).
+          data-focus={`View ${view}`}
+        >
           {now.label} <Icon name="down" size={14} />
         </button>
       )}

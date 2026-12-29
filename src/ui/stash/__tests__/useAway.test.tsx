@@ -227,6 +227,25 @@ describe('the band', () => {
     expect(away()).toBe(false);
   });
 
+  it('goes for good when the mouse begins to mark text, however it was held or on its way', () => {
+    open();
+    const press = () => pointer('pointerdown', $('.sp-view'), { button: 0, clientY: 300 });
+    wheel(1500);
+    wheel(1230);
+    expect(there()).toBeGreaterThan(0.5);
+    press();
+    vi.advanceTimersByTime(1000);
+    expect([away(), there()]).toEqual([true, 0]);
+    pointer('pointerup', $('.sp-view'), {});
+    const link = $('.sp-band a');
+    vi.spyOn(link, 'matches').mockReturnValue(true);
+    link.focus();
+    expect(away()).toBe(false);
+    press();
+    link.blur();
+    expect([away(), there()]).toEqual([true, 0]);
+  });
+
   it('comes back after a tap in the lowest strip, not under the finger', () => {
     open();
     wheel(500);
