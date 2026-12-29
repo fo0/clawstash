@@ -252,7 +252,8 @@ export function usePages(options: Options) {
     (target: Element) => {
       const it = now.current;
       if (it.book.mode === 'roll') return onMove();
-      if (!view.current) return;
+      // A click into the text gives it to the window itself, which stands on every page.
+      if (!view.current || target === view.current) return;
       const box = target.getClientRects()[0];
       if (box) turnTo(pageOf(view.current, it.book, box.left));
     },

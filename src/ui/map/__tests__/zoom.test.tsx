@@ -35,6 +35,8 @@ const NONE = { mains: [], lines: [], loose: { items: [], more: 0 } };
 let within7: Partial<Overview>;
 let news: Overview['changed'];
 let size: { width: number; height: number };
+/** Too low for the map: it is a list then. */
+const LOW = { width: 375, height: 380 };
 /** Most tests ask what is there in the end; how it gets there: `zoom/__tests__`. */
 let still: boolean;
 
@@ -408,9 +410,9 @@ describe('the time the map looks at', () => {
   });
 });
 
-describe('the list of the phone', () => {
+describe('the list of a low window', () => {
   it('has the same control, and its wheel only scrolls', async () => {
-    size = { width: 375, height: 640 };
+    size = LOW;
     within7 = { mains: [main(1), main(7, { leaves: [leaf('l2')] })] };
     await open();
     await waitFor(() => expect(document.querySelectorAll('.mp-item')).toHaveLength(21));
@@ -429,7 +431,7 @@ describe('the list of the phone', () => {
   });
 
   it('has the newest first at the automatic time', async () => {
-    size = { width: 375, height: 640 };
+    size = LOW;
     news = [];
     const mains = [
       main(1, { size: 3, updated: '2026-03-01T08:00:00.000Z' }),
@@ -450,7 +452,7 @@ describe('the list of the phone', () => {
   });
 
   it('does not say of the older ones that they were seen', async () => {
-    size = { width: 375, height: 640 };
+    size = LOW;
     spanSetting.set('auto');
     await open();
     expect((await screen.findByText(/^Unchanged/)).textContent).toBe('Unchanged 19');
@@ -460,7 +462,7 @@ describe('the list of the phone', () => {
   });
 
   it('says that the map is being built, not that nothing changed', async () => {
-    size = { width: 375, height: 640 };
+    size = LOW;
     spanSetting.set('auto');
     news = [];
     mocked.getOverview.mockImplementation(async (params) => ({
@@ -472,7 +474,7 @@ describe('the list of the phone', () => {
   });
 
   it('says no number of changes from before the time', async () => {
-    size = { width: 375, height: 640 };
+    size = LOW;
     // The answer names two of ten; those further back are none of this time.
     mocked.getOverview.mockImplementation(async (params) => ({
       ...answer(params?.days),

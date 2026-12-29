@@ -1,4 +1,4 @@
-import { EDGE, FOOT_LINE, type Box, type Point } from './layout';
+import { boxOf, FOOT_LINE, type Box, type Point } from './layout';
 import type { Plan } from './plan';
 
 /** Where the arrow keys lead. Pure. */
@@ -10,6 +10,8 @@ export interface Spot extends Box {
   of?: string;
   /** Line at the foot. */
   row?: number;
+  /** Of a sign: the middle of its column. At the edge of the window it does not stand there itself. */
+  middle?: number;
 }
 export type Direction = 'Up' | 'Down' | 'Left' | 'Right';
 
@@ -31,12 +33,18 @@ export function spotsOf({ frame, signs, foot }: Plan): Spot[] {
     const place = { row, y: frame.foot.y + FOOT_TOP + row * FOOT_LINE, h: FOOT_LINE };
     return items
       .filter(({ key }) => key !== 'title')
-      .map(({ key, x, width }): Spot => ({ ...place, key, x: EDGE + x, w: width }));
+      .map(({ key, x, width }): Spot => ({ ...place, key, x: frame.edge + x, w: width }));
   });
-  return [...signs.map(({ sign, box }) => ({ key: sign.id, ...box })), ...names, ...below];
+  // A short sign and a long one below it at the same edge have middles far apart.
+  const middle = (cell: number) => boxOf(frame, cell, frame.most.w, 0).x + frame.most.w / 2;
+  return [
+    ...signs.map(({ sign, box }) => ({ key: sign.id, ...box, middle: middle(sign.cell) })),
+    ...names,
+    ...below,
+  ];
 }
 
-const middleOf = ({ x, y, w, h }: Box): Point => ({ x: x + w / 2, y: y + h / 2 });
+const middleOf = ({ x, y, w, h, middle = x + w / 2 }: Spot): Point => ({ x: middle, y: y + h / 2 });
 
 /**
  * The nearest one in a direction. A sign leads down into the names that hang on

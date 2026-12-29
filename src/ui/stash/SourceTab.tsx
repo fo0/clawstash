@@ -1,12 +1,8 @@
-import { useMemo } from 'react';
 import { isBinaryFile } from '../../utils/attachment';
-import { fileDataSize } from '../../utils/binary';
-import { formatBytes } from '../../utils/format';
 import { useApp } from '../app/store';
 import { Content } from '../content/Content';
-import { languageOf } from '../content/kind';
 import { Foot } from './Foot';
-import { Maximize } from './frame';
+import { InRow } from './frame';
 import { useLinePlace } from './useLinePlace';
 import { fileOf, lineNumbers, wrapLines, type TabProps } from './useStash';
 import './source.css';
@@ -19,10 +15,6 @@ export function SourceTab({ stash, route, wish }: TabProps) {
   const numbers = lineNumbers.use() === 'true';
   const file = fileOf(stash, route);
   const { box, onClick } = useLinePlace(route, file?.filename ?? '', wish);
-  const facts = useMemo(
-    () => file && `${file.language || languageOf(file)}, ${formatBytes(fileDataSize(file))}`,
-    [file],
-  );
   if (!file) return <p className="t-none">No files</p>;
 
   const switches = !isBinaryFile(file) && (
@@ -34,7 +26,7 @@ export function SourceTab({ stash, route, wish }: TabProps) {
         onSwitch={(on) => wrapLines.set(on ? 'true' : 'false')}
       />
       <Switch
-        label={phone ? 'Lines' : 'Line numbers'}
+        label={width === 'wide' ? 'Line numbers' : 'Lines'}
         title="Line numbers"
         on={numbers}
         onSwitch={(on) => lineNumbers.set(on ? 'true' : 'false')}
@@ -47,7 +39,7 @@ export function SourceTab({ stash, route, wish }: TabProps) {
           a click on a line number only names the line in the address, which can be typed there */}
       <div
         ref={box}
-        className="sd-source t-scroll"
+        className={wrap ? 'sd-source t-scroll' : 'sd-source sd-long t-scroll'}
         role="region"
         aria-label={file.filename}
         // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the arrow keys scroll it
@@ -65,17 +57,11 @@ export function SourceTab({ stash, route, wish }: TabProps) {
         </div>
       </div>
       {phone ? (
-        <Foot pages={null} phone id={stash.id} front={file}>
+        <Foot id={stash.id} front={file}>
           {switches}
         </Foot>
       ) : (
-        <footer className="sp-foot">
-          <span className="t-quiet t-cut sd-facts">{switches && facts}</span>
-          <span className="t-acts t-end">
-            {switches}
-            <Maximize />
-          </span>
-        </footer>
+        <InRow>{switches}</InRow>
       )}
     </div>
   );

@@ -63,9 +63,7 @@ export function BelongsTab({ stash, context, route }: TabProps) {
           {building && <li className="sd-building">Still being built</li>}
         </ul>
       )}
-      <Foot pages={null} phone={phone} id={stash.id} front={fileOf(stash, route)}>
-        {null}
-      </Foot>
+      {phone && <Foot id={stash.id} front={fileOf(stash, route)} />}
     </div>
   );
 }

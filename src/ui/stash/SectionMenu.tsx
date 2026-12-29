@@ -1,5 +1,6 @@
 import type { StashFile } from '../../types';
 import type { OutlineItem } from '../content/outline';
+import { useApp } from '../app/store';
 import { Icon } from '../shared/icons';
 import { Menu, MenuItem } from '../shared/Menu';
 import type { Place } from './place';
@@ -43,25 +44,34 @@ interface Props {
   /** Page of a section, from 1; undefined while the page scrolls. */
   pageOf: (section: Section) => number | undefined;
   onOpen: (section: Section) => void;
-  phone: boolean;
 }
 
-/** The name of the section the page shows, and all others in a menu above it. */
-export function SectionMenu({ sections, now, pageOf, onOpen, phone }: Props) {
+/** The name of the section the page shows, and all others in its menu; an icon where the row is tight. */
+export function SectionMenu({ sections, now, pageOf, onOpen }: Props) {
+  const { width } = useApp();
   if (sections.length < 2) return null;
+  const phone = width === 'phone';
+  const icon = width === 'narrow';
+  const at = sections[now]?.text ?? 'Contents';
   return (
     <Menu
       label="Contents"
-      worded
+      worded={!icon}
       className="sp-sections"
-      button={(props) => (
-        <button {...props} className="t-btn ghost sp-where" title="Contents">
-          <span className="t-cut" dir="auto">
-            {phone ? 'Contents' : (sections[now]?.text ?? 'Contents')}
-          </span>
-          <Icon name="up" size={14} />
-        </button>
-      )}
+      button={(props) =>
+        icon ? (
+          <button {...props} className="t-ib sp-where" title={`Contents: ${at}`}>
+            <Icon name="list" />
+          </button>
+        ) : (
+          <button {...props} className="t-btn ghost sp-where" title="Contents">
+            <span className="t-cut" dir="auto">
+              {phone ? 'Contents' : at}
+            </span>
+            <Icon name={phone ? 'up' : 'down'} size={14} />
+          </button>
+        )
+      }
     >
       {sections.map((section, i) => (
         <MenuItem

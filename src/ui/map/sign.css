@@ -92,6 +92,14 @@
 a.mp-leaf {
   pointer-events: auto;
 }
+/* Too small for a finger where the signs are: a tap anywhere on one opens that one. */
+@container app (width < 1000px) {
+  @media (pointer: coarse) {
+    a.mp-leaf {
+      pointer-events: none;
+    }
+  }
+}
 .mp-leaf.hot {
   color: var(--mp-hot);
   font-weight: 700;

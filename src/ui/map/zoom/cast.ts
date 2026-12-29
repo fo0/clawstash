@@ -1,4 +1,4 @@
-import { EDGE, FOOT_LINE } from '../layout';
+import { FOOT_LINE } from '../layout';
 import type { FootItem } from '../footer';
 import type { LeafItem, Look } from '../look';
 import type { Placed, Plan } from '../plan';
@@ -144,7 +144,7 @@ export function castOf(plans: readonly (Plan | undefined)[], measure: Measure): 
       for (const item of row) {
         // One that goes to another line fades there; a flight across the foot tells nothing.
         const key = `foot ${at} ${item.key} ${item.text} ${JSON.stringify(item.value ?? '')}`;
-        foot.put(key, level, [EDGE + item.x, FOOT_TOP + at * FOOT_LINE], item);
+        foot.put(key, level, [plan.frame.edge + item.x, FOOT_TOP + at * FOOT_LINE], item);
       }
     });
   });

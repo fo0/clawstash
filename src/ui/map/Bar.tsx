@@ -71,7 +71,10 @@ export function Bar({ overview, zooms = true, children }: BarProps) {
             className="mp-count"
             title={`Changed ${from(overview.since)}, in the table`}
           >
-            <b>{count(changed)}</b> changed {from(overview.since)}
+            <span className="mp-fit">
+              <b>{count(changed)}</b> changed{' '}
+              <span className="mp-since">{from(overview.since)}</span>
+            </span>
           </Link>
           <button
             type="button"

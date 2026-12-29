@@ -3,13 +3,19 @@
   flex: 1;
   scroll-padding-bottom: var(--sp-cover, 0px);
 }
+/* Its bar has its place whether the file needs it or not: the band stands above it (`edges.css`). */
+@container app (width >= 700px) {
+  .sd-long {
+    overflow-x: scroll;
+  }
+}
 .sd-source:focus-visible {
   outline-offset: -2px;
 }
 .sd-text {
   min-width: 100%;
   width: max-content;
-  /* Below it what the foot of the tab covers (`edges.css`). */
+  /* Below it what the band covers (`edges.css`). */
   padding: 18px 10px calc(24px + var(--sp-cover, 0px));
 }
 .sd-text:has(.in-wrap),
@@ -39,10 +45,6 @@
   background: var(--in-at);
   color: var(--t-text);
 }
-.sd-facts {
-  padding-left: 22px;
-}
-
 @container app (width < 700px) {
   .sd-text {
     padding: 14px 0 24px;

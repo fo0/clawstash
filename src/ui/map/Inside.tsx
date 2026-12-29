@@ -15,7 +15,7 @@ export function Inside({ overview, zooms }: BarProps) {
           <b data-t="inside" style={{ minWidth: `${count(total).length}ch` }}>
             {count(inside)}
           </b>{' '}
-          of {count(total)} {word}
+          <span className="mp-of">of {count(total)}</span> {word}
         </span>
         <p className="t-hide" aria-live="polite">
           {nameOf(spanOf(time ?? null))}: {count(inside)} of {some(total, 'stash', 'stashes')}

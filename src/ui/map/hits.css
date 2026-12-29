@@ -16,13 +16,26 @@
 }
 @container app (width < 700px) {
   .mp-hits > .mp-bar {
-    min-height: 48px;
-    padding: 2px 8px;
+    grid-template: 44px / auto auto minmax(0, 1fr);
+    height: auto;
+    padding: 4px 8px 4px 10px;
   }
+  .mp-hits > .mp-bar > :is(.t-seg, .mp-zoom, .mp-inside) {
+    grid-area: auto;
+  }
+  /* Rarely there, and too long for the same row: `useRoom.ts` sees how high it is. */
   .mp-hits .mp-news {
-    padding: 4px 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    grid-column: 1 / -1;
   }
   .mp-hits .mp-news > .mp-count {
-    padding: 0 10px;
+    padding: 0;
+    line-height: 24px;
+  }
+  .mp-hits .mp-news > .t-btn {
+    height: 40px;
+    margin-top: 4px;
   }
 }

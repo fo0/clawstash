@@ -44,6 +44,7 @@ const PATHS = {
   map: [],
   code: ['m8 7-5 5 5 5M16 7l5 5-5 5'],
   clock: ['M12 7v5l3 2'],
+  info: ['M12 11v5M12 8h.01'],
   sort: ['M8 5v14M4 15l4 4 4-4M16 19V5M12 9l4-4 4 4'],
 } satisfies Record<string, string[]>;
 
@@ -53,6 +54,7 @@ export type IconName = keyof typeof PATHS;
 const MORE: Partial<Record<IconName, ReactNode>> = {
   search: <circle cx="11" cy="11" r="7" />,
   clock: <circle cx="12" cy="12" r="9" />,
+  info: <circle cx="12" cy="12" r="9" />,
   copy: <rect width="13" height="13" x="8" y="8" rx="2" />,
   dots: (
     <>

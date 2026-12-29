@@ -291,8 +291,18 @@ describe('a hit', () => {
     expect(document.activeElement).toBe(view('List'));
   });
 
-  it('stands in rows on the phone, below the same switch', async () => {
-    size = { width: 375, height: 640 };
+  it('is on the phone what it is elsewhere, below the same switch', async () => {
+    size = { width: 390, height: 566 };
+    await openMap();
+    expect(signs().sort()).toEqual(['m1', 'm12', 'm7']);
+    expect(view('Map').getAttribute('aria-pressed')).toBe('true');
+    field().focus();
+    fireEvent.keyDown(field(), { key: 'Enter' });
+    expect(document.activeElement!.closest('.mp-plane')).toBeTruthy();
+  });
+
+  it('stands in rows in a low window, below the same switch', async () => {
+    size = { width: 375, height: 380 };
     await openMap();
     await waitFor(() => expect(document.querySelectorAll('.mp-item')).toHaveLength(3));
     expect(view('Map').getAttribute('aria-pressed')).toBe('true');

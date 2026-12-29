@@ -137,6 +137,28 @@ describe('the engine', () => {
     expect(hooks.onChosen).toHaveBeenLastCalledWith(1);
   });
 
+  it('stays between two levels as long as fingers lie on it, and goes to the nearest one then', () => {
+    engine.hold();
+    engine.turn(-0.6, EYE);
+    run(100);
+    expect(hooks.onChosen).not.toHaveBeenCalled();
+    expect(engine.isMoving).toBe(true);
+    expect(Number(styleOf('m19').opacity)).toBeLessThan(1);
+    // The hand trembles as it leaves: that is no way back.
+    engine.turn(0.05, EYE);
+    engine.letGo();
+    expect(hooks.onChosen.mock.calls).toEqual([[1]]);
+    expect(run()).toBeLessThan(60);
+    expect(hooks.onRest).toHaveBeenLastCalledWith(1);
+    seat(1);
+    expect(styled()).toEqual([]);
+    // Fingers that did nothing choose nothing.
+    engine.hold();
+    engine.letGo();
+    expect(hooks.onChosen).toHaveBeenCalledTimes(1);
+    expect(frames).toHaveLength(0);
+  });
+
   it('runs through many levels as one move', () => {
     const last = SPANS.length - 1;
     const seen: number[] = [];
@@ -239,6 +261,31 @@ describe('the engine', () => {
     now += 1000;
     engine.turn(-0.4, EYE);
     expect(hooks.onChosen).toHaveBeenCalledTimes(1);
+  });
+
+  it('adds up what fingers do however slowly, without motion too', () => {
+    still = true;
+    engine.hold();
+    const move = (turns: number) => {
+      engine.turn(turns, EYE);
+      now += 1000;
+    };
+    move(-0.6);
+    expect(hooks.onChosen).not.toHaveBeenCalled();
+    move(-0.6);
+    expect(hooks.onChosen.mock.calls).toEqual([[1]]);
+    // React draws it and says so: that takes nothing from the way of the fingers.
+    engine.goTo(1, EYE);
+    seat(1);
+    move(-0.6);
+    expect(hooks.onChosen).toHaveBeenCalledTimes(1);
+    move(-0.3);
+    expect(hooks.onChosen).toHaveBeenLastCalledWith(2);
+    engine.goTo(2, EYE);
+    seat(2);
+    engine.letGo();
+    expect(hooks.onChosen).toHaveBeenLastCalledWith(2);
+    expect([frames.length, styled()]).toEqual([0, []]);
   });
 
   it('rests at a whole level when a small turn is all there was and the picture is drawn anew', () => {

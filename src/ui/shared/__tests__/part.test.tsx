@@ -73,3 +73,12 @@ it('loads ahead whatever is a part, also those that come to light with one', asy
   expect(broken).toHaveBeenCalled();
   expect(inner).toHaveBeenCalledOnce();
 });
+
+it('loads no further part once the app is gone', async () => {
+  const end = new AbortController();
+  const last = vi.fn(async () => Hello);
+  part(async () => end.abort());
+  part(last);
+  await loadParts(end.signal);
+  expect(last).not.toHaveBeenCalled();
+});

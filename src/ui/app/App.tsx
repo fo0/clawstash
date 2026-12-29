@@ -52,8 +52,12 @@ function Shell() {
   const shown = useShown();
   useEffect(() => {
     if (!shown) return;
-    const timer = setTimeout(() => void loadParts(), 1000);
-    return () => clearTimeout(timer);
+    const end = new AbortController();
+    const timer = setTimeout(() => void loadParts(end.signal), 1000);
+    return () => {
+      clearTimeout(timer);
+      end.abort();
+    };
   }, [shown]);
   return (
     <>

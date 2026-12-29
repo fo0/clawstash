@@ -79,6 +79,10 @@ export class Engine {
   private frame = 0;
   private last: number | null = null;
   private turnedAt: number | null = null;
+  /** Fingers are on the map. */
+  private isHeld = false;
+  /** Parts of a turn that they have not made whole yet, where there is no motion to show them. */
+  private due = 0;
   /** 1 to a shorter time, -1 to a longer one. */
   private way = 1;
 
@@ -105,10 +109,15 @@ export class Engine {
 
   /** The wheel: `turns` above 0 lead to a longer time. */
   turn(turns: number, eye: Eye): void {
+    if (this.isHeld && this.hooks.isStill()) {
+      this.due += turns;
+      turns = Math.trunc(this.due);
+      this.due -= turns;
+    }
     if (!this.score || turns === 0) return;
     const now = this.clock.now();
     // Without motion no frame says that the last turn is over: what it had left is no part of this one.
-    if (this.turnedAt !== null && now - this.turnedAt > QUIET_MS) this.aim = Math.round(this.aim);
+    if (this.isOver(now)) this.aim = Math.round(this.aim);
     this.turnedAt = now;
     this.way = turns > 0 ? -1 : 1;
     if (!this.isMoving) this.eye = eye;
@@ -119,6 +128,18 @@ export class Engine {
       const near = Math.round(level);
       if (near !== this.base) this.hooks.onChosen(near);
     } else this.wake();
+  }
+
+  /** Two fingers lie on the map: however still they are, it stays between two levels. */
+  hold(): void {
+    this.isHeld = true;
+    this.due = 0;
+  }
+
+  /** They are gone, and no other turn will come: to the level that is nearest, at once. */
+  letGo(): void {
+    this.isHeld = false;
+    if (this.turnedAt !== null) this.choose(Math.round(this.aim));
   }
 
   /** A button, a key, the menu: straight to a level. */
@@ -138,6 +159,10 @@ export class Engine {
     this.frame = 0;
   }
 
+  private isOver(now: number): boolean {
+    return !this.isHeld && this.turnedAt !== null && now - this.turnedAt > QUIET_MS;
+  }
+
   private aimAt(aim: number): void {
     const by = aim - this.aim;
     this.aim = aim;
@@ -147,12 +172,15 @@ export class Engine {
   }
 
   /** The wheel rests: on to a whole level, in the direction of the hand if it went some way. */
-  private choose(): void {
+  private aimed(): number {
     const { aim, way } = this;
+    const back = way > 0 ? Math.floor(aim) : Math.ceil(aim);
+    return Math.abs(aim - back) < ON_FROM ? back : back + way;
+  }
+
+  private choose(level: number): void {
     this.turnedAt = null;
     this.beyond = 0;
-    const back = way > 0 ? Math.floor(aim) : Math.ceil(aim);
-    const level = Math.abs(aim - back) < ON_FROM ? back : back + way;
     this.aim = Math.max(0, Math.min(LAST, level));
     this.hooks.onChosen(this.aim);
   }
@@ -179,7 +207,7 @@ export class Engine {
     const seconds =
       this.last === null ? FRAME_S : Math.min(LONGEST_S, Math.max(0, now - this.last) / 1000);
     this.last = now;
-    if (this.turnedAt !== null && this.clock.now() - this.turnedAt > QUIET_MS) this.choose();
+    if (this.isOver(this.clock.now())) this.choose(this.aimed());
 
     const from = seat.at;
     const pull = this.pull();

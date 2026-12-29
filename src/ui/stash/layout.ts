@@ -31,6 +31,8 @@ const SLOW_MS = 200;
 const FEW = 400;
 /** Free space left and right of the text inside the window, for marks that stick out. */
 export const EDGE = 20;
+/** The same below it: the window ends there, and the pointer there asks for the band (`useAway.ts`). */
+export const BELOW = 16;
 /** How wide a sheet wants to be beside others; alone it takes the whole page. */
 const SHEET: Record<PartKind, number> = { flow: 0, html: 760, draw: 560, long: Infinity };
 
@@ -180,7 +182,7 @@ export function layOut(view: HTMLElement): Book {
   clear(view);
   view.dataset.mode = 'pages';
   const width = view.clientWidth - 2 * EDGE;
-  const height = view.clientHeight;
+  const height = view.clientHeight - BELOW;
   let need = Math.max(tableNeed(view), codeNeed(view, width));
   let columns = columnsFor(width, need);
   const began = performance.now();

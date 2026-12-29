@@ -20,7 +20,7 @@ AI agents lose context between sessions. ClawStash gives them a persistent memor
 
 For people who want a quick look. Light and dark, on a phone too, and it loads nothing from other hosts itself.
 
-- **Map** — up to 20 main stashes with what belongs to them, how they stand and what changed; zoom through time with the wheel or `+` / `-`, from everything to the last day
+- **Map** — up to 20 main stashes with what belongs to them, how they stand and what changed; zoom through time with the wheel, two fingers or `+` / `-`, from everything to the last day
 - **Table** — all stashes, to filter, sort and change several at once
 - **Search** — the answer first, then the hits with the place in the text beside them (`/` or `Ctrl+K`), or all of them on the map
 - **Stash** — its files in a list beside the text, one file at a time or all in two columns, source, changes, versions with restore, details

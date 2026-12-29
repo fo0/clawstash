@@ -9,7 +9,7 @@ import { Icon } from '../shared/icons';
 import { AccessPanel } from './AccessPanel';
 import { Facts } from './DetailsFacts';
 import { About } from './DetailsRead';
-import { Maximize } from './frame';
+import { InRow } from './frame';
 import { useDetailsForm } from './useDetailsForm';
 import type { TabProps } from './useStash';
 import './details.css';
@@ -44,6 +44,11 @@ export function DetailsTab({ stash, context }: TabProps) {
   }, [editing]);
 
   if (!form) {
+    const edit = (
+      <button ref={button} type="button" className="t-btn" onClick={begin}>
+        <Icon name="pen" /> Edit details
+      </button>
+    );
     return (
       <div className="sp-page">
         <div className="sd-details t-scroll" data-scroll="details-read">
@@ -53,14 +58,13 @@ export function DetailsTab({ stash, context }: TabProps) {
             <AccessPanel id={stash.id} />
           </div>
         </div>
-        <footer className="sp-foot">
-          <span className="t-acts t-end">
-            <button ref={button} type="button" className="t-btn" onClick={begin}>
-              <Icon name="pen" /> Edit details
-            </button>
-            {!phone && <Maximize />}
-          </span>
-        </footer>
+        {phone ? (
+          <footer className="sp-foot">
+            <span className="t-acts t-end">{edit}</span>
+          </footer>
+        ) : (
+          <InRow>{edit}</InRow>
+        )}
       </div>
     );
   }
@@ -119,7 +123,6 @@ export function DetailsTab({ stash, context }: TabProps) {
           >
             {busy ? 'Saving…' : version ? `Save v${version}` : 'Save'}
           </button>
-          {!phone && <Maximize />}
         </span>
       </footer>
     </div>

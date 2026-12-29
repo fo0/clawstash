@@ -1,0 +1,244 @@
+/* The row above the map: what changed, the time, how many stashes are in it, the
+   switch to the table. That of a search: hits.css. */
+.mp-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+}
+.mp-count {
+  color: var(--t-muted);
+  font-size: 14px;
+  white-space: nowrap;
+}
+a.mp-count:hover {
+  color: var(--t-text);
+}
+/* Beside the time; it gives way first. */
+.mp-inside {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mp-inside b {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.mp-news {
+  display: contents;
+}
+.mp-count b {
+  margin-right: 3px;
+  color: var(--t-text);
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+/* One width for every time: nothing beside it moves while it runs. */
+.mp-zoom {
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+.mp-zoom > .t-ib[aria-disabled='true'] {
+  background: none;
+  color: var(--t-line);
+}
+.mp-span {
+  width: 74px;
+  height: 30px;
+  border-radius: var(--t-r);
+  font-size: 13.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+}
+.mp-span:is(:hover, [aria-expanded='true']) {
+  background: var(--t-raise3);
+}
+.mp-reasons {
+  flex: 1;
+  display: -webkit-box;
+  min-width: 0;
+  max-height: 34px;
+  margin: 0 20px 0 12px;
+  overflow: hidden;
+  color: var(--t-muted);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 17px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.mp-reasons > span {
+  margin-right: 14px;
+}
+.mp-reasons b {
+  color: var(--t-text);
+}
+.mp-reasons > span > span {
+  white-space: nowrap;
+}
+
+/* Little room beside the controls. What does not fit goes as a whole, to a line that
+   is not seen: a number is never cut. */
+@container app (width < 1000px) {
+  .mp-bar {
+    position: relative;
+  }
+  .mp-inside {
+    height: 27px;
+    line-height: 27px;
+    white-space: normal;
+  }
+  .mp-of {
+    white-space: nowrap;
+  }
+  /* Over the row, not in it: whoever points at the map uses nothing up here. */
+  .mp-reasons {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    max-height: none;
+    margin: 0;
+    padding: 3px 16px;
+    background: var(--t-ground);
+    pointer-events: none;
+  }
+}
+
+/* One row for a finger, so that the signs keep their places when all is seen: what
+   changed stands above how many there are, and its link is as high as both. */
+@container app (width < 700px) {
+  .mp-bar {
+    display: grid;
+    grid-template: 20px 20px / auto minmax(0, 1fr) auto auto;
+    align-content: center;
+    align-items: center;
+    gap: 0;
+    height: 52px;
+    padding: 0 6px 0 0;
+  }
+  .mp-zoom {
+    grid-area: 1 / 1 / 3 / 2;
+  }
+  .mp-zoom > .t-ib {
+    width: 40px;
+  }
+  .mp-span {
+    width: 62px;
+    height: 44px;
+    font-size: 13px;
+  }
+  .mp-inside {
+    grid-area: 1 / 2 / 3 / 3;
+    padding-left: 4px;
+  }
+  .mp-news ~ .mp-inside {
+    grid-area: 2 / 2;
+    pointer-events: none;
+  }
+  .mp-news > a.mp-count {
+    grid-area: 1 / 2 / 3 / 3;
+    min-width: 0;
+    height: 44px;
+    padding: 2px 0 0 4px;
+  }
+  .mp-news > a.mp-count,
+  .mp-news ~ .mp-inside {
+    font-size: 13px;
+    line-height: 20px;
+  }
+  .mp-news > a > .mp-fit,
+  .mp-news ~ .mp-inside {
+    height: 20px;
+  }
+  .mp-news > a > .mp-fit {
+    display: block;
+    overflow: hidden;
+    white-space: normal;
+  }
+  .mp-news > a.mp-count b,
+  .mp-news ~ .mp-inside b {
+    margin-right: 2px;
+    font-size: 15px;
+    letter-spacing: -0.02em;
+  }
+  /* No room to see it, still read out. */
+  .mp-inside > span > span:not(.mp-of),
+  .mp-since {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .mp-news > .t-btn {
+    grid-area: 1 / 3 / 3 / 4;
+    height: 44px;
+    padding: 0 6px;
+  }
+  .mp-bar > .t-seg.t-small {
+    grid-area: 1 / 4 / 3 / 5;
+    height: 44px;
+  }
+  .mp-bar > .t-seg > .t-seg-b {
+    padding: 0 8px;
+    font-size: 13.5px;
+  }
+  .mp-reasons {
+    padding: 9px 10px;
+  }
+}
+@container app (width < 380px) {
+  .mp-bar > .t-seg > .t-seg-b {
+    min-width: 40px;
+    padding: 0 5px;
+    font-size: 13px;
+  }
+  .mp-news > .t-btn {
+    padding: 0 3px;
+  }
+}
+/* The smallest phones: the room is for the numbers, up to 9,999. */
+@container app (width < 340px) {
+  .mp-span {
+    width: 56px;
+    font-size: 12.5px;
+  }
+  .mp-news ~ .mp-inside b {
+    min-width: 0 !important;
+    font-size: 14px;
+    font-variant-numeric: normal;
+  }
+}
+/* A folded phone: what changed gets a line of its own (`useRoom.ts` sees it). There is no
+   room for all in one, so here alone the signs move when all is seen. */
+@container app (width < 320px) {
+  .mp-bar {
+    grid-template-rows: 44px auto;
+    height: auto;
+    padding-block: 4px;
+  }
+  .mp-bar > :is(.mp-zoom, .mp-inside, .t-seg.t-small) {
+    grid-row: 1;
+  }
+  .mp-news {
+    display: flex;
+    grid-area: 2 / 1 / 3 / 5;
+    padding-left: 6px;
+  }
+  .mp-news > a.mp-count,
+  .mp-news > .t-btn {
+    height: 40px;
+  }
+  .mp-news > a.mp-count {
+    padding-top: 10px;
+  }
+  .mp-inside b {
+    min-width: 0 !important;
+    font-size: 14px;
+    font-variant-numeric: normal;
+  }
+}

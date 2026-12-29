@@ -119,7 +119,7 @@
   scrollbar-color: var(--t-line) transparent;
 }
 .sp-view :is([data-part='html'], [data-part='long']) > .sp-file {
-  padding-bottom: 32px;
+  padding-bottom: calc(32px + var(--sp-cover, 0px));
 }
 /* There is more below. No mask: it would cut a drawing in full screen. */
 .sp-view[data-mode='roll']::after,
@@ -134,6 +134,10 @@
   background: linear-gradient(transparent, var(--t-raise));
   pointer-events: none;
 }
+/* It would lie over the last lines of a report. */
+.sp-view[data-fit='edge']::after {
+  background: none;
+}
 .sp-view[data-mode='pages'] [data-part='draw'] {
   --in-draw-h: calc(var(--sp-h) - var(--sp-head, 0px) - 8px);
 }
@@ -142,7 +146,7 @@
   min-height: var(--in-room);
 }
 .sp-view[data-mode='pages'] [data-part='html'] {
-  --in-room: calc(var(--sp-h) - var(--sp-head, 0px) - 32px);
+  --in-room: calc(var(--sp-h) - var(--sp-cover, 0px) - var(--sp-head, 0px) - 32px);
 }
 
 .sp-view[data-mode='pages'] [data-part='long'] .in-md {
@@ -226,39 +230,7 @@
   border-radius: 0;
 }
 
-/* === Its foot: pages, sections, what is done here === */
-.sp-foot {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 8px;
-  height: 44px;
-  padding: 0 12px 0 10px;
-}
-.sp-pager {
-  display: flex;
-  flex: none;
-  align-items: center;
-}
-.sp-lack {
-  flex: none;
-  padding-left: 10px;
-  color: var(--t-muted);
-  font-size: 13px;
-}
-.sp-pager > b {
-  min-width: 46px;
-  font-size: 13.5px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-  white-space: nowrap;
-}
-.sp-where {
-  min-width: 0;
-  max-width: 420px;
-  padding: 0 10px;
-}
+/* === The menu of its contents === */
 .sp-sections {
   max-width: min(440px, calc(100vw - 16px));
 }
@@ -280,15 +252,4 @@
   padding: 6px 10px 4px;
   color: var(--t-faint);
   font-size: 12.5px;
-}
-
-@container app (width < 700px) {
-  .sp-foot {
-    height: 56px;
-    padding: 0 6px;
-    border-top: 1px solid var(--t-line2);
-  }
-  .sp-where {
-    font-size: 14.5px;
-  }
 }

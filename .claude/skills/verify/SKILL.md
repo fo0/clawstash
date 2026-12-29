@@ -46,7 +46,8 @@ page errors and requests to other hosts: all three stay empty.
 - Single keys (`n`, `e`, `a`, `/`, `?`) rest in text fields and while a menu is
   open; Esc in a text field never throws text away.
 - Look at both themes (`colorScheme: 'light'` / `'dark'` in the context) and at
-  390 px: below 700 px the map is a list and the table has rows of two lines.
+  390 px: below 1000 px the map has two columns, below 700 px the table has rows
+  of two lines.
 - Try the way back too: `page.goBack()` keeps scroll place and focus.
 - A diagram has to survive a reload: `.mermaid-placeholder svg` after
   `page.reload()` (`MEMORY.md`, #286).

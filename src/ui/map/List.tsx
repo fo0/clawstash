@@ -113,7 +113,7 @@ const bySize = (a: SignData, b: SignData) => b.size - a.size || a.cell - b.cell;
 const byChange = (a: SignData, b: SignData) => Date.parse(b.updated) - Date.parse(a.updated);
 
 /**
- * The same without a plane: on the phone, in a small window, and while the map
+ * The same without a plane: in a window too low for it, and while the map
  * is being built. What changed, the main stashes, the names of the others.
  */
 export function List({ overview, data }: { overview: Overview; data: MapData }) {

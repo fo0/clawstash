@@ -24,7 +24,7 @@ const FOOT_VALUE_GAP = 8;
 export function footOf(
   { items, more, ended }: { items: Small[]; more: number; ended: number },
   title: string,
-  { width, foot }: Frame,
+  { width, edge, foot }: Frame,
   measure: Measure,
 ): (FootItem & { x: number })[][] {
   const { type } = foot;
@@ -54,7 +54,7 @@ export function footOf(
         ...(others ? [words('more', `+${count(others)}`, 600)] : []),
         ...(ended ? [words('ended', `${count(ended)} ended`, 400)] : []),
       ],
-      width - 32,
+      width - edge * 2,
       FOOT_GAP,
     );
   };

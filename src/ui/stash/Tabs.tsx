@@ -17,19 +17,12 @@ import { Dot } from '../shared/Dot';
 import { count } from '../shared/count';
 import { Icon } from '../shared/icons';
 import { Menu, MenuItem } from '../shared/Menu';
-import { Seg } from '../shared/Seg';
 import { useSize } from '../shared/useSize';
-import { pageView, type PageView } from './useStash';
+import { Maximize, RowSlot } from './frame';
+import { Views } from './Views';
 
 /** The tabs that show one file at a time or start with one. */
 export const OF_FILES: readonly Tab[] = ['page', 'source', 'changes'];
-
-const VIEWS: { value: PageView; label: string; title: string }[] = [
-  { value: 'auto', label: 'Auto', title: 'One file, as wide as suits it' },
-  { value: 'single', label: 'Single', title: 'One file in a narrow column' },
-  { value: 'full', label: 'Full', title: 'One file over the whole width' },
-  { value: 'split', label: 'Split', title: 'All files in two columns, pages turn' },
-];
 
 interface Props {
   stash: Stash;
@@ -45,11 +38,11 @@ interface Props {
   onFile: (name: string) => void;
 }
 
-/** What there is of a stash, and right of it its files where they have no list; at the end how the page is shown. No entry in the history: Back leaves the stash. */
+/** What there is of a stash; right of it its files where they have no list, what the tab brings along, how the page is shown, and the full window. No entry in the history: Back leaves the stash. */
 export function Tabs(props: Props) {
   const { stash, context, route, shown, listed, hrefOf, onTab, onFile } = props;
   const { width } = useApp();
-  const view = pageView.use();
+  const [row, size] = useSize<HTMLElement>();
   const ties = context?.total ?? 0;
   const building = context?.ready === false;
   const several = stash.files.length > 1;
@@ -69,7 +62,7 @@ export function Tabs(props: Props) {
   );
   const changed = context?.changed;
   return (
-    <nav className="sp-tabs" aria-label="Stash">
+    <nav className="sp-tabs" aria-label="Stash" ref={row}>
       <div className="sp-tab-row t-scroll">
         {tab('page', 'Page')}
         {tab('source', 'Source')}
@@ -92,16 +85,13 @@ export function Tabs(props: Props) {
       {(width === 'phone' ? several : !listed) && OF_FILES.includes(route.tab) && (
         <Files stash={stash} shown={shown} onFile={onFile} menu={width === 'phone'} />
       )}
-      {/* The phone is always as with Auto. */}
-      {width !== 'phone' && route.tab === 'page' && (
-        <Seg
-          small
-          label="View"
-          className="sp-views"
-          value={view}
-          options={VIEWS}
-          onChange={pageView.set}
-        />
+      {/* The phone is always as with Auto, and has a foot (`Foot.tsx`). */}
+      {width !== 'phone' && (
+        <>
+          <RowSlot />
+          {route.tab === 'page' && <Views room={size?.width} />}
+          <Maximize />
+        </>
       )}
     </nav>
   );
@@ -167,19 +157,22 @@ function Files({ stash, shown, onFile, menu }: FilesProps) {
         </Menu>
       ) : (
         <div className="sp-chips">
-          {files.map(({ filename }) => (
-            <button
-              key={filename}
-              type="button"
-              className={shown.includes(filename) ? 'sp-chip on' : 'sp-chip'}
-              aria-current={filename === front || undefined}
-              title={filename}
-              dir="auto"
-              onClick={() => onFile(filename)}
-            >
-              {filename}
-            </button>
-          ))}
+          {files.map((file) => {
+            const { filename } = file;
+            return (
+              <button
+                key={filename}
+                type="button"
+                className={shown.includes(filename) ? 'sp-chip on' : 'sp-chip'}
+                aria-current={filename === front || undefined}
+                title={`${filename}, ${formatBytes(fileDataSize(file))}`}
+                dir="auto"
+                onClick={() => onFile(filename)}
+              >
+                {filename}
+              </button>
+            );
+          })}
         </div>
       )}
     </div>
