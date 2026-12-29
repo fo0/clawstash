@@ -67,6 +67,23 @@ operator's own privileges, so it runs with full access, as before.
 
 Details: [docs/authentication.md → Token Scopes](authentication.md#token-scopes).
 
+> **Breaking change — MCP tokens need `read` / `write`.** The `mcp` scope is a transport
+> gate: it lets a token connect to `/mcp`, and nothing more. Each MCP tool is authorized
+> separately, with the same scope its REST equivalent requires — `read` to read stashes,
+> `write` for `create_stash`, `update_stash`, `archive_stash` and `delete_stash`. Until
+> now the MCP endpoint checked only `mcp`, so a token carrying just that scope could write
+> through MCP while every REST write route rejected it.
+>
+> **Who is affected:** anyone whose agent uses a token with `mcp` but without `write` (or
+> without `read`). Its calls now come back as MCP tool errors naming the missing scope.
+> **Fix:** issue a new token with `read`, `write` and `mcp` and swap it into the agent's
+> MCP config. Expect to need this: the scope combination was recommended in the README and in
+> [docs/openclaw-onboarding-prompt.md](openclaw-onboarding-prompt.md), but the
+> self-onboarding endpoint `GET /api/mcp-onboarding` and this page named
+> only `mcp` until this release — a token created by following those two must be reissued.
+> Unaffected: tokens that already carry `read`/`write`/`mcp` (or `admin`), and the local
+> **stdio** transport, which carries no token at all.
+
 ## Available Tools
 
 The cost of an answer is in tokens (o200k), measured on a store of 89 stashes; it is paid on

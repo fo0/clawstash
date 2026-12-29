@@ -16,6 +16,19 @@ npm run dev
 
 This starts the Next.js development server on port 3000 with both the frontend and API routes. Without a `.env` the app falls back to port 3000, `./data/clawstash.db` and open admin access; see [`.env.example`](.env.example) for what you can change.
 
+### Commands
+
+```bash
+npm run dev            # Next.js dev server at http://localhost:3000
+npm run format         # auto-format with Prettier (CI verifies formatting via format:check)
+npm run lint           # ESLint (correctness rules; formatting stays with Prettier)
+npx tsc --noEmit       # TypeScript type check (no npm script — CI runs this exact command)
+npm test               # vitest test suite (npm run test:watch for watch mode)
+npm run build          # production build
+npm start              # serve the production build
+npm run mcp            # MCP server (stdio transport, for local MCP client testing)
+```
+
 ## Making Changes
 
 1. Fork the repository and create a feature branch from `main`
@@ -28,6 +41,9 @@ This starts the Next.js development server on port 3000 with both the frontend a
    - `npm run lint` — ESLint (correctness rules only)
    - `npm test` — vitest test suite
    - `npm run build` — production build
+
+   Alongside it, `docs-format.yml` (Prettier on `**.md`) and GitHub's CodeQL analysis run on PRs.
+
 4. Commit with a clear, descriptive message (Conventional Commits)
 5. Open a pull request against `main`
 

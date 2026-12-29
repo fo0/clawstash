@@ -53,12 +53,14 @@ clawstash/
 │   └── project-structure.md    # This file
 ├── docs/                       # User-facing documentation (split from README)
 │   ├── api-reference.md        # REST API endpoints, examples, query parameters
+│   ├── web-gui.md              # Web GUI by screen, with screenshots
 │   ├── mcp.md                  # MCP tools, token-efficient patterns, transport options
 │   ├── deployment.md           # Docker, production, CI/CD, GHCR setup
 │   ├── authentication.md       # Admin login, API tokens, scopes, security
 │   ├── backup.md               # GitHub backup feature: setup, sync semantics, security
 │   ├── html-preview-copy.md    # Copy buttons in stored HTML reports, their browser acceptance
 │   ├── openclaw-onboarding-prompt.md  # Copy-paste onboarding prompt for OpenClaw agents
+│   ├── images/                 # Screenshots with invented example data, light and dark (README, web-gui.md)
 │   ├── ARCHITECTURE.mmd        # Mermaid source of the architecture diagram
 │   ├── ARCHITECTURE.svg        # Rendered from it (command: CLAUDE.md -> Commands)
 │   └── adr/                    # Architecture Decision Records
