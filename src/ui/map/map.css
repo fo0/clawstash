@@ -1,6 +1,6 @@
-/* The map: its colours, the row above it, lines, the names at the foot. Places and
-   sizes come from layout.ts and look.ts; what is given there is not set here.
-   Signs: sign.css, rows: list.css. */
+/* The map: its colours, lines, the names at the foot. Places and sizes come from
+   layout.ts and look.ts; what is given there is not set here. The row above it:
+   bar.css, signs: sign.css, rows: list.css. */
 .mp-root {
   /* A sign at rest, one that belongs to the chosen one, one that does not. */
   --mp-sign: color-mix(in srgb, var(--t-raise2) 30%, var(--t-raise));
@@ -39,96 +39,13 @@
   }
 }
 
-/* === The row above === */
-.mp-bar {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 40px;
-  padding: 0 16px;
-}
-.mp-count {
-  color: var(--t-muted);
-  font-size: 14px;
-  white-space: nowrap;
-}
-a.mp-count:hover {
-  color: var(--t-text);
-}
-/* Beside the time; it gives way first. */
-.mp-inside {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.mp-inside b {
-  display: inline-block;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-.mp-news {
-  display: contents;
-}
-.mp-count b {
-  margin-right: 3px;
-  color: var(--t-text);
-  font-size: 19px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-}
-/* One width for every time: nothing beside it moves while it runs. */
-.mp-zoom {
-  flex: none;
-  display: flex;
-  align-items: center;
-}
-.mp-zoom > .t-ib[aria-disabled='true'] {
-  background: none;
-  color: var(--t-line);
-}
-.mp-span {
-  width: 74px;
-  height: 30px;
-  border-radius: var(--t-r);
-  font-size: 13.5px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-  white-space: nowrap;
-}
-.mp-span:is(:hover, [aria-expanded='true']) {
-  background: var(--t-raise3);
-}
-.mp-reasons {
-  flex: 1;
-  display: -webkit-box;
-  min-width: 0;
-  max-height: 34px;
-  margin: 0 20px 0 12px;
-  overflow: hidden;
-  color: var(--t-muted);
-  font-size: 12.5px;
-  font-weight: 500;
-  line-height: 17px;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-.mp-reasons > span {
-  margin-right: 14px;
-}
-.mp-reasons b {
-  color: var(--t-text);
-}
-.mp-reasons > span > span {
-  white-space: nowrap;
-}
-
 /* === The plane === */
+/* Two fingers are the zoom of the map, not of the page (`usePinch.ts`). */
 .mp-plane {
   position: relative;
   flex: none;
   overflow: hidden;
+  touch-action: pan-x pan-y;
 }
 /* What belongs to other times waits where it will come up (`zoom/cast.ts`):
    laid out, unseen, out of reach. */
@@ -248,6 +165,15 @@ a.mp-own:not(.hot, .on):hover {
   box-shadow:
     -5px 0 0 var(--t-ink),
     5px 0 0 var(--t-ink);
+}
+
+/* On the phone the foot is one line; a finger may take the whole height of it. */
+@container app (width < 700px) {
+  a.mp-own::after {
+    content: '';
+    position: absolute;
+    inset: -8px -7px -7px;
+  }
 }
 
 /* Nothing in the time: over the plane, for the wheel too. */

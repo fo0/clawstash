@@ -18,6 +18,7 @@ export const PREFIXES: Record<string, string> = {
   'content/tables.css': 'in',
   'content/kept.css': 'in',
   'map/map.css': 'mp',
+  'map/bar.css': 'mp',
   'map/list.css': 'mp',
   'map/sign.css': 'mp',
   'map/hits.css': 'mp',

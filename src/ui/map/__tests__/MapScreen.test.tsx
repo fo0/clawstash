@@ -273,9 +273,55 @@ describe('without a map', () => {
   });
 });
 
-describe('the list of the phone', () => {
+describe('the map on the phone', () => {
   beforeEach(() => {
-    size = { width: 375, height: 640 };
+    size = { width: 390, height: 616 };
+  });
+
+  it('has the same signs, all of them in the window, below one row', async () => {
+    await open();
+    expect(document.querySelectorAll('.mp-sign')).toHaveLength(20);
+    expect(document.querySelectorAll('.mp-path').length).toBeGreaterThan(0);
+    expect(document.querySelector('.mp-list')).toBeNull();
+    const sides = new Set<string>();
+    for (const { style } of document.querySelectorAll<HTMLElement>('.mp-sign')) {
+      const [left, top, width, height] = [style.left, style.top, style.width, style.height].map(
+        parseFloat,
+      ) as [number, number, number, number];
+      expect(left).toBeGreaterThanOrEqual(10);
+      expect(left + width).toBeLessThanOrEqual(380);
+      expect(top).toBeGreaterThanOrEqual(0);
+      expect(top + height).toBeLessThan(564);
+      sides.add(left === 10 ? 'left' : left + width === 380 ? 'right' : 'between');
+    }
+    expect([...sides].sort()).toEqual(['left', 'right']);
+    expect(document.querySelector<HTMLElement>('.mp-plane')!.style.height).toBe('564px');
+  });
+
+  it('gets what the row above leaves, however high that is', async () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains('mp-bar') ? 92 : 0;
+    });
+    await open();
+    expect(document.querySelector<HTMLElement>('.mp-plane')!.style.height).toBe('524px');
+  });
+
+  it('opens a stash with one tap', async () => {
+    await open();
+    point(sign('m2'), 'touch');
+    fireEvent.click(link('Network in the cellar'));
+    await heading('A stash');
+    expect(url()).toBe('/stash/m2');
+    act(() => history.back());
+    await waitFor(() => expect(document.querySelectorAll('.mp-sign')).toHaveLength(20));
+  });
+});
+
+describe('the list of a low window', () => {
+  beforeEach(() => {
+    size = { width: 375, height: 380 };
   });
 
   it('has the changes first, then the main stashes, then the names of the others', async () => {

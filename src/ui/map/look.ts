@@ -43,7 +43,6 @@ const VALUE_GAP = 12;
 const PART_GAP = 5;
 /** Between two names on a sign, as in map.css. */
 const LEAF_GAP = 11;
-const NAME_LINES = 2;
 const VALUE_ROWS = 3;
 /** From this size on there is room for the values and the state. */
 const BOTH_FROM = 1.05;
@@ -159,7 +158,7 @@ function namesOf(
   measure: Measure,
 ): Names[] {
   const { leaves, more, moreChanged, ended } = sign;
-  const { small } = frame;
+  const { small, isClose } = frame;
   const none: Names = { rows: [], beside: 0, loss: 0 };
   if (leaves.length + more + ended === 0) return [none];
   const item = (key: string, text: string, stash?: Small, hot = !!stash?.change): LeafItem => {
@@ -186,7 +185,9 @@ function namesOf(
     ];
   };
   const found: Names[] = [];
-  for (const most of [2, 1]) {
+  // How it stands comes first where there is no room for both: the names are a number then.
+  const isNumber = isClose && !!(sign.state || sign.change);
+  for (const most of isNumber ? [] : [2, 1]) {
     for (let shown = leaves.length; shown > 0; shown--) {
       const rows = flow(make(shown), room, LEAF_GAP);
       if (rows.length > most) continue;
@@ -205,7 +206,8 @@ function namesOf(
   } else if (leaves.length === 0) {
     found.push({ rows: [row], beside: 0, loss: 0.1 });
   }
-  if (hidden) for (const it of found) if (it.rows[0]![0]!.key === 'more') it.loss += 1.2;
+  if (hidden && !isNumber)
+    for (const it of found) if (it.rows[0]![0]!.key === 'more') it.loss += 1.2;
   return [...found, { ...none, loss: leaves.length ? 2 : 0.5 }];
 }
 
@@ -219,7 +221,7 @@ export function lookOf(
   const { body, small, pad, scale, most } = frame;
   const lettering = frame.names[sign.size];
   const room = most.w - pad.x * 2;
-  const name = balance(sign.sign, lettering, room, NAME_LINES, measure);
+  const name = balance(sign.sign, lettering, room, lettering.most, measure);
   const nameWidth = widest(name.lines, lettering, measure);
   const nameHeight = name.lines.length * lettering.line;
   const nameEnd = measure(name.lines.at(-1) ?? '', lettering);

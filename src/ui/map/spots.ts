@@ -1,4 +1,4 @@
-import { EDGE, FOOT_LINE, type Box, type Point } from './layout';
+import { FOOT_LINE, type Box, type Point } from './layout';
 import type { Plan } from './plan';
 
 /** Where the arrow keys lead. Pure. */
@@ -31,7 +31,7 @@ export function spotsOf({ frame, signs, foot }: Plan): Spot[] {
     const place = { row, y: frame.foot.y + FOOT_TOP + row * FOOT_LINE, h: FOOT_LINE };
     return items
       .filter(({ key }) => key !== 'title')
-      .map(({ key, x, width }): Spot => ({ ...place, key, x: EDGE + x, w: width }));
+      .map(({ key, x, width }): Spot => ({ ...place, key, x: frame.edge + x, w: width }));
   });
   return [...signs.map(({ sign, box }) => ({ key: sign.id, ...box })), ...names, ...below];
 }

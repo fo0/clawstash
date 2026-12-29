@@ -1,4 +1,4 @@
-import { EDGE, hits, within, type Box, type Frame, type Path } from './layout';
+import { hits, within, type Box, type Frame, type Path } from './layout';
 import { bold, type Look } from './look';
 import type { Group } from './why';
 import { widest, wrap, type Measure, type Type } from './words';
@@ -113,7 +113,11 @@ export function plateFor(
     const { w, h, lines } = plate;
     const xs = [from.x, from.x + from.w - w, from.x + from.w + 5, from.x - w - 5];
     const ys = [from.y + from.h + 4, from.y - h - 4, from.y, from.y + from.h - h, 1];
-    xs.push(EDGE, frame.width - EDGE - w, ...near.flatMap((it) => [it.x + it.w + 5, it.x - w - 5]));
+    xs.push(
+      frame.edge,
+      frame.width - frame.edge - w,
+      ...near.flatMap((it) => [it.x + it.w + 5, it.x - w - 5]),
+    );
     ys.push(bottom - h - 3, ...near.flatMap((it) => [it.y + it.h + 4, it.y - h - 4]));
     for (const x of xs) {
       if (x < 8 || x + w > frame.width - 8) continue;

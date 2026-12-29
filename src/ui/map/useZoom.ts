@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
 import type { Frame } from './layout';
 import { levelOf, SPANS } from './span';
+import { usePinch } from './usePinch';
 import type { Rest } from './useRest';
 import { useWheel } from './useWheel';
 import { useMapView } from './view';
@@ -31,7 +32,7 @@ interface Options {
   onRest: (level: number) => void;
 }
 
-/** The engine for a plane: the wheel and the setting move it, React draws where it rests. */
+/** The engine for a plane: the wheel, two fingers and the setting move it, React draws where it rests. */
 export function useZoom({ plane, frame, score, level, span, rest, onStart, onRest }: Options) {
   const latest = useRef({ onStart, onRest });
   useLayoutEffect(() => {
@@ -68,10 +69,16 @@ export function useZoom({ plane, frame, score, level, span, rest, onStart, onRes
   }, [engine, span]);
   useLayoutEffect(() => () => engine.stop(), [engine]);
 
-  useWheel(plane, (turns, { clientX, clientY }) => {
+  const turn = (turns: number, { clientX, clientY }: Pick<Touch, 'clientX' | 'clientY'>) => {
     rest.see({ clientX, clientY });
     // Read once for each push: around another point in the middle of it the picture would jump.
     const box = engine.isMoving ? undefined : plane.current?.getBoundingClientRect();
     engine.turn(turns, { x: clientX - (box?.left ?? 0), y: clientY - (box?.top ?? 0) });
+  };
+  useWheel(plane, turn);
+  usePinch(plane, {
+    onTurn: turn,
+    onHold: () => engine.hold(),
+    onLetGo: () => engine.letGo(),
   });
 }

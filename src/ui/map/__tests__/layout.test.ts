@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boxOf, COLUMNS, EDGE, frameOf, hits, pathsOf, within, type Box } from '../layout';
+import { boxOf, COLUMNS, frameOf, hits, pathsOf, within, type Box } from '../layout';
 import { nextSpot, type Direction, type Spot } from '../spots';
 
 const SIZES = [
@@ -10,25 +10,84 @@ const SIZES = [
   [2560, 1340],
   [3840, 2000],
 ];
+/** What is left of a phone, small and large, a tablet held upright and half a window. */
+const TALL = [
+  [320, 468],
+  [360, 460],
+  [375, 453],
+  [360, 540],
+  [390, 564],
+  [412, 680],
+  [768, 932],
+  [820, 1088],
+  [999, 700],
+];
+/** A phone held sideways. */
+const LOW = [
+  [667, 231],
+  [740, 268],
+  [844, 248],
+];
 const CELLS = Array.from({ length: 20 }, (_, cell) => cell);
 
 describe('places on the map', () => {
-  it('has no plane where five columns or four rows find no room', () => {
-    expect(frameOf(999, 800)).toBeNull();
+  it('has two columns where five find no room, and no plane where it is too low for both', () => {
+    expect(frameOf(1000, 500)!.columns).toBe(COLUMNS);
+    for (const [width, height] of TALL) expect(frameOf(width!, height!)!.columns).toBe(2);
+    for (const [width, height] of LOW) expect(frameOf(width!, height!)!.columns).toBe(COLUMNS);
     expect(frameOf(1400, 280)).toBeNull();
-    expect(frameOf(1000, 500)).not.toBeNull();
+    expect(frameOf(375, 350)).toBeNull();
+    expect(frameOf(844, 200)).toBeNull();
   });
 
-  it.each(SIZES)('keeps the largest signs apart and on the plane at %i x %i', (width, height) => {
-    const frame = frameOf(width, height)!;
-    const boxes = CELLS.map((cell) => boxOf(frame, cell, frame.most.w, frame.most.h));
-    boxes.forEach((box, cell) => {
-      expect(box.x).toBeGreaterThanOrEqual(EDGE);
-      expect(box.x + box.w).toBeLessThanOrEqual(width - EDGE);
-      expect(box.y).toBeGreaterThanOrEqual(0);
-      expect(box.y + box.h).toBeLessThanOrEqual(frame.plane);
-      for (const other of boxes.slice(cell + 1)) expect(hits(box, other, 8)).toBe(false);
+  it('is the same as ever on a wide window', () => {
+    const { step, lane, most, scale, names, body, small, pad, foot } = frameOf(1440, 656)!;
+    expect({ lane, most, pad, foot: [foot.y, foot.h, foot.rows] }).toEqual({
+      ...{ lane: 44.64, most: { w: 245, h: 104 }, pad: { x: 10, y: 7 } },
+      foot: [561, 95, 4],
     });
+    expect([step, scale].map((it) => it.toFixed(3))).toEqual(['123.333', '0.856']);
+    expect([body.line, small.line, names[1].size, names[1].most]).toEqual([18, 17, 15.5, 2]);
+  });
+
+  it.each([...SIZES, ...TALL, ...LOW])(
+    'keeps the largest signs apart and on the plane at %i x %i',
+    (width, height) => {
+      const frame = frameOf(width, height)!;
+      const boxes = CELLS.map((cell) => boxOf(frame, cell, frame.most.w, frame.most.h));
+      const air = width < 1000 ? 4 : 8;
+      boxes.forEach((box, cell) => {
+        expect(box.x).toBeGreaterThanOrEqual(frame.edge);
+        expect(box.x + box.w).toBeLessThanOrEqual(width - frame.edge);
+        expect(box.y).toBeGreaterThanOrEqual(0);
+        expect(box.y + box.h).toBeLessThanOrEqual(frame.plane);
+        for (const other of boxes.slice(cell + 1)) expect(hits(box, other, air)).toBe(false);
+      });
+    },
+  );
+
+  it.each([...TALL, ...LOW])('never has letters too small to read at %i x %i', (width, height) => {
+    const { names, body, small, foot } = frameOf(width, height)!;
+    for (const { size } of Object.values(names)) expect(size).toBeGreaterThanOrEqual(14.5);
+    for (const { size } of [body, small, foot.type]) expect(size).toBeGreaterThanOrEqual(12);
+  });
+
+  it('makes a band of two by two signs of each column on a narrow window', () => {
+    const frame = frameOf(390, 564)!;
+    const at = (cell: number) => {
+      const { x, y } = boxOf(frame, cell, 100, 30);
+      return [x === frame.edge ? 'left' : x + 100 === 390 - frame.edge ? 'right' : x, y];
+    };
+    const line = (n: number) => Math.round((n + 0.5) * frame.step - 15);
+    // The first column from top to bottom, then the first sign of the second one.
+    expect([0, 5, 10, 15, 1].map(at)).toEqual([
+      ['left', line(0)],
+      ['right', line(0)],
+      ['left', line(1)],
+      ['right', line(1)],
+      ['left', line(2)],
+    ]);
+    expect(at(19)).toEqual(['right', line(9)]);
   });
 
   it('gives a sign its middle by the cell, whatever its size; the outer ones their edge', () => {

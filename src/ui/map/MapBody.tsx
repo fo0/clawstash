@@ -3,23 +3,27 @@ import { Screen } from '../app/Screen';
 import { useKeys } from '../app/useKeys';
 import { NoPart } from '../shared/NoPart';
 import { part } from '../shared/part';
-import { useSize } from '../shared/useSize';
-import { BAR, frameOf, LEAST_WIDTH } from './layout';
+import { barOf, frameOf } from './layout';
 import { Lost } from './Lost';
 import { zoom } from './span';
 import type { Shown } from './useKept';
 import { useMeasure } from './useMeasure';
+import { useRoom } from './useRoom';
 import { useMapView } from './view';
 import './map.css';
+import './bar.css';
 import './sign.css';
 import './list.css';
 import './hits.css';
 
-/** The phone needs no plane and a large window no list. */
+/** The list is for a window too low for the plane, and for a map still being built. */
 const plane = part(() => import('./Plane'));
 const list = part(() => import('./List'));
-// Beside the answer, not after it; `frameOf` decides which one is used.
-(window.innerWidth < LEAST_WIDTH ? list : plane).soon();
+/** The bar of the app, which is about as high on every window. */
+const TOP = 52;
+// Beside the answer, not after it.
+const { innerWidth, innerHeight } = window;
+(frameOf(innerWidth, innerHeight - TOP - barOf(innerWidth)) ? plane : list).soon();
 
 interface Props {
   title: string;
@@ -43,10 +47,10 @@ export function MapBody(props: Props) {
   const { title, className, byLevel, here, isComing, error, reload, isNone, none, waiting } = props;
   const { time, Bar } = useMapView();
   const span = time.use();
-  const [ref, size] = useSize<HTMLDivElement>();
+  const [ref, size] = useRoom();
   const measure = useMeasure();
   const { width = 0, height = 0 } = size ?? {};
-  const frame = useMemo(() => frameOf(width, height - BAR), [width, height]);
+  const frame = useMemo(() => frameOf(width, height), [width, height]);
 
   const { overview, data } = here ?? {};
   const flat = !!size && !isNone && (!frame || overview?.ready === false);

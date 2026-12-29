@@ -12,6 +12,15 @@ const SIZES = [
   [1440, 656],
   [1920, 828],
   [2560, 1340],
+  // Phones, a tablet, a phone held sideways.
+  [320, 468],
+  [375, 453],
+  [360, 540],
+  [390, 564],
+  [412, 680],
+  [768, 932],
+  [667, 231],
+  [844, 248],
 ];
 const LONG = 'Deployment/of-the-North-Region with a very long name that goes on and on';
 const WORD = 'Unbreakable'.repeat(8);
@@ -78,11 +87,17 @@ describe.each(STORES)('the picture of %s', (_, store) => {
       }
     }
     expect(foot.length).toBeLessThanOrEqual(frame.foot.rows);
-    for (const { x, width } of foot.flat()) expect(16 + x + width).toBeLessThanOrEqual(w! - 16);
+    for (const { x, width } of foot.flat()) {
+      expect(frame.edge + x + width).toBeLessThanOrEqual(w! - frame.edge);
+    }
   });
 
-  it('is reached as a whole by the arrow keys', () => {
-    const { keys, ...rest } = plan(store);
+  it.each([
+    [1440, 656],
+    [390, 564],
+    [844, 248],
+  ])('is reached as a whole by the arrow keys at %i x %i', (...size) => {
+    const { keys, ...rest } = plan(store, size);
     const spots = spotsOf({ keys, ...rest });
     expect(spots.map(({ key }) => key)).toEqual(keys);
     const seen = new Set([keys[0]!]);
@@ -94,6 +109,22 @@ describe.each(STORES)('the picture of %s', (_, store) => {
 });
 
 describe('a sign', () => {
+  it('on a phone says less, but its whole name before how it stands', () => {
+    const names = ['Kubernetes Migration Runbook', 'Wiki'];
+    const mains = names.map((sign, n) => main(n * 5, { sign, leaves: [leaf('1'), leaf('2')] }));
+    const store = overview({ mains, changed: [], lines: [] });
+    const said = (size: number[]) =>
+      plan(store, size).signs.map(({ look }) => [look.name.join(' '), look.text.length]);
+    expect(said([390, 564])).toEqual([
+      ['Kubernetes Migration Runbook', 0],
+      ['Wiki', 1],
+    ]);
+    // One line each: the start of the name.
+    const [[long], [short]] = said([375, 380]) as [[string], [string]];
+    expect(long).toMatch(/^Kubernetes.*…$/);
+    expect(short).toBe('Wiki');
+  });
+
   it('never moves because something was written', () => {
     const places = (store: Overview) =>
       plan(store).signs.map(({ sign: { cell }, box }) => {
