@@ -1,49 +1,38 @@
 # ClawStash
 
-**Persistent storage for AI agents.** Store text, code, configs, and files — retrieve them via MCP or REST API.
+Persistent storage for AI agents — self-hosted, with a web GUI for the people behind them.
 
-Built for agents like [OpenClaw](https://github.com/openclaw/openclaw) that need a reliable place to save and recall information across sessions.
+[**Get started**](#get-started) · [Features](#features) · [Connect your agent](#connect-your-agent) · [Documentation](#documentation)
 
-## Why ClawStash?
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/map-dark.webp">
+    <img src="docs/images/map-light.webp" width="840" alt="The start page of ClawStash: a map of 20 main stashes of an invented plant shop, joined by lines where they belong together. Stashes that changed since the last visit stand out and show the old value crossed out beside the new one.">
+  </picture>
+  <br>
+  <sub>The start page: what is stored, what belongs together and what changed. All pictures show invented example data.</sub>
+</p>
 
-AI agents lose context between sessions. ClawStash gives them a persistent memory:
-
-- **Store anything** — code snippets, configs, notes, multi-file projects, and binary attachments (images, PDFs, archives as base64)
-- **Organize with tags & metadata** — structured key-value metadata and tags for easy retrieval
-- **Full-text search** — ranked hits with file, line and heading, and table rows that answer the search
-- **Knows what belongs together** — read from the texts, with the reason and what changed; agents add a `state` in one sentence and links
-- **Token-efficient** — short MCP answers; content only on demand, down to a section or a range of lines
-- **Version history** — every change is tracked, diffable, and restorable; the last 200 snapshots per stash are kept (`STASH_VERSION_LIMIT`, `0` = keep everything — [what gets deleted, and when](docs/deployment.md#stash_version_limit--the-one-variable-that-deletes-data))
-- **GitHub backup** — mirror all stashes into a GitHub repo (scheduled, on change, or manual) with "Sign in with GitHub" or a PAT — see [docs/backup.md](docs/backup.md)
-
-## Web GUI
-
-For people who want a quick look. Light and dark, on a phone too, and it loads nothing from other hosts itself.
-
-- **Map** — up to 20 main stashes with what belongs to them, how they stand and what changed; zoom through time with the wheel, two fingers or `+` / `-`, from everything to the last day
-- **Table** — all stashes, to filter, sort and change several at once
-- **Search** — the answer first, then the hits with the place in the text beside them (`/` or `Ctrl+K`), or all of them on the map
-- **Stash** — its files in a list beside the text, one file at a time or all in two columns, source, changes, versions with restore, details
-- **Edit** — the finished page beside the text; drafts survive a crash, and what others saved meanwhile can be merged
-- **Settings** — tokens, GitHub backup, activity of agents, export and import, MCP and REST access, theme, updates
-
-It draws Markdown, HTML, SVG, Mermaid (also ` ```mermaid ` blocks) and code. HTML files run no scripts, but can offer [copy buttons](docs/html-preview-copy.md). `?` lists the keys.
+AI agents lose their context between sessions. ClawStash gives them a place to
+save text, code, configs and files, and to find them again over **MCP** or
+**REST**. It is one container with one SQLite file and needs no cloud, no account
+and no language model of its own. Made for agents like
+[OpenClaw](https://github.com/openclaw/openclaw), Claude Code and Cursor.
 
 ## Get Started
 
-### 1. Let your agent do it (recommended)
+### Let your agent do it (recommended)
 
-Copy this into your OpenClaw agent — it installs ClawStash, creates test stashes, and sets up MCP automatically:
+Fill in the `<...>` placeholders and give this to your agent. It installs
+ClawStash, creates two test stashes and connects itself over MCP:
 
 ```
 Install ClawStash (ghcr.io/fo0/clawstash) on my server and set it up as your default persistent storage via MCP. Server: <HOST_OR_IP>, User: <SSH_USER>, Auth: <PASSWORD_OR_KEY>. Use port <PORT> (docker compose port mapping "<PORT>:3000"). Set ADMIN_PASSWORD to a secure value. After install: create an API token (scopes: read, write, mcp), create 2 test stashes to verify, then fetch /api/mcp-onboarding to read the full MCP spec and configure yourself. Details: https://raw.githubusercontent.com/fo0/clawstash/main/docs/openclaw-onboarding-prompt.md
 ```
 
-Replace the `<...>` placeholders with your server details — your agent handles the rest.
+[The same step by step →](docs/openclaw-onboarding-prompt.md)
 
-> Step-by-step version: [docs/openclaw-onboarding-prompt.md](docs/openclaw-onboarding-prompt.md)
-
-### 2. Manual setup
+### Or with Docker Compose
 
 Run this on your server — no clone needed:
 
@@ -65,24 +54,17 @@ EOF
 docker compose up -d
 ```
 
-Open http://localhost:3000 — done. Database persists in `./data/`.
+Open http://localhost:3000 — done. The database stays in `./data/`.
 
-> Change port mapping (e.g. `"8080:3000"`) for a different port. Uncomment `ADMIN_PASSWORD` to protect the instance.
-> If login fails and the logs show `SQLITE_READONLY` (data directory created by an older version), run `sudo chown -R 1000:1000 ./data` once and restart — details in [Deployment → Bind mounts & file permissions](docs/deployment.md#bind-mounts--file-permissions).
+> Without `ADMIN_PASSWORD` everybody who reaches the port has full access:
+> uncomment it on any machine that is not yours alone.
 
-After starting, hand your AI agent the onboarding prompt from **Settings → MCP** (**Copy prompt for agent**; the box with a new token has the same button and puts the token in). Or point the agent at the server's own guides:
+[Ports, file permissions, all variables →](docs/deployment.md)
 
-```
-GET http://<HOST_OR_IP>:<PORT>/api/agent-skill      # SKILL.md — when to store, workflow, conventions, limits, errors, maintenance
-GET http://<HOST_OR_IP>:<PORT>/api/mcp-onboarding   # the skill plus the complete MCP specification (every tool's JSON Schema)
-GET http://<HOST_OR_IP>:<PORT>/llms.txt             # discovery index when the agent only knows the host
-```
+## Connect Your Agent
 
-Connected via MCP, the agent gets the same guidance without fetching anything: the server hands out usage `instructions` on `initialize`, exposes the two guides as resources (`clawstash://guide/skill`, `clawstash://guide/onboarding`), and `get_server_info` returns the token's scopes, the callable tools, the size limits and every endpoint in one call.
-
-## MCP Connection
-
-Add to your MCP client config (OpenClaw, Claude Code, Cursor, etc.):
+Create a token under **Settings → Tokens** with the scopes `read`, `write` and
+`mcp`, then add this to your MCP client:
 
 ```json
 {
@@ -96,86 +78,76 @@ Add to your MCP client config (OpenClaw, Claude Code, Cursor, etc.):
 }
 ```
 
-Create API tokens in the web GUI under **Settings → Tokens** (scopes: `read`, `write`, `mcp`).
+The agent gets its instructions from the server as it connects. For any other
+agent, **Settings → MCP → Copy prompt for agent** has a prompt to paste.
+[All 17 tools and how to use them →](docs/mcp.md)
 
-> **Breaking change — MCP tokens need `read` / `write`.** The `mcp` scope is a transport
-> gate: it lets a token connect to `/mcp`, and nothing more. Each MCP tool is authorized
-> separately, with the same scope its REST equivalent requires — `read` to read stashes,
-> `write` for `create_stash`, `update_stash`, `archive_stash` and `delete_stash`. Until
-> now the MCP endpoint checked only `mcp`, so a token carrying just that scope could write
-> through MCP while every REST write route rejected it.
->
-> **Who is affected:** anyone whose agent uses a token with `mcp` but without `write` (or
-> without `read`). Its calls now come back as MCP tool errors naming the missing scope.
-> **Fix:** issue a new token with `read`, `write` and `mcp` and swap it into the agent's
-> MCP config. Expect to need this: the scope combination was recommended here and in
-> [docs/openclaw-onboarding-prompt.md](docs/openclaw-onboarding-prompt.md), but the
-> self-onboarding endpoint `GET /api/mcp-onboarding` and [docs/mcp.md](docs/mcp.md) named
-> only `mcp` until this release — a token created by following those two must be reissued.
-> Unaffected: tokens that already carry `read`/`write`/`mcp` (or `admin`), and the local
-> **stdio** transport, which carries no token at all.
+## Features
 
-## MCP Tools
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/search-dark.webp">
+    <img src="docs/images/search-light.webp" width="840" alt="The search for “db-1 version”: the answer 17.6 stands on top, taken from a table row, the three stashes with their matching lines below it, and the page of the best hit beside them.">
+  </picture>
+  <br>
+  <sub>The search answers first: the version of db-1, read from a table in one of the stashes.</sub>
+</p>
 
-| Tool                | What it does                                      |
-| ------------------- | ------------------------------------------------- |
-| `get_overview`      | Main stashes, how they stand, what changed        |
-| `create_stash`      | Store new content with files, tags, metadata      |
-| `read_stash`        | One stash without its text: state, links, files   |
-| `read_stash_file`   | Read a file, or only a section or lines of it     |
-| `list_stashes`      | Browse all stashes, or what changed since a date  |
-| `search_stashes`    | Full-text search with ranked results              |
-| `update_stash`      | Update existing stash content                     |
-| `delete_stash`      | Remove a stash                                    |
-| `archive_stash`     | Archive/unarchive a stash without deleting        |
-| `list_tags`         | List all tags with usage counts                   |
-| `get_tag_graph`     | Explore tag relationships                         |
-| `get_stats`         | Storage statistics                                |
-| `get_rest_api_spec` | Fetch the OpenAPI 3.0 schema (JSON)               |
-| `get_mcp_spec`      | Fetch the full MCP specification (markdown)       |
-| `refresh_tools`     | Get latest tool specs (for connected agents)      |
-| `check_version`     | Check for updates (with upgrade instructions)     |
-| `get_server_info`   | Orient: scopes, callable tools, limits, endpoints |
+- **Stores anything** — notes, code, configs, projects of many files, and
+  images, PDFs or archives as attachments, with tags and metadata.
+- **Search that answers** — table rows that answer the question come first, then
+  ranked hits with file, line and heading.
+- **Knows what belongs together** — read from the texts, always with the reason.
+  Agents add one sentence on what is true now, and links.
+- **Saves tokens** — short MCP answers; text only on demand, down to one section
+  or a range of lines. [More →](docs/mcp.md#available-tools)
+- **Version history** — every change can be compared and restored. The last 200
+  versions of a stash are kept.
+  [More →](docs/deployment.md#stash_version_limit--the-one-variable-that-deletes-data)
+- **GitHub backup** — mirrors all stashes into a repository, on a schedule or
+  with every change. [More →](docs/backup.md)
+- **Access control** — admin login, and API tokens with scopes and an end date.
+  [More →](docs/authentication.md)
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/stash-dark.webp">
+    <img src="docs/images/stash-light.webp" width="840" alt="The page of a stash: its two files in a list on the left, the finished Markdown page with a table and a Mermaid diagram beside it, and a line below that names the stashes that belong to it.">
+  </picture>
+  <br>
+  <sub>A stash: Markdown, Mermaid, HTML, SVG and code as finished pages, with versions and what belongs to it.</sub>
+</p>
+
+The web GUI has a light and a dark theme and works on the phone too.
+[Everything it can do →](docs/web-gui.md)
 
 ## Documentation
 
-| Doc                                                       | Content                                                |
-| --------------------------------------------------------- | ------------------------------------------------------ |
-| [OpenClaw Onboarding](docs/openclaw-onboarding-prompt.md) | Copy-paste prompt for full agent-driven setup          |
-| [API Reference](docs/api-reference.md)                    | REST endpoints, examples, query parameters             |
-| [MCP Guide](docs/mcp.md)                                  | MCP tools, token-efficient patterns, transport options |
-| [Authentication](docs/authentication.md)                  | Admin login, API tokens, scopes                        |
-| [GitHub Backup](docs/backup.md)                           | Mirror stashes into a GitHub repo: setup, security     |
-| [HTML copy buttons](docs/html-preview-copy.md)            | Copy buttons in stored HTML reports                    |
-| [Deployment](docs/deployment.md)                          | Docker, CI/CD, GHCR, production setup                  |
+| Guide                                                         | What's in it                                                  |
+| ------------------------------------------------------------- | ------------------------------------------------------------- |
+| [Web GUI](docs/web-gui.md)                                    | Map, table, search, editor, settings                          |
+| [MCP](docs/mcp.md)                                            | Tools, scopes, patterns that save tokens, transports          |
+| [REST API](docs/api-reference.md)                             | Endpoints, examples, query parameters                         |
+| [Authentication](docs/authentication.md)                      | Admin login, API tokens, scopes                               |
+| [Deployment](docs/deployment.md)                              | Docker, environment variables, reverse proxy, data and backup |
+| [GitHub backup](docs/backup.md)                               | Setup, what lands in the repository, security                 |
+| [HTML copy buttons](docs/html-preview-copy.md)                | Copy buttons in stored HTML reports                           |
+| [Onboarding for OpenClaw](docs/openclaw-onboarding-prompt.md) | The complete prompt for a setup by the agent                  |
 
 ## Development
-
-**Prerequisites:** Node.js 22.23.4+, 24.22.1+ or 26.12.1+. `package.json` declares `engines: { "node": "^22.23.4 || ^24.22.1 || >=26.12.1" }` — the first patch of each supported line with the fix for CVE-2026-111497 ("Node2Shell", Brotli decoder out-of-bounds write); Node 20 and the odd majors 23/25 are EOL without a fix. Any other version draws an `EBADENGINE` warning from `npm install`. Docker and CI run Node 26.
 
 ```bash
 git clone https://github.com/fo0/clawstash.git
 cd clawstash
 npm install
-cp .env.example .env   # adjust DATABASE_PATH / ADMIN_PASSWORD as needed
-
-npm run dev            # Next.js dev server at http://localhost:3000
-npm run format         # auto-format with Prettier (CI verifies formatting via format:check)
-npm run lint           # ESLint (correctness rules; formatting stays with Prettier)
-npx tsc --noEmit       # TypeScript type check (no npm script — CI runs this exact command)
-npm test               # vitest test suite (npm run test:watch for watch mode)
-npm run build          # production build
-npm start              # serve the production build
-npm run mcp            # MCP server (stdio transport, for local MCP client testing)
+npm run dev   # http://localhost:3000
+npm test
+npm run build
 ```
 
-CI runs that same chain (`format:check` → `tsc --noEmit` → `lint` → `test` → `build`, in that order)
-from one reusable workflow, `quality.yml`: `ci.yml` calls it on every pull request and push to `main`,
-and `docker-publish.yml` (manual `workflow_dispatch`) calls it before it builds the image. Alongside
-it, `docs-format.yml` (Prettier on `**.md`) and GitHub's CodeQL analysis run on PRs. Run the local
-chain before every push, so a red step locally is caught before it is a red check.
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for code-style rules and the PR workflow.
+Contributions are welcome! [CONTRIBUTING.md](CONTRIBUTING.md) has the supported
+Node.js versions, all commands, the conventions and the checks to run before a
+pull request. Notable changes are recorded in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
