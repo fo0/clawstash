@@ -92,10 +92,12 @@
 a.mp-leaf {
   pointer-events: auto;
 }
-/* Too small for a finger: a tap anywhere on a sign opens that one. */
-@media (pointer: coarse) {
-  a.mp-leaf {
-    pointer-events: none;
+/* Too small for a finger where the signs are: a tap anywhere on one opens that one. */
+@container app (width < 1000px) {
+  @media (pointer: coarse) {
+    a.mp-leaf {
+      pointer-events: none;
+    }
   }
 }
 .mp-leaf.hot {

@@ -4,9 +4,6 @@ import { useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { turnsBetween, usePinch } from '../usePinch';
 
-const blocked = vi.hoisted(() => ({ is: false }));
-vi.mock('../../app/useKeys', () => ({ isBlocked: () => blocked.is }));
-
 const pinch = { onHold: vi.fn(), onTurn: vi.fn(), onLetGo: vi.fn() };
 function Plane() {
   const plane = useRef<HTMLDivElement>(null);
@@ -34,7 +31,6 @@ const touch = (type: string, ...fingers: Point[]) => {
 const turns = () => pinch.onTurn.mock.calls.reduce((sum, [by]) => sum + (by as number), 0);
 
 beforeEach(() => {
-  blocked.is = false;
   vi.clearAllMocks();
   sign = render(<Plane />).getByText('Sign');
 });
@@ -86,9 +82,13 @@ describe('two fingers', () => {
   it('are none of ours beside the map or under an open menu', () => {
     const outside = document.querySelector('button')!;
     expect(touch('touchstart', [100, 100], [200, 600, outside])).toBe(false);
-    blocked.is = true;
+    const menu = document.createElement('div');
+    menu.setAttribute('aria-modal', 'true');
+    document.body.append(menu);
     expect(touch('touchstart', [100, 100], [200, 100])).toBe(false);
+    menu.remove();
     expect(pinch.onHold).not.toHaveBeenCalled();
+    expect(touch('touchstart', [100, 100], [200, 100])).toBe(true);
   });
 
   it('make an enlarged page small again, before anything else', () => {
@@ -116,6 +116,28 @@ describe('two fingers', () => {
     cleanup();
     expect(pinch.onLetGo).toHaveBeenCalledTimes(2);
   });
+});
+
+it('takes the zoom of Safari for two fingers only, not for a trackpad', () => {
+  const gesture = () => {
+    const event = new Event('gesturestart', { bubbles: true, cancelable: true });
+    sign.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  expect(gesture()).toBe(false);
+  touch('touchstart', [100, 100], [200, 100]);
+  expect(gesture()).toBe(true);
+});
+
+it('leaves alone what the browser already acts on', () => {
+  touch('touchstart', [100, 100], [200, 100]);
+  const event = Object.assign(new Event('touchmove', { bubbles: true }), {
+    touches: [80, 240].map((clientX) => ({ clientX, clientY: 100, target: sign })),
+  });
+  const prevent = vi.spyOn(event, 'preventDefault');
+  sign.dispatchEvent(event);
+  expect(prevent).not.toHaveBeenCalled();
+  expect(turns()).toBeCloseTo(turnsBetween(100, 160));
 });
 
 it('leaves one finger to the browser', () => {

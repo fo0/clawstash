@@ -11,13 +11,15 @@ import type { Type } from './words';
 export const COLUMNS = 5;
 export const FOOT_LINE = 20;
 /** From here on there is room for five columns with all that a sign can say. */
-export const LEAST_WIDTH = 1000;
+const LEAST_WIDTH = 1000;
 /** Below this the row above the map is made for a finger (`bar.css`). */
 const PHONE = 700;
 /** The row above the plane, as high as it mostly is; `useRoom.ts` measures it. */
 export const barOf = (width: number) => (width < PHONE ? 52 : 40);
 /** From one sign to the next one below: less than this is no room for the names on a sign. */
 const CLOSE = 76;
+/** And less than this no room for how it stands below its name. */
+const SAYS = 47;
 /** Height of a line, in letters. */
 const NAME_LINE = 1.1;
 /** No name is smaller than this. */
@@ -98,7 +100,7 @@ const TALL: Grid = {
   gap: (step) => between(4, step * 0.2 - 5, 18),
   ...{ full: { step: 112, column: 300 }, names: [15, 15.5, 16.5], pad: 2 },
 };
-/** A phone held sideways: too low for 10 signs below each other. */
+/** A phone held sideways, a low window: 10 signs below each other would only have their names. */
 const LOW: Grid = {
   ...{ columns: COLUMNS, steps: 4.5, least: { width: 640, step: 40 } },
   lane: (width) => between(12, width * 0.02, 38),
@@ -109,7 +111,9 @@ const LOW: Grid = {
 /** Null where no grid finds room; then the list is shown. */
 export function frameOf(width: number, height: number): Frame | null {
   if (width >= LEAST_WIDTH) return fit(WIDE, width, height);
-  return fit(TALL, width, height) ?? fit(LOW, width, height);
+  const tall = fit(TALL, width, height);
+  if (tall && tall.step >= SAYS) return tall;
+  return fit(LOW, width, height) ?? tall;
 }
 
 function fit(grid: Grid, width: number, height: number): Frame | null {

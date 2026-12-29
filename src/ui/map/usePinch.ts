@@ -42,6 +42,10 @@ export function usePinch(element: RefObject<HTMLElement | null>, pinch: Pinch): 
     let last: number | null = null;
     /** From the second finger on until the last one is up. */
     let isOurs = false;
+    /** One that the browser already acts on is no longer ours to take. */
+    const take = (event: Event) => {
+      if (isOurs && event.cancelable) event.preventDefault();
+    };
     const fingers = ({ touches }: TouchEvent) =>
       [...touches].filter(({ target }) => current.contains(target as Node)).slice(0, 2);
 
@@ -53,11 +57,11 @@ export function usePinch(element: RefObject<HTMLElement | null>, pinch: Pinch): 
         last = apart(two);
         isOurs = true;
       }
-      if (isOurs) event.preventDefault();
+      take(event);
     };
     const onMove = (event: TouchEvent) => {
       if (!isOurs) return;
-      event.preventDefault();
+      take(event);
       const two = fingers(event);
       if (last === null || two.length < 2) return;
       const now = apart(two);
@@ -69,7 +73,7 @@ export function usePinch(element: RefObject<HTMLElement | null>, pinch: Pinch): 
     const onEnd = (event: TouchEvent) => {
       if (!isOurs) return;
       // No click follows, so no sign opens under the last finger.
-      if (event.cancelable) event.preventDefault();
+      take(event);
       const two = fingers(event);
       if (two.length === 2) {
         last = apart(two);
@@ -78,10 +82,6 @@ export function usePinch(element: RefObject<HTMLElement | null>, pinch: Pinch): 
       if (last !== null) latest.current.onLetGo();
       last = null;
       isOurs = event.touches.length > 0;
-    };
-    // Safari zooms the page with an event of its own.
-    const onGesture = (event: Event) => {
-      if (!isEnlarged()) event.preventDefault();
     };
     // Otherwise as the style sheet has it.
     const allow = () => void (current.style.touchAction = isEnlarged() ? 'auto' : '');
@@ -92,14 +92,18 @@ export function usePinch(element: RefObject<HTMLElement | null>, pinch: Pinch): 
     current.addEventListener('touchmove', onMove, options);
     current.addEventListener('touchend', onEnd, options);
     current.addEventListener('touchcancel', onEnd, options);
-    current.addEventListener('gesturestart', onGesture, options);
+    // Safari tells of two fingers this way too, before or after the second one touches. Of a
+    // trackpad as well, and that one is not ours: it enlarges the page.
+    current.addEventListener('gesturestart', take, options);
+    current.addEventListener('gesturechange', take, options);
     window.visualViewport?.addEventListener('resize', allow);
     return () => {
       current.removeEventListener('touchstart', onTouch);
       current.removeEventListener('touchmove', onMove);
       current.removeEventListener('touchend', onEnd);
       current.removeEventListener('touchcancel', onEnd);
-      current.removeEventListener('gesturestart', onGesture);
+      current.removeEventListener('gesturestart', take);
+      current.removeEventListener('gesturechange', take);
       window.visualViewport?.removeEventListener('resize', allow);
       if (last !== null) latest.current.onLetGo();
     };

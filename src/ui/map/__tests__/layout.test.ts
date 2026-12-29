@@ -18,13 +18,18 @@ const TALL = [
   [360, 540],
   [390, 564],
   [412, 680],
+  [430, 680],
+  [640, 517],
   [768, 932],
   [820, 1088],
   [999, 700],
 ];
-/** A phone held sideways. */
+/** A phone held sideways, and a window with no room for ten signs that say how they stand. */
 const LOW = [
   [667, 231],
+  [800, 388],
+  [999, 408],
+  [960, 508],
   [740, 268],
   [844, 248],
 ];
