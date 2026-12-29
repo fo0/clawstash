@@ -249,13 +249,14 @@ clawstash/
 │   │   │   ├── layout.ts, model.ts, look.ts, plan.ts # Places, data, what a sign says, all together; pure
 │   │   │   ├── span.ts, levels.ts, useOverview.ts, Zoom.tsx # The time the map looks at: levels, answers, control
 │   │   │   ├── zoom/               # Motion between the levels: spring, places, values, engine; no React
-│   │   │   ├── useZoom.ts, useWheel.ts, usePlans.ts, useRest.ts # The engine on the page, wheel, pictures ahead
-│   │   │   └── Plane.tsx, List.tsx # Large window, phone
+│   │   │   ├── useZoom.ts, useWheel.ts, usePinch.ts, usePlans.ts, useRest.ts # The engine on the page, wheel, two fingers, pictures ahead
+│   │   │   └── Plane.tsx, useRoom.ts, List.tsx # The map and its room; the list where that is too low
 │   │   ├── table/              # All stashes: Grid.tsx, PhoneRows.tsx, Filter.tsx, SelectionBar.tsx
 │   │   ├── search/             # Results.tsx: AnswerRows, HitList, Reader (the place beside the list)
 │   │   ├── stash/              # One stash: Head, Tabs and one file per tab (*Tab.tsx)
 │   │   │   ├── FileList.tsx        # The files left of the text in a wide window
-│   │   │   ├── useAway.ts, edges.css # The lower edge goes while one reads down; scroll bars
+│   │   │   ├── frame.tsx, tabs.css, Views.tsx, Pager.tsx # The row of the tabs: what a tab puts there, full window
+│   │   │   ├── useAway.ts, edges.css # The band over the text comes and goes; scroll bars
 │   │   │   ├── parts.ts, measure.ts, pack.ts, layout.ts, place.ts # The page as one file or as columns that turn
 │   │   │   └── comparison.ts, inPage.ts, page{Merge,Words,Fold,Parts}.ts # Changes, inside the finished page
 │   │   ├── edit/               # Editor: useEditor.ts, form.ts, draft.ts, merge.ts, history.ts, TextEditor.tsx
