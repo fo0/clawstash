@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
+import { BELOW } from './layout';
 
 /** So long the band stays once it is all there and nobody wants anything of it. */
 export const STAY_MS = 3000;
@@ -17,8 +18,12 @@ const PAUSE_MS = 400;
 const READ_MS = 500;
 /** The same after a scroll the same way, for one that runs on by itself. */
 const RUN_MS = 150;
-/** The lowest strip of the window: the pointer there asks for the band. */
+/**
+ * The lowest strip of the window: the pointer there asks for the band. Pages that turn
+ * cannot be scrolled up from under it, so there it is only what they leave free.
+ */
 const STRIP = 60;
+const PAGES = ".sp-view[data-mode='pages']";
 /** So near its end nothing goes: it would come back at once. */
 const NEAR = 120;
 /** A line of a wheel that counts in lines. */
@@ -45,18 +50,19 @@ function passOn(event: WheelEvent): void {
   // It turns the pages of Split; the browser scrolls only for a wheel of its own.
   if (!under?.dispatchEvent(new WheelEvent('wheel', event))) return;
   const unit = [1, LINE, innerHeight][event.deltaMode];
-  const box = under.closest(BOXES);
+  // The list of the files lies below it too.
+  const box = under.closest(`${BOXES}, .sp-list`);
   box?.scrollBy(event.deltaX * unit, event.deltaY * unit);
 }
 
 /**
  * Lets the band over the lower end of an open stash come and go. It fades in
  * once when a stash is opened, and each time it is all there it stays for
- * `STAY_MS`, longer only under the mouse, with the focus one sees or with
- * something open in it. Reading down takes it away at once. On the way up it
- * comes back little by little, as far as the reader scrolls; at an end of the
- * text, or when they go there with the focus or the pointer, at once. What the
- * app scrolls itself, to a file or a line, does not count.
+ * `STAY_MS`, longer only under the mouse or with the focus one sees. Reading
+ * down or a press into the text takes it away at once. On the way up it comes
+ * back little by little, as far as the reader scrolls; at an end of the text, or
+ * when they go there with the focus or the pointer, at once. What the app scrolls
+ * itself, to a file or a line, does not count.
  *
  * It lies over the text (`edges.css`), so nothing moves and nothing is laid out
  * anew: what changes is `--sp-there` on the band, not on the screen, where every
@@ -92,6 +98,8 @@ export function useAway(sheet: RefObject<HTMLElement | null>, active: boolean, i
     let over = false;
     /** Where the mouse was: what comes and goes under one that rests is no move. */
     let mouse = '';
+    /** The mouse marks text: the band below it would be marked too, and all up to it. */
+    let marks = false;
 
     const set = (next: number) => {
       if (next === there) return;
@@ -121,9 +129,8 @@ export function useAway(sheet: RefObject<HTMLElement | null>, active: boolean, i
       clearTimeout(pause);
       pause = window.setTimeout(() => (part < HALF ? set(0) : back()), PAUSE_MS);
     };
-    /** Not with something open in it, and not from under the focus one sees. */
+    /** Not from under the focus one sees. */
     const leave = (): boolean => {
-      if (screen.querySelector(`${BAND} [aria-expanded="true"]`)) return false;
       const { activeElement: at } = document;
       if (at instanceof HTMLElement && at.closest(BAND)) {
         if (at.matches(':focus-visible')) return false;
@@ -140,7 +147,7 @@ export function useAway(sheet: RefObject<HTMLElement | null>, active: boolean, i
       const y = at.scrollTop;
       const by = y - (tops.get(at) ?? 0);
       tops.set(at, y);
-      if (by === 0) return;
+      if (by === 0 || marks) return;
       const left = at.scrollHeight - at.clientHeight - y;
       const end = y < 1 || left < 2;
       // Over a page in a frame the wheel and the finger are told to that page only. A
@@ -165,22 +172,28 @@ export function useAway(sheet: RefObject<HTMLElement | null>, active: boolean, i
     };
     const onPress = (event: PointerEvent) => {
       rests();
-      const { target, button, offsetX } = event;
+      const { target, button, offsetX, pointerType } = event;
       const at = target as HTMLElement;
+      if (!sheet.current?.contains(at)) return;
+      if (!gone) leave();
       // The bar of the box, or the middle button: both scroll until the next press.
       if (at.matches(BOXES) && offsetX >= at.clientWidth) until = Infinity;
       else if (button === 1 && at.closest(BOXES)) until = Infinity;
+      else marks = button === 0 && pointerType !== 'touch';
     };
+    const onLift = () => void (marks = false);
+    const isLow = (y: number) => innerHeight - y < (screen.querySelector(PAGES) ? BELOW : STRIP);
     /** Not when the finger goes down: its click would land on what comes up under it. */
     const onClick = ({ detail, clientY }: MouseEvent) => {
       rests();
-      if (detail > 0 && innerHeight - clientY < STRIP) back();
+      if (detail > 0 && isLow(clientY)) back();
     };
-    const onPoint = ({ pointerType, clientX, clientY }: PointerEvent) => {
+    const onPoint = ({ pointerType, clientX, clientY, buttons }: PointerEvent) => {
       const at = `${clientX} ${clientY}`;
-      if (pointerType === 'touch' || at === mouse) return;
+      if (pointerType === 'touch' || at === mouse || buttons) return;
       mouse = at;
-      if (innerHeight - clientY < STRIP) back();
+      marks = false;
+      if (isLow(clientY)) back();
     };
     const onOver = ({ type, target, pointerType }: PointerEvent) => {
       if (!(target as Element).closest(BAND)) return;
@@ -213,6 +226,8 @@ export function useAway(sheet: RefObject<HTMLElement | null>, active: boolean, i
     screen.addEventListener('pointerout', onOver, seen);
     screen.addEventListener('focusin', onFocus, seen);
     screen.addEventListener('focusout', onFocus, seen);
+    window.addEventListener('pointerup', onLift, seen);
+    window.addEventListener('pointercancel', onLift, seen);
     // A click is a wish to go somewhere, also one by the space bar.
     window.addEventListener('click', onClick, seen);
     window.addEventListener('keydown', onKey, seen);

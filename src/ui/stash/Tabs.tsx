@@ -24,9 +24,6 @@ import { Views } from './Views';
 /** The tabs that show one file at a time or start with one. */
 export const OF_FILES: readonly Tab[] = ['page', 'source', 'changes'];
 
-/** Narrower than this, in pixels, the row has no room for all views side by side. */
-const TIGHT = 800;
-
 interface Props {
   stash: Stash;
   context: StashContext | null;
@@ -92,7 +89,7 @@ export function Tabs(props: Props) {
       {width !== 'phone' && (
         <>
           <RowSlot />
-          {route.tab === 'page' && <Views tight={!!size && size.width < TIGHT} />}
+          {route.tab === 'page' && <Views room={size?.width} />}
           <Maximize />
         </>
       )}

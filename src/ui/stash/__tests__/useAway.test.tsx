@@ -204,14 +204,27 @@ describe('the band', () => {
     expect(away()).toBe(false);
   });
 
-  it('stays while a menu in it is open', () => {
+  it('gives the last lines of pages that turn to the pointer', () => {
     open();
-    $('.sp-band button').setAttribute('aria-expanded', 'true');
-    wheel(500);
-    expect([away(), there()]).toEqual([false, 1]);
-    $('.sp-band button').setAttribute('aria-expanded', 'false');
-    wheel(600);
+    vi.advanceTimersByTime(STAY_MS);
+    $('.sp-view').dataset.mode = 'pages';
+    pointer('pointermove', $('.sp-view'), { clientY: innerHeight - 30 });
     expect(away()).toBe(true);
+    pointer('pointermove', $('.sp-view'), { clientY: innerHeight - 10 });
+    expect(away()).toBe(false);
+  });
+
+  it('goes for a press into the text, and stays away while the mouse marks some', () => {
+    open();
+    const at = { clientY: innerHeight - 20 };
+    pointer('pointerdown', $('.sp-view'), { button: 0, clientY: 300 });
+    expect(away()).toBe(true);
+    pointer('pointermove', $('.sp-view'), { ...at, buttons: 1 });
+    wheel(HEIGHT - 800);
+    expect(away()).toBe(true);
+    pointer('pointerup', $('.sp-view'), at);
+    pointer('pointermove', $('.sp-view'), { clientY: innerHeight - 21 });
+    expect(away()).toBe(false);
   });
 
   it('comes back after a tap in the lowest strip, not under the finger', () => {

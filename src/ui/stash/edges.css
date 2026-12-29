@@ -65,10 +65,10 @@
   --sp-bar: 10px;
 }
 
-/* The pointer over a page in a frame is told to that page only; here the screen hears of it. */
+/* The pointer over a page in a frame is told to that page only; here the screen hears of it.
+   On pages that turn the frame ends above the strip. */
 @media (height >= 480px) {
-  .sp-over:not([data-band]) [data-scroll]:has(iframe)::after,
-  .sp-over:not([data-band]) .sp-view[data-mode='pages'] [data-part='html']::after {
+  .sp-over:not([data-band]) [data-scroll]:has(iframe)::after {
     height: 60px;
     margin-top: -60px;
     background-position: bottom;

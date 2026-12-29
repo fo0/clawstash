@@ -10,9 +10,14 @@ const VIEWS: { value: PageView; label: string; title: string }[] = [
   { value: 'split', label: 'Split', title: 'All files in two columns, pages turn' },
 ];
 
-/** How the page is shown; a menu where the row has no room for all four. */
-export function Views({ tight }: { tight: boolean }) {
+/** Narrower than this, in pixels, the row has no room for all four; Split brings its pager. */
+const TIGHT = 800;
+const TIGHT_SPLIT = 940;
+
+/** How the page is shown; a menu where the row is tight. `room` is its width, once that is known. */
+export function Views({ room = Infinity }: { room?: number }) {
   const view = pageView.use();
+  const tight = room < (view === 'split' ? TIGHT_SPLIT : TIGHT);
   if (!tight)
     return <Seg small label="View" value={view} options={VIEWS} onChange={pageView.set} />;
   const now = VIEWS.find((it) => it.value === view)!;

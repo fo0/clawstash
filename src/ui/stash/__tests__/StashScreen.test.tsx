@@ -481,6 +481,19 @@ describe('the page', () => {
     expect(pager()).toBe('2 / 3');
   });
 
+  it('stays on its page when a click into the text focuses the window of the pages', async () => {
+    pageView.set('split');
+    await open();
+    await waitFor(() => expect(pager()).toBe('1 / 3'));
+    fireEvent.click(button('Next page'));
+    expect(pager()).toBe('2 / 3');
+    const view = document.querySelector<HTMLElement>('.sp-view')!;
+    // Its own left edge lies on no page but the first.
+    vi.spyOn(view, 'getClientRects').mockReturnValue([{ left: 0 }] as unknown as DOMRectList);
+    fireEvent.focus(view);
+    expect(pager()).toBe('2 / 3');
+  });
+
   it('lists the sections of all files', async () => {
     await open();
     await waitFor(() => expect(document.querySelector('.sp-where')).toBeTruthy());

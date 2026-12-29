@@ -166,6 +166,10 @@
   }
 }
 @container app (700px <= width < 840px) {
+  /* The name says more. */
+  .sp-file-pick > small {
+    display: none;
+  }
   .sp-tab,
   .sp-file-pick,
   .sp-view-pick {
