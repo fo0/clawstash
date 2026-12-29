@@ -1,113 +1,81 @@
 /* The lower edge of an open stash, and the bars of what scrolls in it.
 
-   Where the text scrolls (`sp-over`), the foot of the tab and the band lie over
-   its lower end, and `useAway.ts` takes them away while one reads down. The box
-   of the text keeps its size all the time: `--sp-cover` is what they cover, the
-   text has as much free space at its end. */
-.sp.sp-over {
-  padding-bottom: 0;
-}
-/* The band with the space around it. */
-.sp-over:has(> .sp-band) {
-  --sp-below: 53px;
+   The band lies over the lower end of the sheet (`sp-over`); `useAway.ts` lets it
+   come and go. The sheet keeps its size all the time: `--sp-cover` is what the band
+   covers, what scrolls has as much free space at its end. */
+.sp-over > .sp-sheet {
+  --sp-cover: 53px;
 }
 @media (height < 740px) {
-  .sp-over:has(> .sp-band) {
-    --sp-below: 48px;
+  .sp-over > .sp-sheet {
+    --sp-cover: 48px;
   }
 }
 @media (height < 480px) {
-  .sp-over:has(> .sp-band) {
-    --sp-below: 0px;
+  .sp-over > .sp-sheet {
+    --sp-cover: 0px;
   }
 }
-.sp-over > .sp-sheet {
-  --sp-cover: calc(44px + var(--sp-below, 0px));
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
-}
-.sp-over.big > .sp-sheet {
-  --sp-below: 0px;
-}
-.sp-over .sp-body {
-  position: relative;
-}
-.sp-over .sp-foot {
-  position: absolute;
-  z-index: 2;
-  inset: auto 0 var(--sp-below, 0px);
-}
-.sp-over > .sp-band {
-  position: absolute;
-  z-index: 1;
-  inset: auto 12px 10px;
-}
-/* How much is there: `--sp-there`, 0 to 1. The ground comes before the words, so
-   the text below does not shine through them. */
-.sp-over .sp-foot,
-.sp-over > .sp-band {
-  --sp-lack: calc(1 - var(--sp-there, 1));
-  transform: translateY(calc(var(--sp-lack) * 12px));
-  transition: --sp-there 0.25s ease-out;
-}
-.sp-over .sp-foot > *,
-.sp-over > .sp-band > * {
-  opacity: var(--sp-there, 1);
-}
-.sp-over .sp-foot::before,
-.sp-over .sp-foot::after,
-.sp-over > .sp-band::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  opacity: calc(1 - var(--sp-lack) * var(--sp-lack) * var(--sp-lack));
-  pointer-events: none;
-}
-.sp-over .sp-foot::before {
-  inset: 0;
-  background: var(--t-raise);
-}
-/* There is more below. Not over the bar on the right. */
-.sp-over .sp-foot::after {
-  inset: -32px 12px 100% 0;
-  background: linear-gradient(transparent, var(--t-raise));
-}
-/* A report ends where the foot begins; the gradient would lie over its last lines. */
-.sp-over .sp-view[data-fit='edge'] ~ .sp-foot::after {
-  display: none;
-}
-/* Over the whole width of the window. */
-.sp-over > .sp-band::before {
-  inset: -8px -12px -10px;
-  background: var(--t-ground);
-}
-/* Less than half there they take no click, but the focus: it brings them back. */
-.sp-over[data-away] .sp-foot,
-.sp-over[data-away] > .sp-band {
-  /* For one that arrives meanwhile; `useAway.ts` sets the others. */
-  --sp-there: 0;
-  pointer-events: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .sp-over .sp-foot,
-  .sp-over > .sp-band {
-    transform: none;
-  }
-}
-
 .sp-over .sp-view {
   scroll-padding-bottom: var(--sp-cover);
 }
 .sp-over .sp-list {
-  padding-bottom: calc(10px + var(--sp-below, 0px));
-  scroll-padding-bottom: calc(10px + var(--sp-below, 0px));
+  padding-bottom: calc(10px + var(--sp-cover));
+  scroll-padding-bottom: calc(10px + var(--sp-cover));
 }
-/* The pointer over a page in a frame is told to that page only; here the screen hears of it. */
-.sp-over[data-away] .sp-view::after {
-  height: 60px;
-  margin-top: -60px;
-  background: linear-gradient(transparent 28px, var(--t-raise));
+
+/* How much of the band is there: `--sp-there`, 0 to 1. Not at all until `useAway.ts` says so. */
+.sp-band {
+  --sp-there: 0;
+  --sp-lack: calc(1 - var(--sp-there));
+  position: absolute;
+  /* Over what the text itself lays over something (the tools of a drawing). */
+  z-index: 6;
+  inset: auto 12px calc(10px + var(--sp-bar, 0px));
+  transform: translateY(calc(var(--sp-lack) * 12px));
+  transition: --sp-there 0.25s ease-out;
+  /* Less than half there it takes no click, but the focus: that brings it back. */
+  pointer-events: none;
+}
+[data-band] > .sp-band {
+  /* For one that arrives meanwhile. */
+  --sp-there: 1;
   pointer-events: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sp-band {
+    transform: none;
+  }
+}
+/* The ground over the whole width of the window. It comes before the words, so the
+   text below does not shine through them. */
+.sp-band::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -8px -12px -10px;
+  background: var(--t-ground);
+  opacity: calc(1 - var(--sp-lack) * var(--sp-lack) * var(--sp-lack));
+}
+.sp-band > * {
+  opacity: var(--sp-there);
+}
+/* The bar of long lines stays free below the band. */
+.sp-barred {
+  --sp-bar: 10px;
+}
+
+/* The pointer over a page in a frame is told to that page only; here the screen hears of it. */
+@media (height >= 480px) {
+  .sp-over:not([data-band]) [data-scroll]:has(iframe)::after,
+  .sp-over:not([data-band]) .sp-view[data-mode='pages'] [data-part='html']::after {
+    height: 60px;
+    margin-top: -60px;
+    background-position: bottom;
+    background-size: 100% 32px;
+    background-repeat: no-repeat;
+    pointer-events: auto;
+  }
 }
 
 /* === Bars: to be seen while one scrolls or points at the box, always as wide === */
@@ -152,12 +120,9 @@
         }
       }
     }
-    /* Its lower end stays in reach above the foot and the band. */
-    .sp-over :is(.sp-view, .sp-body .t-scroll)::-webkit-scrollbar-track {
+    /* Its lower end stays in reach above the band. */
+    .sp-over :is(.sp-view, .sp-body .t-scroll)::-webkit-scrollbar-track:vertical {
       margin-bottom: var(--sp-cover);
-    }
-    .sp-over .sp-list::-webkit-scrollbar-track {
-      margin-bottom: var(--sp-below, 0px);
     }
   }
   @supports not selector(::-webkit-scrollbar) {

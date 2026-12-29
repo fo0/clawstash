@@ -20,7 +20,7 @@ export function inOrder({ related, belongs }: StashContext): Tie[] {
 }
 
 interface Props {
-  /** Null while it loads: the band keeps its place, so the page under it does not jump. */
+  /** Null while it loads: until then the band is not to be seen. */
   context: StashContext | null;
   onMore: () => void;
 }

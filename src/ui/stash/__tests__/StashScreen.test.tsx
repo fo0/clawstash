@@ -81,6 +81,8 @@ const item = (name: string | RegExp) => screen.getByRole('menuitem', { name });
 const press = (key: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key });
 const pager = () => screen.queryByRole('status', { name: /^Page/ })?.textContent;
 const band = () => screen.queryByRole('navigation', { name: 'Belongs together' });
+/** What stands in the row of the tabs. */
+const row = () => within(screen.getByRole('navigation', { name: 'Stash' }));
 const list = () => screen.queryByRole('navigation', { name: 'Files' });
 /** The file in front, in the list or in the row of the tabs. */
 const front = () =>
@@ -640,19 +642,56 @@ describe('the page', () => {
     expect(screen.queryByRole('group', { name: 'View' })).toBeNull();
   });
 
-  it('offers the choice on this tab only', async () => {
-    history.replaceState(null, '', `/stash/${ID}?tab=source`);
-    render(<App />);
-    expect(await screen.findByRole('button', { name: 'Full window' })).toBeTruthy();
-    expect(screen.queryByRole('group', { name: 'View' })).toBeNull();
+  it('has contents, pager and views in the row of the tabs, and no foot', async () => {
+    pageView.set('split');
+    await open();
+    await waitFor(() => expect(pager()).toBe('1 / 3'));
+    const names = row()
+      .getAllByRole('button')
+      .map((it) => it.getAttribute('aria-label') ?? it.textContent);
+    expect(names.slice(1)).toEqual([
+      ...['Previous page', 'Next page', 'Auto', 'Single', 'Full', 'Split', 'Full window'],
+    ]);
+    expect(document.querySelector('.sp-tabs .sp-where')).toBeTruthy();
+    expect(document.querySelector('.sp-foot')).toBeNull();
   });
+
+  it('has the contents as an icon where the row is tight, and the views as a menu', async () => {
+    window.innerWidth = 760;
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(736);
+    await open();
+    expect((await screen.findByRole('button', { name: 'Contents' })).textContent).toBe('');
+    fireEvent.click(button('Auto'));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: /^Split/ }));
+    expect(pager()).toBe('1 / 3');
+    expect(button('Split').getAttribute('aria-haspopup')).toBe('menu');
+  });
+
+  it.each(['page', 'source', 'changes', 'versions', 'details', 'belongs'])(
+    'has the full window last in the row on the tab %s, the views only on the first',
+    async (tab) => {
+      history.replaceState(null, '', `/stash/${ID}?tab=${tab}`);
+      render(<App />);
+      const full = await screen.findByRole('button', { name: 'Full window' });
+      expect(row().getAllByRole('button').at(-1)).toBe(full);
+      expect(!!screen.queryByRole('group', { name: 'View' })).toBe(tab === 'page');
+    },
+  );
 
   it('fills the window and comes back with Escape, without leaving the stash', async () => {
     await open();
-    fireEvent.click(button('Full window'));
-    expect(document.querySelector('.sp.big')).toBeTruthy();
+    const full = button('Full window');
+    const big = () => !!document.querySelector('.sp.big');
+    full.focus();
+    fireEvent.click(full);
+    expect([big(), full.getAttribute('aria-pressed'), band()]).toEqual([true, 'true', null]);
+    expect(document.activeElement).toBe(full);
+    // The same button leads back.
+    fireEvent.click(full);
+    expect([big(), button('Full window')]).toEqual([false, full]);
+    fireEvent.click(full);
     press('Escape');
-    expect(document.querySelector('.sp.big')).toBeNull();
+    expect(big()).toBe(false);
     expect(url()).toBe(`/stash/${ID}`);
   });
 });
@@ -871,7 +910,7 @@ describe('the place in a file that scrolls', () => {
     expect(button('Copy alpha.md')).toBeTruthy();
   });
 
-  it('is named in the foot too', async () => {
+  it('is named in the row of the tabs too', async () => {
     await open();
     const where = () => document.querySelector('.sp-where')?.textContent;
     // Hosts stands further down than what counts as read.
@@ -882,34 +921,58 @@ describe('the place in a file that scrolls', () => {
 });
 
 describe('the lower edge of a stash', () => {
-  const over = () => document.querySelector('main')!.classList.contains('sp-over');
+  const has = (name: string) => document.querySelector('main')!.classList.contains(name);
+  const there = () => 'band' in document.querySelector('main')!.dataset;
 
-  it('lies over the text only where that scrolls', async () => {
+  it('is where the band lies over the text, in every view and on every tab that has it', async () => {
     await open();
-    expect(over()).toBe(true);
+    expect(has('sp-over')).toBe(true);
     fireEvent.click(button('Split'));
-    expect(over()).toBe(false);
-    press('2');
-    await waitFor(() => expect(url()).toContain('tab=source'));
-    expect(over()).toBe(true);
-    press('5');
-    await waitFor(() => expect(url()).toContain('tab=details'));
-    expect(over()).toBe(false);
+    expect(has('sp-over')).toBe(true);
+    for (const [key, tab, over] of [
+      ['2', 'source', true],
+      ['3', 'changes', true],
+      ['4', 'versions', true],
+      ['5', 'details', false],
+    ] as const) {
+      press(key);
+      await waitFor(() => expect(url()).toContain(`tab=${tab}`));
+      expect([has('sp-over'), !!band()], tab).toEqual([over, over]);
+    }
   });
 
-  it('not over the bar of long lines in Source', async () => {
+  it('shows the band once, and not again for a file, a view or a tab', async () => {
+    await open();
+    await waitFor(() => expect(there()).toBe(true));
+    // Away with it.
+    press('5');
+    await waitFor(() => expect(url()).toContain('tab=details'));
+    const wait = () => act(async () => void (await new Promise((done) => setTimeout(done, 200))));
+    press('1');
+    await waitFor(() => expect(band()).toBeTruthy());
+    await wait();
+    expect(there()).toBe(false);
+    fireEvent.click(inList(/^Caddyfile/));
+    fireEvent.click(button('Full'));
+    press('2');
+    await waitFor(() => expect(url()).toContain('tab=source'));
+    await wait();
+    expect(there()).toBe(false);
+  });
+
+  it('leaves the bar of long lines in Source free', async () => {
     await open();
     press('2');
     fireEvent.click(await screen.findByRole('switch', { name: 'Wrap' }));
-    expect(over()).toBe(false);
+    expect(has('sp-barred')).toBe(true);
     fireEvent.click(screen.getByRole('switch', { name: 'Wrap' }));
-    expect(over()).toBe(true);
+    expect(has('sp-barred')).toBe(false);
   });
 
   it('never on the phone', async () => {
     window.innerWidth = 390;
     await open();
-    expect(over()).toBe(false);
+    expect(has('sp-over')).toBe(false);
   });
 });
 

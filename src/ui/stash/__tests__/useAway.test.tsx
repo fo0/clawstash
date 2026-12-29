@@ -2,13 +2,13 @@
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useAway, useScrolls } from '../useAway';
+import { STAY_MS, useAway, useScrolls } from '../useAway';
 
 const HEIGHT = 3000;
 
-function Stash({ active = true, goal = 'a' }) {
+function Stash({ active = true, id = 'a' }) {
   const sheet = useRef<HTMLDivElement>(null);
-  useAway(sheet, active, goal);
+  useAway(sheet, active, id);
   useScrolls(sheet, true);
   return (
     <main>
@@ -17,27 +17,27 @@ function Stash({ active = true, goal = 'a' }) {
           <button>a file</button>
         </nav>
         <div className="sp-view" data-mode="roll" />
-        <footer className="sp-foot">
-          <button>Contents</button>
-        </footer>
       </div>
       <nav className="sp-band">
         <a href="/stash/x">x</a>
+        <button>more</button>
       </nav>
     </main>
   );
 }
 
 const $ = (selector: string) => document.querySelector<HTMLElement>(selector)!;
-const away = () => 'away' in $('main').dataset;
-/** How much of the edge is there; foot and band always agree. */
-const there = () => {
-  const [foot, band] = ['.sp-foot', '.sp-band'].map(
-    (it) => $(it).style.getPropertyValue('--sp-there') || '1',
-  );
-  expect(band).toBe(foot);
-  return Number(foot);
+const away = () => !('band' in $('main').dataset);
+/** How much of the band is there. */
+const there = () => Number($('.sp-band').style.getPropertyValue('--sp-there'));
+/** A stash that was just opened, with its band all there. */
+const open = () => {
+  const it = render(<Stash />);
+  vi.advanceTimersByTime(200);
+  expect([away(), there()]).toEqual([false, 1]);
+  return it;
 };
+const low = () => innerHeight - 20;
 /** The text stands at `y` now, whoever moved it. */
 const jump = (y: number) => {
   $('.sp-view').scrollTop = y;
@@ -65,9 +65,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('the lower edge', () => {
+describe('the band', () => {
   it('goes while one reads down and comes back as far as one scrolls up', () => {
-    render(<Stash />);
+    open();
     wheel(1000);
     expect([away(), there()]).toEqual([true, 0]);
     wheel(980);
@@ -90,7 +90,7 @@ describe('the lower edge', () => {
   });
 
   it('fades again at a rest below half, and the way so far still counts', () => {
-    render(<Stash />);
+    open();
     wheel(1000);
     wheel(900);
     const hint = there();
@@ -113,7 +113,7 @@ describe('the lower edge', () => {
     vi.spyOn(window, 'matchMedia').mockImplementation(
       (media) => ({ media, matches: media.includes('reduced-motion') }) as MediaQueryList,
     );
-    render(<Stash />);
+    open();
     wheel(1000);
     wheel(800);
     expect([away(), there()]).toEqual([true, 0]);
@@ -122,7 +122,7 @@ describe('the lower edge', () => {
   });
 
   it('does not mind a few pixels, neither way', () => {
-    render(<Stash />);
+    open();
     for (const y of [10, 4, 14, 8, 18]) wheel(y);
     expect(away()).toBe(false);
     wheel(800);
@@ -134,7 +134,7 @@ describe('the lower edge', () => {
   });
 
   it('is there at both ends of the text, and does not go right before the last one', () => {
-    render(<Stash />);
+    open();
     wheel(500);
     wheel(HEIGHT - 800);
     expect(away()).toBe(false);
@@ -144,12 +144,12 @@ describe('the lower edge', () => {
     wheel(1000);
     wheel(1100);
     expect(away()).toBe(true);
-    jump(0);
+    wheel(0);
     expect(away()).toBe(false);
   });
 
   it('stays when the app scrolls', () => {
-    render(<Stash />);
+    open();
     jump(700);
     expect(away()).toBe(false);
     // A click in the list, right after the wheel.
@@ -164,8 +164,19 @@ describe('the lower edge', () => {
     expect(away()).toBe(false);
   });
 
+  it('does not come for the app, not even at an end of the text', () => {
+    open();
+    wheel(1500);
+    vi.advanceTimersByTime(1000);
+    jump(0);
+    expect(away()).toBe(true);
+    vi.advanceTimersByTime(1000);
+    jump(HEIGHT - 800);
+    expect(away()).toBe(true);
+  });
+
   it('goes with the keys and with the bar as well', () => {
-    render(<Stash />);
+    open();
     fireEvent.keyDown(document.body, { key: 'PageDown' });
     jump(600);
     expect(away()).toBe(true);
@@ -176,15 +187,15 @@ describe('the lower edge', () => {
     expect(away()).toBe(true);
   });
 
-  it.each(['.sp-foot button', '.sp-band a'])('comes back when the focus goes to %s', (inside) => {
-    render(<Stash />);
+  it.each(['.sp-band button', '.sp-band a'])('comes back when the focus goes to %s', (inside) => {
+    open();
     wheel(500);
     $(inside).focus();
     expect(away()).toBe(false);
   });
 
   it('comes back when the pointer goes to the lowest strip, not when a finger scrolls there', () => {
-    render(<Stash />);
+    open();
     wheel(500);
     pointer('pointermove', $('.sp-view'), { clientY: innerHeight - 100 });
     pointer('pointermove', $('.sp-view'), { clientY: innerHeight - 20, pointerType: 'touch' });
@@ -194,17 +205,17 @@ describe('the lower edge', () => {
   });
 
   it('stays while a menu in it is open', () => {
-    render(<Stash />);
-    $('.sp-foot button').setAttribute('aria-expanded', 'true');
+    open();
+    $('.sp-band button').setAttribute('aria-expanded', 'true');
     wheel(500);
     expect([away(), there()]).toEqual([false, 1]);
-    $('.sp-foot button').setAttribute('aria-expanded', 'false');
+    $('.sp-band button').setAttribute('aria-expanded', 'false');
     wheel(600);
     expect(away()).toBe(true);
   });
 
   it('comes back after a tap in the lowest strip, not under the finger', () => {
-    render(<Stash />);
+    open();
     wheel(500);
     const at = { clientY: innerHeight - 20 };
     pointer('pointerdown', $('.sp-view'), { ...at, pointerType: 'touch' });
@@ -214,7 +225,7 @@ describe('the lower edge', () => {
   });
 
   it('comes back for a finger over a report, which nobody hears of, not for one jump', () => {
-    render(<Stash />);
+    open();
     wheel(1500);
     vi.advanceTimersByTime(1000);
     jump(1300);
@@ -230,8 +241,8 @@ describe('the lower edge', () => {
   });
 
   it('lets go of a button that was clicked, so that no key presses it', () => {
-    render(<Stash />);
-    const button = $('.sp-foot button');
+    open();
+    const button = $('.sp-band button');
     const seen = vi.spyOn(button, 'matches').mockReturnValue(false);
     button.focus();
     wheel(500);
@@ -245,17 +256,101 @@ describe('the lower edge', () => {
     expect(document.activeElement).toBe(button);
   });
 
-  it('is there for another file, tab or view, and where nothing scrolls', () => {
-    const { rerender } = render(<Stash />);
-    wheel(500);
-    rerender(<Stash goal="b" />);
-    expect(away()).toBe(false);
-    wheel(700);
+  it('fades in once for a stash, not for another tab of it, and again for the next one', () => {
+    const { rerender } = render(<Stash active={false} />);
+    vi.advanceTimersByTime(1000);
+    // What belongs to it is not loaded yet.
     expect(away()).toBe(true);
-    rerender(<Stash goal="b" active={false} />);
+    rerender(<Stash />);
+    expect(away()).toBe(true);
+    vi.advanceTimersByTime(200);
+    expect([away(), there()]).toEqual([false, 1]);
+    // Details have no band.
+    rerender(<Stash active={false} />);
+    expect(away()).toBe(true);
+    rerender(<Stash />);
+    vi.advanceTimersByTime(1000);
+    expect(away()).toBe(true);
+    rerender(<Stash id="b" />);
+    expect(away()).toBe(true);
+    vi.advanceTimersByTime(200);
     expect(away()).toBe(false);
-    wheel(900);
+    rerender(<Stash id="a" />);
+    vi.advanceTimersByTime(200);
     expect(away()).toBe(false);
+  });
+
+  it('goes by itself, and the time runs again each time it is all there', () => {
+    open();
+    vi.advanceTimersByTime(STAY_MS - 300);
+    expect(away()).toBe(false);
+    pointer('pointermove', $('.sp-view'), { clientY: low() });
+    vi.advanceTimersByTime(STAY_MS - 100);
+    expect(away()).toBe(false);
+    vi.advanceTimersByTime(200);
+    expect([away(), there()]).toEqual([true, 0]);
+    // It comes and goes under a pointer that rests: that is no move.
+    pointer('pointermove', $('.sp-view'), { clientY: low() });
+    expect(away()).toBe(true);
+    // At an end of the text too.
+    wheel(500);
+    wheel(0);
+    expect(away()).toBe(false);
+    vi.advanceTimersByTime(STAY_MS);
+    expect(away()).toBe(true);
+  });
+
+  it('stays under the mouse, and goes after it has left, wherever to', () => {
+    open();
+    pointer('pointerover', $('.sp-band a'), {});
+    vi.advanceTimersByTime(STAY_MS * 3);
+    expect(away()).toBe(false);
+    // Into a page in a frame, where nobody hears of it any more.
+    pointer('pointerout', $('.sp-band a'), {});
+    vi.advanceTimersByTime(STAY_MS - 100);
+    expect(away()).toBe(false);
+    vi.advanceTimersByTime(100);
+    expect(away()).toBe(true);
+  });
+
+  it('is not held by the hover a tap leaves behind', () => {
+    open();
+    pointer('pointerover', $('.sp-band a'), { pointerType: 'touch' });
+    vi.advanceTimersByTime(STAY_MS);
+    expect(away()).toBe(true);
+  });
+
+  it('stays with the focus one sees, and goes once that has left', () => {
+    open();
+    const link = $('.sp-band a');
+    vi.spyOn(link, 'matches').mockReturnValue(true);
+    link.focus();
+    vi.advanceTimersByTime(STAY_MS * 3);
+    expect(away()).toBe(false);
+    link.blur();
+    vi.advanceTimersByTime(STAY_MS - 100);
+    expect(away()).toBe(false);
+    vi.advanceTimersByTime(100);
+    expect(away()).toBe(true);
+  });
+
+  it('hands the wheel over it on to the text below', () => {
+    open();
+    const by = vi.fn();
+    const view = $('.sp-view');
+    Object.assign(view, { scrollBy: by });
+    Object.assign(document, { elementsFromPoint: () => [$('.sp-band a'), $('.sp-band'), view] });
+    const told = vi.fn();
+    view.addEventListener('wheel', told);
+    fireEvent.wheel($('.sp-band a'), { deltaY: 120 });
+    expect(by).toHaveBeenCalledWith(0, 120);
+    // Split turns its pages by it.
+    expect(told).toHaveBeenCalledTimes(1);
+    fireEvent.wheel($('.sp-band a'), { deltaY: 3, deltaMode: 1 });
+    expect(by).toHaveBeenLastCalledWith(0, 48);
+    fireEvent.wheel($('.sp-band a'), { deltaY: 120, ctrlKey: true });
+    expect(by).toHaveBeenCalledTimes(2);
+    Reflect.deleteProperty(document, 'elementsFromPoint');
   });
 });
 

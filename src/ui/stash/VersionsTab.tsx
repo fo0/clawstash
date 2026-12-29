@@ -7,7 +7,7 @@ import { useLayer } from '../app/layers';
 import { go, replace } from '../app/useRoute';
 import { useSettled } from '../search/useSettled';
 import { Foot } from './Foot';
-import { fileOf, type TabProps } from './useStash';
+import type { TabProps } from './useStash';
 import { pickOf, useVersionList, useVersions } from './useVersions';
 import { VersionList } from './VersionList';
 import { VersionPane, type Mode } from './VersionPane';
@@ -94,15 +94,8 @@ export function VersionsTab({ stash, route }: TabProps) {
           />
         )}
       </div>
-      <Foot
-        pages={null}
-        phone={phone}
-        id={stash.id}
-        // The button copies the file of today; here the file heads have their own.
-        front={phone ? undefined : fileOf(stash, route)}
-      >
-        {null}
-      </Foot>
+      {/* No copy: that button takes the file of today; here the file heads have their own. */}
+      {phone && <Foot id={stash.id} front={undefined} />}
     </div>
   );
 }

@@ -24,6 +24,7 @@ export const PREFIXES: Record<string, string> = {
   'table/table.css': 'tb',
   'table/grid.css': 'tb',
   'stash/stash.css': 'sp',
+  'stash/tabs.css': 'sp',
   'stash/page.css': 'sp',
   'stash/band.css': 'sp',
   'stash/edges.css': 'sp',

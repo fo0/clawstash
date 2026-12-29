@@ -2,7 +2,8 @@
 .sv-list {
   flex: none;
   width: 340px;
-  padding: 14px 12px 12px 16px;
+  padding: 14px 12px calc(12px + var(--sp-cover, 0px)) 16px;
+  scroll-padding-bottom: var(--sp-cover, 0px);
 }
 .sv-row {
   display: grid;

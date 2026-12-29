@@ -3,8 +3,11 @@ import type { StashFile } from '../../types';
 import { Content } from '../content/Content';
 import type { OutlineItem } from '../content/outline';
 import { useApp } from '../app/store';
+import { Icon } from '../shared/icons';
 import { FileHead } from './FileHead';
 import { Foot } from './Foot';
+import { InRow } from './frame';
+import { Pager } from './Pager';
 import { fitOf, partsOf, type Part } from './parts';
 import { SectionMenu, sectionsOf, type Section } from './SectionMenu';
 import { pageOf, rollOf } from './spots';
@@ -121,6 +124,18 @@ export function PageTab({ stash, route, wish, onFront }: Props) {
       </div>
     ));
 
+  const contents = (count > 1 || !pages || parts.some((part) => part.kind === 'long')) && (
+    <SectionMenu
+      sections={sections}
+      now={now}
+      pageOf={(section: Section) => {
+        const its = at[sections.indexOf(section)];
+        return pages && count > 1 && Number.isFinite(its) ? its + 1 : undefined;
+      }}
+      onOpen={open}
+    />
+  );
+
   return (
     <div className="sp-page">
       {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- only listens to what
@@ -155,27 +170,32 @@ export function PageTab({ stash, route, wish, onFront }: Props) {
           ))}
         </div>
       </div>
-      <Foot
-        pages={pages && count > 1 ? { page, count, onTurn: leaf } : null}
-        lack={lack}
-        phone={phone}
-        id={id}
-        front={fileOf(stash, { file: sections[now]?.file ?? route.file })}
-      >
-        {(count > 1 || !pages || parts.some((part) => part.kind === 'long')) && (
-          <SectionMenu
-            sections={sections}
-            now={now}
-            phone={phone}
-            pageOf={(section: Section) => {
-              const its = at[sections.indexOf(section)];
-              return pages && count > 1 && Number.isFinite(its) ? its + 1 : undefined;
-            }}
-            onOpen={open}
-          />
-        )}
-      </Foot>
+      {phone ? (
+        <Foot id={id} front={fileOf(stash, { file: sections[now]?.file ?? route.file })}>
+          {contents}
+        </Foot>
+      ) : (
+        <InRow>
+          {contents}
+          {lack && <Lack>{lack}</Lack>}
+          {pages && count > 1 && <Pager page={page} count={count} onTurn={leaf} />}
+        </InRow>
+      )}
     </div>
+  );
+}
+
+/** Why there are no pages though the reader chose Split; an icon where the row is tight. */
+function Lack({ children }: { children: string }) {
+  const icon = useApp().width === 'narrow';
+  return icon ? (
+    <span className="sp-lack t-ib" role="img" aria-label={children} title={children}>
+      <Icon name="info" />
+    </span>
+  ) : (
+    <span className="sp-lack t-cut" title={children}>
+      {children}
+    </span>
   );
 }
 

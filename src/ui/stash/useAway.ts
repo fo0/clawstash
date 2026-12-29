@@ -1,5 +1,9 @@
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 
+/** So long the band stays once it is all there and nobody wants anything of it. */
+export const STAY_MS = 3000;
+/** The page is painted without it first, so that it fades in. */
+const FIRST_MS = 100;
 /** So far one way, in pixels: less is a finger that trembles. */
 const FAR = 24;
 /** So far up it is all there again, about three notches of a wheel. */
@@ -11,76 +15,104 @@ const HALF = 0.5;
 const PAUSE_MS = 400;
 /** So long after a wheel, a finger or a key what scrolls is the reader. */
 const READ_MS = 500;
-/** The same after a scroll of theirs, for one that runs on by itself. */
+/** The same after a scroll the same way, for one that runs on by itself. */
 const RUN_MS = 150;
-/** The lowest strip of the window: the pointer there asks for what is gone. */
+/** The lowest strip of the window: the pointer there asks for the band. */
 const STRIP = 60;
 /** So near its end nothing goes: it would come back at once. */
 const NEAR = 120;
-/** So long after a scroll its bar is still to be seen. */
-const REST_MS = 700;
+/** A line of a wheel that counts in lines. */
+const LINE = 16;
 
-const BOXES = ".sp-view[data-mode='roll'], .sd-source, .sv-scroll";
-const EDGE = '.sp-foot, .sp-band';
-const OPEN = ':is(.sp-foot, .sp-band) [aria-expanded="true"]';
-/** How much of the edge is there, 0 to 1. As a number the browser moves between two values itself. */
+const BOXES =
+  ".sp-view[data-mode='roll'], .sp-view[data-mode='pages'] [data-part], .sd-source, .sv-scroll, .sv-list";
+const BAND = '.sp-band';
+/** How much of it is there, 0 to 1. As a number the browser moves between two values itself. */
 const THERE = '--sp-there';
 try {
-  CSS.registerProperty({ name: THERE, syntax: '<number>', inherits: true, initialValue: '1' });
+  CSS.registerProperty({ name: THERE, syntax: '<number>', inherits: true, initialValue: '0' });
 } catch {
   // Registered before, or not known here: then it steps.
 }
 const KEYS = new Set(['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' ']);
 
+/** The wheel over the band is meant for what lies below it. */
+function passOn(event: WheelEvent): void {
+  if (event.ctrlKey) return;
+  const under = document
+    .elementsFromPoint(event.clientX, event.clientY)
+    .find((it) => !it.closest(BAND));
+  // It turns the pages of Split; the browser scrolls only for a wheel of its own.
+  if (!under?.dispatchEvent(new WheelEvent('wheel', event))) return;
+  const unit = [1, LINE, innerHeight][event.deltaMode];
+  const box = under.closest(BOXES);
+  box?.scrollBy(event.deltaX * unit, event.deltaY * unit);
+}
+
 /**
- * Takes the lower edge of an open stash, the foot of the tab and the band,
- * away while the reader scrolls down. On the way up it comes back little by
- * little, as far as they scroll; at an end of the text, or when they go there
- * with the focus or the pointer, at once. Both lie over the text (`edges.css`),
- * so nothing moves and nothing is laid out anew: what changes is `--sp-there`
- * on the two, not on the screen, where every line of the text would inherit it,
- * and `data-away` on the screen while they take no click. What the app scrolls itself,
- * to a file or a line, does not count. `goal` names what is shown: another one
- * starts with the edge there.
+ * Lets the band over the lower end of an open stash come and go. It fades in
+ * once when a stash is opened, and each time it is all there it stays for
+ * `STAY_MS`, longer only under the mouse, with the focus one sees or with
+ * something open in it. Reading down takes it away at once. On the way up it
+ * comes back little by little, as far as the reader scrolls; at an end of the
+ * text, or when they go there with the focus or the pointer, at once. What the
+ * app scrolls itself, to a file or a line, does not count.
+ *
+ * It lies over the text (`edges.css`), so nothing moves and nothing is laid out
+ * anew: what changes is `--sp-there` on the band, not on the screen, where every
+ * line of the text would inherit it, and `data-band` on the screen while it
+ * takes clicks. `active` once there is a band with something in it, `id` names
+ * the stash: another tab, file or view does not bring it up again.
  */
-export function useAway(sheet: RefObject<HTMLElement | null>, active: boolean, goal: string): void {
-  useEffect(() => {
+export function useAway(sheet: RefObject<HTMLElement | null>, active: boolean, id: string): void {
+  const greeted = useRef('');
+  // Before the paint: the band of another stash is not there at first.
+  useLayoutEffect(() => {
     const screen = sheet.current?.parentElement;
     if (!active || !screen) return;
     /** Until then the reader scrolls. */
     let until = 0;
-    let box: HTMLElement | null = screen.querySelector<HTMLElement>(BOXES);
-    let y = box?.scrollTop ?? 0;
+    const tops = new WeakMap<HTMLElement, number>();
+    for (const box of screen.querySelectorAll<HTMLElement>(BOXES)) tops.set(box, box.scrollTop);
     /** Scrolled one way without a turn. */
     let way = 0;
-    /** When it last went up without a sign of the reader. */
-    let rose = -Infinity;
+    /** The last scroll without a sign of the reader, and which way it went. */
+    let ran = { at: -Infinity, by: 0 };
 
     const reads = (ms: number) => void (until = Math.max(until, performance.now() + ms));
     const rests = () => void (until = 0);
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     /** Not all there, and so far up again since; a rest does not lose the way. */
-    let gone = false;
+    let gone = true;
     let up = 0;
-    let there = 1;
+    let there = 0;
     let pause = 0;
+    let stay = 0;
+    /** The mouse is over it. Not `:hover`, which a tap leaves behind. */
+    let over = false;
+    /** Where the mouse was: what comes and goes under one that rests is no move. */
+    let mouse = '';
 
     const set = (next: number) => {
       if (next === there) return;
       there = next;
-      for (const it of screen.querySelectorAll<HTMLElement>(EDGE)) {
-        it.style.setProperty(THERE, next.toFixed(3));
-      }
-      if (next < HALF) screen.dataset.away = '';
-      else delete screen.dataset.away;
+      screen.querySelector<HTMLElement>(BAND)?.style.setProperty(THERE, next.toFixed(3));
+      if (next < HALF) delete screen.dataset.band;
+      else screen.dataset.band = '';
     };
     const turn = (away: boolean) => {
       clearTimeout(pause);
+      clearTimeout(stay);
       gone = away;
       up = 0;
       set(away ? 0 : 1);
     };
-    const back = () => turn(false);
+    const back = () => {
+      turn(false);
+      stay = window.setTimeout(() => (over || document.hidden || !leave()) && back(), STAY_MS);
+    };
+    /** What held it is over: the time runs from here. */
+    const again = () => void (gone || back());
     const rise = (by: number) => {
       up = Math.max(0, up - by);
       const part = Math.max(0, Math.min(1, (up - FAR) / (FULL - FAR))) ** CURVE;
@@ -89,40 +121,43 @@ export function useAway(sheet: RefObject<HTMLElement | null>, active: boolean, g
       clearTimeout(pause);
       pause = window.setTimeout(() => (part < HALF ? set(0) : back()), PAUSE_MS);
     };
-    const focused = () => {
+    /** Not with something open in it, and not from under the focus one sees. */
+    const leave = (): boolean => {
+      if (screen.querySelector(`${BAND} [aria-expanded="true"]`)) return false;
       const { activeElement: at } = document;
-      return !!at?.closest(EDGE) && at.matches(':focus-visible');
-    };
-    /** Not under an open menu, and not from under the focus one sees. */
-    const leave = () => {
-      if (focused() || screen.querySelector(OPEN)) return;
-      const { activeElement: at } = document;
-      // Else the next key would press a button that is gone.
-      if (at instanceof HTMLElement && at.closest(EDGE)) at.blur();
+      if (at instanceof HTMLElement && at.closest(BAND)) {
+        if (at.matches(':focus-visible')) return false;
+        // Else the next key would press a button that is gone.
+        at.blur();
+      }
       turn(true);
+      return true;
     };
 
     const onScroll = ({ target }: Event) => {
       const at = target as HTMLElement;
       if (!at.matches(BOXES)) return;
-      const by = at.scrollTop - (at === box ? y : 0);
-      [box, y] = [at, at.scrollTop];
+      const y = at.scrollTop;
+      const by = y - (tops.get(at) ?? 0);
+      tops.set(at, y);
       if (by === 0) return;
       const left = at.scrollHeight - at.clientHeight - y;
-      if (y < 1 || left < 2) {
-        way = 0;
-        return back();
-      }
+      const end = y < 1 || left < 2;
       // Over a page in a frame the wheel and the finger are told to that page only. A
-      // finger does not hover: there step after step upward is the reader, one jump the app.
+      // finger does not hover: there step after step upward, or to an end, is the
+      // reader, one jump the app.
       const now = performance.now();
-      const own = now < until || (by < 0 && now - rose < RUN_MS);
-      if (!own && !at.querySelector('iframe:hover')) {
+      const run = now - ran.at < RUN_MS && by * ran.by > 0 && (by < 0 || end);
+      if (now >= until && !run && !at.querySelector('iframe:hover')) {
         way = 0;
-        if (by < 0) rose = now;
+        ran = { at: now, by };
         return;
       }
       reads(RUN_MS);
+      if (end) {
+        way = 0;
+        return back();
+      }
       way = way * by > 0 ? way + by : by;
       if (way > FAR) {
         if (gone || left > NEAR) leave();
@@ -135,27 +170,36 @@ export function useAway(sheet: RefObject<HTMLElement | null>, active: boolean, g
       // The bar of the box, or the middle button: both scroll until the next press.
       if (at.matches(BOXES) && offsetX >= at.clientWidth) until = Infinity;
       else if (button === 1 && at.closest(BOXES)) until = Infinity;
-      onPoint(event);
     };
     /** Not when the finger goes down: its click would land on what comes up under it. */
     const onClick = ({ detail, clientY }: MouseEvent) => {
       rests();
       if (detail > 0 && innerHeight - clientY < STRIP) back();
     };
-    const onPoint = ({ pointerType, clientY }: PointerEvent) => {
-      if (pointerType === 'touch') return;
+    const onPoint = ({ pointerType, clientX, clientY }: PointerEvent) => {
+      const at = `${clientX} ${clientY}`;
+      if (pointerType === 'touch' || at === mouse) return;
+      mouse = at;
       if (innerHeight - clientY < STRIP) back();
+    };
+    const onOver = ({ type, target, pointerType }: PointerEvent) => {
+      if (!(target as Element).closest(BAND)) return;
+      over = type === 'pointerover' && pointerType !== 'touch';
+      again();
     };
     const onKey = ({ key }: KeyboardEvent) => {
       rests();
       if (KEYS.has(key)) reads(READ_MS);
     };
-    const onFocus = ({ target }: FocusEvent) => {
-      if ((target as Element).closest(EDGE)) back();
+    const onFocus = ({ type, target }: FocusEvent) => {
+      if (!(target as Element).closest(BAND)) return;
+      if (type === 'focusin') back();
+      else again();
     };
-    const onWheel = () => {
+    const onWheel = (event: Event) => {
       rests();
       reads(READ_MS);
+      if (event instanceof WheelEvent && (event.target as Element).closest(BAND)) passOn(event);
     };
 
     const stop = new AbortController();
@@ -165,18 +209,32 @@ export function useAway(sheet: RefObject<HTMLElement | null>, active: boolean, g
     screen.addEventListener('touchmove', onWheel, seen);
     screen.addEventListener('pointerdown', onPress, seen);
     screen.addEventListener('pointermove', onPoint, seen);
+    screen.addEventListener('pointerover', onOver, seen);
+    screen.addEventListener('pointerout', onOver, seen);
     screen.addEventListener('focusin', onFocus, seen);
+    screen.addEventListener('focusout', onFocus, seen);
     // A click is a wish to go somewhere, also one by the space bar.
     window.addEventListener('click', onClick, seen);
     window.addEventListener('keydown', onKey, seen);
     // A new size lays the text out anew.
     window.addEventListener('resize', rests, seen);
-    return () => {
-      stop.abort();
+    document.addEventListener('visibilitychange', again, seen);
+
+    const greet = () => {
+      greeted.current = id;
       back();
     };
-  }, [sheet, active, goal]);
+    const first = greeted.current === id ? 0 : window.setTimeout(greet, FIRST_MS);
+    return () => {
+      stop.abort();
+      clearTimeout(first);
+      turn(true);
+    };
+  }, [sheet, active, id]);
 }
+
+/** So long after a scroll its bar is still to be seen. */
+const REST_MS = 700;
 
 /** Marks a box while it scrolls: its bar shows then, also without the pointer (`edges.css`). */
 export function useScrolls(sheet: RefObject<HTMLElement | null>, active: boolean): void {

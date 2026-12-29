@@ -53,7 +53,6 @@ export function ChangesTab({ stash, route, wish }: TabProps) {
     ? what.fields.length + what.files.reduce((sum, file) => sum + stopsIn(file), 0)
     : 0;
   const as = showAs.use();
-  const front = fileOf(stash, route);
   const values = from ? changed!.values : [];
   const patched = what?.files.filter(hasPatch) ?? [];
 
@@ -123,9 +122,7 @@ export function ChangesTab({ stash, route, wish }: TabProps) {
   return (
     <div className="sv">
       <div className="sv-main">{body()}</div>
-      <Foot pages={null} phone={phone} id={stash.id} front={front}>
-        {null}
-      </Foot>
+      {phone && <Foot id={stash.id} front={fileOf(stash, route)} />}
     </div>
   );
 }

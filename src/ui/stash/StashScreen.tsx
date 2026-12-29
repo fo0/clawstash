@@ -15,11 +15,15 @@ import { Head } from './Head';
 import { carryPlace, dropPlace, placeOf } from './place';
 import { OF_FILES, Tabs } from './Tabs';
 import { useAway, useScrolls } from './useAway';
-import { archive, fileOf, pageView, titleOf, useStash, wrapLines } from './useStash';
+import { archive, fileOf, titleOf, useStash, wrapLines } from './useStash';
 import './stash.css';
+import './tabs.css';
 import './page.css';
 import './band.css';
 import './edges.css';
+
+/** Tabs without the band: both name what belongs together themselves. */
+const WITHOUT: readonly Tab[] = ['details', 'belongs'];
 
 /** One stash: what it is, what belongs to it, and its files to read. */
 export function StashScreen({ route }: { route: StashRoute }) {
@@ -32,8 +36,11 @@ export function StashScreen({ route }: { route: StashRoute }) {
     if (gone && favorites.has(route.id)) toggleFavorite(route.id);
   }, [gone, favorites, toggleFavorite, route.id]);
 
-  const [big, setBig] = useState(false);
-  const frame = useMemo(() => ({ big, setBig }), [big]);
+  const [filled, setBig] = useState(false);
+  // The phone has no button that would lead back.
+  const big = filled && width !== 'phone';
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const frame = useMemo(() => ({ big, setBig, slot, setSlot }), [big, slot]);
   useLayer(big, () => setBig(false));
 
   /** The files on the page, the one at its top first; the address does not follow while one reads. */
@@ -85,13 +92,10 @@ export function StashScreen({ route }: { route: StashRoute }) {
   );
 
   const sheet = useRef<HTMLDivElement>(null);
-  const view = pageView.use();
-  const wrap = wrapLines.use() === 'true';
-  // Source with long lines has a bar at its lower edge too: nothing may lie over that.
-  const scrolls = { page: view !== 'split', source: wrap, changes: true };
-  const over =
-    !!stash && width !== 'phone' && tab in scrolls && scrolls[tab as keyof typeof scrolls];
-  useAway(sheet, over, [route.id, tab, route.file, wish, view].join('|'));
+  const banded = !!stash && width !== 'phone' && !big && !alone && !WITHOUT.includes(tab);
+  // Source with long lines has a bar at its lower edge too: the band stands above it.
+  const barred = wrapLines.use() !== 'true' && tab === 'source';
+  useAway(sheet, banded && !!context, stash?.id ?? '');
   useScrolls(sheet, !!stash);
 
   if (!stash) {
@@ -128,21 +132,23 @@ export function StashScreen({ route }: { route: StashRoute }) {
 
   const Other = tab === 'page' ? null : STASH_TABS[tab];
   const listed = width === 'wide' && stash.files.length > 1 && OF_FILES.includes(tab);
-  const banded = width !== 'phone' && tab !== 'details' && tab !== 'belongs' && !alone;
   return (
-    <Screen title={titleOf(stash)} className={`sp ${big ? 'big' : ''} ${over ? 'sp-over' : ''}`}>
+    <Screen
+      title={titleOf(stash)}
+      className={`sp ${big ? 'big' : ''} ${banded ? 'sp-over' : ''} ${barred ? 'sp-barred' : ''}`}
+    >
       <Head stash={stash} context={context} file={front} />
-      <Tabs
-        stash={stash}
-        context={context}
-        route={route}
-        shown={shown}
-        listed={listed}
-        hrefOf={at}
-        onTab={show}
-        onFile={openFile}
-      />
       <FrameContext value={frame}>
+        <Tabs
+          stash={stash}
+          context={context}
+          route={route}
+          shown={shown}
+          listed={listed}
+          hrefOf={at}
+          onTab={show}
+          onFile={openFile}
+        />
         <div className="sp-sheet" ref={sheet}>
           {listed && <FileList files={stash.files} shown={shown} onFile={openFile} />}
           <div className="sp-body">
@@ -160,7 +166,7 @@ export function StashScreen({ route }: { route: StashRoute }) {
           </div>
         </div>
       </FrameContext>
-      {banded && <Band context={context} onMore={() => show('belongs')} />}
+      {banded && <Band key={stash.id} context={context} onMore={() => show('belongs')} />}
     </Screen>
   );
 }

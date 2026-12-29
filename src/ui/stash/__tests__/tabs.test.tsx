@@ -59,6 +59,8 @@ const calls = (count: number, more: Partial<AccessLogEntry>) =>
     ...more,
   }));
 
+/** What stands in the row of the tabs. */
+const inRow = () => within(screen.getByRole('navigation', { name: 'Stash' }));
 const url = () => location.pathname + location.search;
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const part = (name: string) => within(screen.getByRole('region', { name }));
@@ -171,6 +173,11 @@ describe('Source', () => {
     await open('source');
     const numbers = () => screen.getByRole('switch', { name: 'Line numbers' });
     expect(numbers().getAttribute('aria-checked')).toBe('true');
+    expect(
+      inRow()
+        .getAllByRole('switch')
+        .map((it) => it.textContent),
+    ).toEqual(['Wrap', 'Line numbers']);
     fireEvent.click(numbers());
     expect(numbers().getAttribute('aria-checked')).toBe('false');
     expect(document.querySelector('.in-n')).toBeNull();
@@ -184,8 +191,7 @@ describe('Source', () => {
     await open('source', '&file=blob.bin');
     expect(part('blob.bin').getByText('blob.bin')).toBeTruthy();
     expect(screen.queryByRole('switch')).toBeNull();
-    // The attachment says its kind and size itself.
-    expect(document.querySelector('.sp-foot')?.textContent).toBe('');
+    expect(document.querySelector('.sp-tools')?.textContent).toBe('');
   });
 });
 
@@ -264,6 +270,7 @@ describe('Details, to change', () => {
     type('Description', 'New');
     fireEvent.click(button('Save v8'));
     await waitFor(() => expect(button('Edit details')).toBe(document.activeElement));
+    expect(inRow().getByRole('button', { name: 'Edit details' })).toBeTruthy();
     expect(sent()).toEqual([{ description: 'New', state: 'Runs 2.2' }]);
     expect(screen.getByText('Saved v8')).toBeTruthy();
   });
