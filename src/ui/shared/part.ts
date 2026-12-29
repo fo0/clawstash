@@ -21,10 +21,12 @@ export const idle = () =>
 /**
  * Loads every part ahead, one after the other while the browser has nothing to
  * do: a click then needs no network, also when the server is gone or is another
- * version by then. One that names further parts puts them at the end.
+ * version by then. One that names further parts puts them at the end. Ends when
+ * the app is taken down.
  */
-export async function loadParts(): Promise<void> {
+export async function loadParts(end?: AbortSignal): Promise<void> {
   for (const get of parts) {
+    if (end?.aborted) return;
     await idle();
     await get().catch(() => {});
   }
