@@ -14,10 +14,10 @@ updates:
       # separate PRs fail on the peer-dependency mismatch.
       react:
         patterns: ['react', 'react-dom', '@types/react', '@types/react-dom']
-    ignore:
-      # eslint major: peer-dep conflicts (eslint-config-next still pins ^9)
-      - dependency-name: 'eslint'
-        update-types: ['version-update:semver-major']
+      # @eslint/js peers on the same eslint major; separate PRs fail `npm ci`
+      # with ERESOLVE.
+      eslint:
+        patterns: ['eslint', '@eslint/js']
   - package-ecosystem: 'docker'
     directory: '/'
     schedule:

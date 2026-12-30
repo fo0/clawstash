@@ -62,7 +62,7 @@ See `CLAUDE.md` for detailed architecture documentation.
 
 - TypeScript with strict mode
 - Formatting enforced by Prettier (`npm run format` to auto-fix, `npm run format:check` to verify)
-- Correctness linted by ESLint 9 flat config (`eslint.config.js`) — no formatting rules there, so it never fights Prettier
+- Correctness linted by ESLint 10 flat config (`eslint.config.js`) — no formatting rules there, so it never fights Prettier
 - 2-space indentation, single quotes
 - Functional React components with TypeScript interfaces for props
 - Plain CSS with custom properties (no CSS-in-JS): classes with the prefix of their screen, colours only from the tokens in `src/ui/app/theme.css`
