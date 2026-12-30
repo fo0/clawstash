@@ -82,7 +82,7 @@ it('does not borrow new activation for a late fallback after an independent keyb
     userActivation: { isActive: true },
   });
   vi.spyOn(document, 'hasFocus').mockReturnValue(true);
-  let clipboard = 'initial';
+  let clipboard: string;
   const execCommand = vi.fn(() => {
     clipboard = 'old text';
     return true;

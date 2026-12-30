@@ -38,6 +38,8 @@ Session-spanning project knowledge. **Read at session start, update during work.
 
 - **`readdir-glob` override (#819, 2026-12-10)** — `overrides.archiver.readdir-glob: ^4.0.0` lifts `minimatch` to 11.0.8+ (GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4); 4.0.0 is 3.0.0 byte for byte plus the `minimatch` range. Drop the override once `archiver` asks for `^4` itself. The lockfile was patched by hand (BACKLOG #160).
 
+- **ESLint 10 and the `eslint-plugin-jsx-a11y` override (#611, 2026-12-30)** — `overrides.eslint-plugin-jsx-a11y.eslint: $eslint` lifts the peer range of 6.10.2, its newest release, which stops at `^9`; without it `npm ci` fails with ERESOLVE. The plugin calls none of the APIs ESLint 10 removed and reports the same 9 warnings as under 9. Drop the override once a release declares `^10`. `eslint` and `@eslint/js` move together (Dependabot group `eslint`).
+
 ## Archive
 
 - `agent_docs/memory_archive/2026-09.md` -- the GitNexus-era agent-config rules and the GitNexus-vs-Prettier gotcha, retired with GitNexus in #652 (archived 2026-09-27)

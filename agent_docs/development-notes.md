@@ -4,7 +4,7 @@ Setup hints, runtime quirks and operational details for ClawStash. CLAUDE.md has
 
 ## Tech stack -- full line
 
-TypeScript 6 (strict, ESM) · Next.js 16 App Router + React 19 · Node `^22.23.4 || ^24.22.1 || >=26.12.1` (CVE-2026-111497 floor -- _Runtime & process model_ below) · SQLite via better-sqlite3 13 · Zod 4 · `@modelcontextprotocol/sdk` 1.32 · vitest 5 · ESLint 9 flat · Prettier 3.10 · Docker -> GHCR · npm. Versions: `package.json`.
+TypeScript 6 (strict, ESM) · Next.js 16 App Router + React 19 · Node `^22.23.4 || ^24.22.1 || >=26.12.1` (CVE-2026-111497 floor -- _Runtime & process model_ below) · SQLite via better-sqlite3 13 · Zod 4 · `@modelcontextprotocol/sdk` 1.32 · vitest 5 · ESLint 10 flat · Prettier 3.10 · Docker -> GHCR · npm. Versions: `package.json`.
 
 ## Runtime & process model
 
@@ -76,7 +76,7 @@ When refactoring is allowed to happen at all, plus the principles: `agent_docs/r
 
 Cited from `CLAUDE.md` as `agent_docs/development-notes.md -> Linter scope`.
 
-- **Linter scope** -- ESLint 9 (flat config, `eslint.config.js`) runs correctness rules only; Prettier keeps formatting (`.prettierrc.json`), and no ESLint rule may overlap it.
+- **Linter scope** -- ESLint 10 (flat config, `eslint.config.js`) runs correctness rules only; Prettier keeps formatting (`.prettierrc.json`), and no ESLint rule may overlap it.
   - Base: `@eslint/js` recommended + `typescript-eslint` recommended everywhere, `recommendedTypeChecked` on `src/**` (project service), plus `react-hooks` `rules-of-hooks` + `exhaustive-deps`.
   - `no-floating-promises` is enforced on `src/server/**` and `src/app/api/**` only: on the server an unawaited promise is a lost write, inside components it is the normal fire-and-forget handler call.
   - `no-misused-promises` runs with `checksVoidReturn.attributes: false` so `onClick={async () => …}` stays idiomatic.
