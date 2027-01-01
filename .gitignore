@@ -40,3 +40,7 @@ data/
 CLAUDE.local.md
 *.tsbuildinfo
 build-info.json
+# Vitest writes its report files to `.vitest/` and coverage reports to
+# `coverage/`. Both are generated output, like `.next/` above.
+.vitest/
+coverage/
