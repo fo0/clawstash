@@ -51,6 +51,10 @@ class FakeGitHub {
   /** When true, GET /git/trees responses report `truncated: true`. */
   truncateTree = false;
   failure: { match: RegExp; status: number; message: string } | null = null;
+  /** Like `failure`, only for a call that sends this text; status 0 is no answer at all. */
+  refusal: { text: string; match: RegExp; status: number; message?: string } | null = null;
+  /** Every write call, such as `POST trees`. */
+  writes: string[] = [];
   private counter = 0;
 
   install() {
@@ -86,6 +90,11 @@ class FakeGitHub {
 
     if (this.failure && this.failure.match.test(`${method} ${path}`)) {
       return jsonResponse(this.failure.status, { message: this.failure.message });
+    }
+    if (method !== 'GET') this.writes.push(`${method} ${path.split('/git/')[1].split('/')[0]}`);
+    if (this.refusal?.match.test(path) && String(init.body).includes(this.refusal.text)) {
+      if (!this.refusal.status) throw new TypeError('fetch failed');
+      return jsonResponse(this.refusal.status, { message: this.refusal.message ?? 'Not valid' });
     }
 
     let m = path.match(/\/git\/ref\/(.+)$/);
@@ -777,5 +786,250 @@ describe('runBackupSync', () => {
     // The kept file is still present and the state is healthy.
     expect(paths.get(`stashes/${stash.id}/files/b.txt`)).toBe('keep');
     expect(db.getBackupState(stash.id)!.state).toBe('idle');
+  });
+});
+
+describe('runBackupSync — a stash that GitHub does not take', () => {
+  const TREES = /\/git\/trees$/;
+  const create = (name: string, content = `text of ${name}`) =>
+    db.createStash({ name, files: [{ filename: 'a.txt', content }] }).id;
+  const inRepo = (id: string) => fake.headPaths('main').get(`stashes/${id}/files/a.txt`);
+  const index = () => fake.headPaths('main').get('stashes/INDEX.md');
+  const stateOf = (id: string) => db.getBackupState(id);
+  const run = () => runBackupSync(db, 'scheduled');
+  /** The last run in the log: its own entry and those of its stashes by name. */
+  const logged = () => {
+    const [{ run_id }] = db.getBackupLog();
+    const of = db.getBackupLog({ limit: 200 }).filter((it) => it.run_id === run_id);
+    return Object.fromEntries(of.map((it) => [it.stash_name ?? 'run', it]));
+  };
+
+  beforeEach(() => configureBackup());
+
+  it.each(['A', 'B', 'C'])('is an error of its own while the others go on: %s', async (bad) => {
+    const ids = Object.fromEntries(['A', 'B', 'C'].map((name) => [name, create(name)]));
+    const good = ['A', 'B', 'C'].filter((name) => name !== bad);
+    fake.refusal = {
+      ...{ text: `text of ${bad}`, match: TREES, status: 422 },
+      message: `path not valid ${TEST_TOKEN}`,
+    };
+    const result = await run();
+
+    const why =
+      'GitHub API POST /repos/owner/repo/git/trees failed (422): path not valid [redacted]';
+    const message = `1 of 3 stashes failed. ${bad}: ${why}`;
+    const commitSha = fake.refs.get('main');
+    expect(result).toEqual({ status: 'error', message, synced: 2, removed: 0, commitSha });
+    expect(stateOf(ids[bad])).toMatchObject({ state: 'error', error: why, last_synced_at: null });
+    expect(inRepo(ids[bad])).toBeUndefined();
+    for (const name of good) {
+      expect(inRepo(ids[name])).toBe(`text of ${name}`);
+      expect(stateOf(ids[name])).toMatchObject({ state: 'idle', error: null });
+      expect(fake.commits.has(stateOf(ids[name])!.last_commit_sha!)).toBe(true);
+    }
+    // One commit each, and nothing of the check in the history.
+    expect(fake.commitMessages('main')).toEqual(good.map((n) => `stash: create ${n}`).reverse());
+    expect(stateOf(ids[good[1]])!.last_commit_sha).toBe(commitSha);
+    for (const name of ['A', 'B', 'C']) {
+      expect(index()!.includes(ids[name])).toBe(name !== bad);
+    }
+    expect(logged()).toMatchObject({
+      run: { status: 'error', message, commit_sha: commitSha },
+      [bad]: { status: 'error', action: 'create', message: why, commit_sha: null },
+      [good[0]]: { status: 'success', message: '' },
+      [good[1]]: { status: 'success', commit_sha: commitSha },
+    });
+    expect(readBackupHealth(db)).toMatchObject({
+      ...{ consecutiveFailures: 1, lastRunStatus: 'error', lastError: message },
+    });
+
+    // Once it is taken, all is well again and only it is written.
+    fake.refusal = null;
+    expect(await run()).toMatchObject({ status: 'success', synced: 1 });
+    expect(stateOf(ids[bad])).toMatchObject({ state: 'idle', error: null });
+    expect(index()).toContain(ids[bad]);
+    expect(readBackupHealth(db)).toMatchObject({ consecutiveFailures: 0, lastError: null });
+  });
+
+  it.each([
+    ['its commit', /\/git\/commits$/, 422, 'stash: create B'],
+    ['a large file', /\/git\/blobs$/, 413, Buffer.from('b'.repeat(300_000)).toString('base64')],
+    ['the request', TREES, 400, 'name\\": \\"B'],
+    [
+      'what a file holds',
+      /\/git\/blobs$/,
+      409,
+      Buffer.from('b'.repeat(300_000)).toString('base64'),
+    ],
+  ])('is told apart when GitHub refuses %s', async (_what, match, status, text) => {
+    const [a, b, c] = [create('A'), create('B', 'b'.repeat(300_000)), create('C')];
+    fake.refusal = { text, match, status };
+    expect(await run()).toMatchObject({ status: 'error', synced: 2 });
+    expect([a, b, c].map((id) => stateOf(id)?.state)).toEqual(['idle', 'error', 'idle']);
+    expect(index()).not.toContain(b);
+  });
+
+  it('keeps the files it had and stays in the index', async () => {
+    const [a, b] = [create('A'), create('B')];
+    await run();
+    const synced = stateOf(b)!;
+    const edit = (id: string) =>
+      db.updateStash(id, { files: [{ filename: 'a.txt', content: `new ${id}` }] });
+    edit(a);
+    edit(b);
+    fake.refusal = { text: `new ${b}`, match: TREES, status: 422 };
+    expect(await run()).toMatchObject({ status: 'error', synced: 1 });
+    expect([inRepo(a), inRepo(b)]).toEqual([`new ${a}`, 'text of B']);
+    expect(index()).toContain(b);
+    const { content_hash, last_synced_at, last_commit_sha } = synced;
+    expect(stateOf(b)).toMatchObject({
+      ...{ state: 'error', content_hash, last_synced_at, last_commit_sha },
+    });
+  });
+
+  it('waits on when its removal is not taken', async () => {
+    const [a, b] = [create('A'), create('B')];
+    await run();
+    db.updateStash(a, { files: [{ filename: 'a.txt', content: 'new' }] });
+    db.deleteStash(b);
+    fake.refusal = { text: `stash: delete B`, match: /\/git\/commits$/, status: 422 };
+    expect(await run()).toMatchObject({ status: 'error', synced: 1, removed: 0 });
+    expect(inRepo(a)).toBe('new');
+    expect(index()).toContain(b);
+    expect(stateOf(b)).toMatchObject({ state: 'error' });
+    expect(logged()).toMatchObject({ B: { status: 'error', action: 'delete' } });
+    fake.refusal = null;
+    expect(await run()).toMatchObject({ status: 'success', removed: 1 });
+    expect(stateOf(b)).toBeNull();
+    expect(index()).not.toContain(b);
+  });
+
+  it('is not asked again when the branch has moved meanwhile', async () => {
+    await run();
+    create('First');
+    await run();
+    const [a, b] = [create('A'), create('B')];
+    fake.refusal = { text: 'text of B', match: TREES, status: 422 };
+    fake.failNextRefUpdates = 1;
+    fake.writes = [];
+    expect(await run()).toMatchObject({ status: 'error', synced: 1 });
+    expect(fake.writes).toEqual([
+      ...['POST trees', 'POST commits'], // A
+      ...['POST trees', 'POST trees', 'POST commits'], // B, then the check without it
+      ...['POST trees', 'POST commits', 'PATCH refs'], // A with the index; the branch has moved
+      ...['POST trees', 'POST commits', 'PATCH refs'], // A with the index on the new head
+    ]);
+    expect([inRepo(a), inRepo(b)]).toEqual(['text of A', undefined]);
+    expect(stateOf(a)!.last_commit_sha).toBe(fake.refs.get('main'));
+    expect(stateOf(b)!.state).toBe('error');
+  });
+
+  it('is tried again by a run after a change, and fails on until it is taken', async () => {
+    const [a, b] = [create('A'), create('B')];
+    fake.refusal = { text: 'text of B', match: TREES, status: 422 };
+    await run();
+    const afterChange = (id: string, content: string) => {
+      db.updateStash(id, { files: [{ filename: 'a.txt', content }] });
+      return runBackupSync(db, 'mutation', { stashIds: [id] });
+    };
+    expect(await afterChange(a, 'two')).toMatchObject({ status: 'error', synced: 1 });
+    expect(inRepo(a)).toBe('two');
+    expect(readBackupHealth(db)).toMatchObject({
+      ...{ consecutiveFailures: 2, lastError: expect.stringContaining('B: ') },
+    });
+    fake.refusal = null;
+    expect(await afterChange(a, 'three')).toMatchObject({ status: 'success', synced: 2 });
+    expect([inRepo(a), inRepo(b)]).toEqual(['three', 'text of B']);
+    expect(readBackupHealth(db)).toMatchObject({ consecutiveFailures: 0, lastError: null });
+  });
+
+  it('is left alone by a run for another one by hand, which does not clear the failure', async () => {
+    const [a, b] = [create('A'), create('B')];
+    fake.refusal = { text: 'text of B', match: TREES, status: 422 };
+    await run();
+    const { lastError } = readBackupHealth(db);
+    fake.writes = [];
+    const byHand = { stashIds: [a], force: true };
+    expect(await runBackupSync(db, 'manual', byHand)).toMatchObject({
+      ...{ status: 'success', synced: 1 },
+    });
+    expect(fake.writes).toEqual(['POST trees', 'POST commits', 'PATCH refs']);
+    expect(stateOf(b)!.state).toBe('error');
+    expect(readBackupHealth(db)).toMatchObject({
+      ...{ consecutiveFailures: 1, lastError, lastRunStatus: 'success' },
+    });
+  });
+
+  it('fails no longer once it is again what was synced', async () => {
+    const b = create('B');
+    await run();
+    const edit = (content: string) =>
+      db.updateStash(b, { files: [{ filename: 'a.txt', content }] });
+    edit('new');
+    fake.refusal = { text: 'new', match: TREES, status: 422 };
+    await run();
+    expect(readBackupHealth(db).consecutiveFailures).toBe(1);
+    edit('text of B');
+    expect((await run()).status).toBe('skipped');
+    expect(stateOf(b)).toMatchObject({ state: 'idle', error: null });
+    expect(readBackupHealth(db)).toMatchObject({ consecutiveFailures: 0, lastError: null });
+  });
+
+  it('leaves the branch alone when it is the only one', async () => {
+    await run();
+    create('First');
+    await run();
+    const head = fake.refs.get('main');
+    const b = create('B');
+    fake.refusal = { text: 'text of B', match: TREES, status: 422 };
+    const result = await run();
+    expect(result).toMatchObject({ status: 'error', synced: 0, commitSha: null });
+    expect(result.message).toMatch(/^B: GitHub API .*\(422\): Not valid$/);
+    expect(fake.refs.get('main')).toBe(head);
+    expect(fake.refUpdateCalls).toBe(0);
+    expect(stateOf(b)!.state).toBe('error');
+  });
+
+  it.each([0, 401, 403, 404, 429, 500, 503])(
+    'is not blamed for a failure of the whole run (%s)',
+    async (status) => {
+      const ids = ['A', 'B', 'C'].map((name) => create(name));
+      await run();
+      for (const id of ids) db.updateStash(id, { description: 'new' });
+      const head = fake.refs.get('main');
+      fake.refusal = { text: ids[1], match: TREES, status };
+      fake.writes = [];
+      const result = await run();
+      expect(result).toMatchObject({ status: 'error', synced: 0, commitSha: null });
+      // Ends at once: A was written, B was not, nobody asked for C.
+      expect(fake.writes).toEqual(['POST trees', 'POST commits', 'POST trees']);
+      expect(fake.refs.get('main')).toBe(head);
+      expect(Object.keys(logged())).toEqual(['run']);
+      for (const id of ids) {
+        expect(stateOf(id)).toMatchObject({ state: 'error', error: result.message });
+      }
+    },
+  );
+
+  it.each([
+    ['trees', 422, TREES, ['POST trees', 'POST trees']],
+    ['trees', 409, TREES, ['POST trees', 'POST trees']],
+    ['commits', 422, /\/git\/commits$/, [1, 2].flatMap(() => ['POST trees', 'POST commits'])],
+  ])('is not blamed when GitHub refuses all %s (%s)', async (_what, status, match, writes) => {
+    create('A');
+    create('B');
+    fake.refusal = { text: '', match, status, message: 'Validation Failed' };
+    const result = await run();
+    expect(result).toMatchObject({ status: 'error', synced: 0, commitSha: null });
+    expect(result.message).toMatch(/^GitHub API /);
+    expect(fake.writes).toEqual(writes);
+    expect(Object.keys(logged())).toEqual(['run']);
+    expect(readBackupHealth(db).consecutiveFailures).toBe(1);
+  });
+
+  it('spoils the index with no character of its name', async () => {
+    create('One\u0000Two\u001b\u0085Three');
+    expect((await run()).status).toBe('success');
+    expect(index()).toContain('| One Two  Three |');
   });
 });

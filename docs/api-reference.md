@@ -65,6 +65,8 @@ An unknown stash, file or version is a `404`.
 | `stashes[].snippets` | Match highlights by field (`**…**`)                                                                                                                                                                     |
 | `rows`               | First page only: up to two rows of Markdown tables that answer the search, `{ id, name, sign, file, line, section, head, cells, updated, ended }`. Absent without any. They follow `tag` and `archived` |
 
+Searches are done one after the other, those of `/api/overview/levels` and of MCP included, and at most 64 may wait. One more gets a `503` with `Retry-After`. A search whose caller closes the connection before its turn is left out.
+
 `limit` is 20 by default for a search. Of the parameters below a search takes `since` only, because hits come by relevance; any other is a `400`.
 
 #### List parameters

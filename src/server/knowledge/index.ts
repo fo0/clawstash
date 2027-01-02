@@ -11,6 +11,7 @@ import type {
 } from '../../knowledge-types';
 import type { MapTime } from '../../map-days';
 import type { SearchHits, Stash } from '../db-types';
+import type { SearchQueue } from '../search-queue';
 import { readActivity } from './activity';
 import { StashCards } from './cards';
 import { ChangeStore } from './change-store';
@@ -44,6 +45,7 @@ export interface StashSource {
   getStash(id: string): Stash | null;
   resolveStashId(idOrPrefix: string): string | null;
   searchHits(query: string, filter: { tag?: string }): SearchHits;
+  readonly searches: SearchQueue;
 }
 
 /**
@@ -70,9 +72,6 @@ export class Knowledge {
   private kickBuilder: (() => void) | null = null;
   private levelsKept: { content: string; at: number; answer: MapLevels } | null = null;
   private levelsWork: Promise<MapLevels> | null = null;
-  /** The maps of a search that are asked for, and the end of the last one. */
-  private readonly searches = new Map<string, Promise<MapLevels>>();
-  private lastSearch: Promise<unknown> = Promise.resolve();
 
   constructor(
     readonly db: Database.Database,
@@ -201,20 +200,13 @@ export class Knowledge {
 
   /**
    * The same for the hits of a search alone, those that `searchStashes` lists. Not
-   * kept: each word that is typed asks for another one. One is worked out after the
-   * other, so that many at a time do not hold up everything else; who asks for the
-   * same meanwhile shares it.
+   * kept: each word that is typed asks for another one. It waits for its turn among
+   * all searches (`SearchQueue`, which may refuse it); who asks for the same
+   * meanwhile shares it. `caller` aborts when nobody waits for the answer any more.
    */
-  levelsOf(query: string, tag?: string): Promise<MapLevels> {
-    const key = JSON.stringify([query, tag]);
-    const known = this.searches.get(key);
-    if (known) return known;
-    const work = this.lastSearch
-      .then(() => this.workOutLevelsOf(query, tag))
-      .finally(() => this.searches.delete(key));
-    this.searches.set(key, work);
-    this.lastSearch = work.catch(() => {});
-    return work;
+  levelsOf(query: string, tag?: string, caller?: AbortSignal): Promise<MapLevels> {
+    const work = () => this.workOutLevelsOf(query, tag);
+    return this.stashes.searches.inSharedTurn(JSON.stringify([query, tag]), work, caller);
   }
 
   private async workOutLevelsOf(query: string, tag?: string): Promise<MapLevels> {
@@ -225,8 +217,6 @@ export class Knowledge {
       if (found?.content === content) return found;
       return (found = { content, ...this.stashes.searchHits(query, { tag }) });
     };
-    // Others first: the one before has just taken its time.
-    await new Promise(setImmediate);
     for (const _step of prepareLevels(this, find)) await new Promise(setImmediate);
     return buildLevels(this, this.since(), find);
   }

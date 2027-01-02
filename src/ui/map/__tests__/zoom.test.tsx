@@ -389,8 +389,11 @@ describe('the time the map looks at', () => {
     await act(async () => come());
     await settled();
     expect(hot()).toBe(0);
+    // The server does not answer: what comes back was here all along.
+    mocked.setSeen.mockReturnValueOnce(new Promise(() => {}));
     fireEvent.click(button('Undo'));
-    expect(hot()).toBe(1);
+    // At once, or in steps when the pictures of all times are worked out already.
+    await waitFor(() => expect(hot()).toBe(1));
   });
 
   it('runs there and leaves nothing of the way behind', async () => {

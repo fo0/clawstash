@@ -23,15 +23,27 @@ export interface Run {
   commit: string | null;
   /** The error of a failed run. */
   error: string;
-  /** How many it wrote or removed; the log can have fewer of them. */
+  /** How many it had to write or remove; the log can have fewer of them. */
   count: number;
-  stashes: { id: string; name: string; removed: boolean; commit: string | null }[];
+  stashes: {
+    id: string;
+    name: string;
+    removed: boolean;
+    commit: string | null;
+    /** Why it was not written; empty when it was. */
+    error: string;
+  }[];
 }
 
 const BY = { scheduled: 'by schedule', mutation: 'after a change', manual: 'by hand' };
 
-/** What the entry of a run says when it worked; the log may have lost some of its stashes. */
+/** "1 of 3 stashes failed. caddy: …": the others were written. */
+const PARTLY = /^(\d+) of (\d+) stashes failed\. /;
+
+/** What the entry of a run says; the log may have lost some of its stashes. */
 const countOf = (message: string): number => {
+  const partly = PARTLY.exec(message);
+  if (partly) return Number(partly[2]);
   const [, synced, removed] = /^Synced (\d+) stash\(es\), removed (\d+)$/.exec(message) ?? [];
   return Number(synced ?? 0) + Number(removed ?? 0);
 };
@@ -51,7 +63,7 @@ export function runsOf(entries: readonly BackupLogEntry[]): Run[] {
   return [...parts.values()]
     .map((of) => {
       const run = of.find(({ stash_id }) => stash_id === null) ?? of[0]!;
-      const touched = of.flatMap(({ stash_id, stash_name, action, commit_sha }) =>
+      const touched = of.flatMap(({ stash_id, stash_name, action, commit_sha, status, message }) =>
         stash_id === null
           ? []
           : {
@@ -59,6 +71,7 @@ export function runsOf(entries: readonly BackupLogEntry[]): Run[] {
               name: stash_name || stash_id,
               removed: action === 'delete',
               commit: commit_sha,
+              error: status === 'error' ? message : '',
             },
       );
       return {
@@ -75,14 +88,21 @@ export function runsOf(entries: readonly BackupLogEntry[]): Run[] {
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
 }
 
-/** "3 stashes", "No changes", "Failed" */
-export const whatOf = ({ status, count: n }: Run) =>
-  status === 'error' ? 'Failed' : n ? stashes(n) : 'No changes';
+/** "3 stashes", "No changes", "Failed", "1 of 3 failed" when the others were written */
+export function whatOf({ status, error, count: n }: Run): string {
+  if (status !== 'error') return n ? stashes(n) : 'No changes';
+  const failed = PARTLY.exec(error)?.[1];
+  return failed ? `${count(Number(failed))} of ${count(n)} failed` : 'Failed';
+}
 
-/** What GitHub said, without the address that was asked; the whole goes into a tooltip. */
+/**
+ * What GitHub said and which stash it is about, without the address that was
+ * asked; the whole goes into a tooltip.
+ */
 export function whyOf(error: string): string {
-  const [, code, words] = /failed \((\d{3})\)(?:: (.+))?$/.exec(error) ?? [];
-  return code ? `${words ?? 'GitHub refused'} (${code})` : error;
+  const [, about, code, words] =
+    /^(?:(.*?)GitHub API )?.*?failed \((\d{3})\)(?:: (.+))?$/.exec(error) ?? [];
+  return code ? `${about ?? ''}${words ?? 'GitHub refused'} (${code})` : error;
 }
 
 /** The last runs as bars, the newest on the right. */

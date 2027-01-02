@@ -133,7 +133,8 @@ every tool takes; `read_stash` and the write tools return the full ID. An ID tha
 stashes is refused with the ID named. No list or write echoes file content.
 
 A search gives the first 5 hits whole and names the others. When no stash holds all words, `note`
-says that the hits hold at least one.
+says that the hits hold at least one. Searches are done one after the other; when too many wait
+already, the answer is a tool error that asks to try again in a few seconds.
 
 ### State
 

@@ -60,11 +60,11 @@ Commits are one per logical change with messages like `stash: create My Notes`, 
 
 ## Triggers
 
-| Trigger       | Behaviour                                                                                                          |
-| ------------- | ------------------------------------------------------------------------------------------------------------------ |
-| **Scheduled** | Runs at the configured interval (off / 5 min / 15 min / 1 h / 6 h / 24 h). No-op when nothing changed.             |
-| **On change** | A debounced sync runs ~10 seconds after the last create / update / delete, so bursts coalesce into one run.        |
-| **Manual**    | **Back up now** in Settings (all) or in the menu **…** of a stash (one), or `POST /api/backup/sync` (write scope). |
+| Trigger       | Behaviour                                                                                                                                      |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Scheduled** | Runs at the configured interval (off / 5 min / 15 min / 1 h / 6 h / 24 h). No-op when nothing changed.                                         |
+| **On change** | A debounced sync runs ~10 seconds after the last create / update / delete, so bursts coalesce into one run. It tries again what failed before. |
+| **Manual**    | **Back up now** in Settings (all) or in the menu **…** of a stash (one), or `POST /api/backup/sync` (write scope).                             |
 
 Change detection is a SHA-256 content hash per stash — a sync with no changes performs **zero** GitHub API calls. A no-op update (same content, bumped version) does not produce a commit. Flipping a file's `attachment` flag or `encoding` counts as a change; per-file `updated_at` does not. Plain text files hash exactly as before those fields existed, so an upgrade does not re-push every stash. The same holds for links: they count as a change, but a stash without any hashes as it always did.
 
@@ -74,13 +74,14 @@ Change detection is a SHA-256 content hash per stash — a sync with no changes 
 
 - **Last writer wins.** ClawStash is the source of truth for the mirrored paths. If the branch moved (e.g. you pushed to it manually), the sync re-reads the head and re-applies its commits on top — your unrelated files survive, but manual edits _inside_ the mirrored stash directories are overwritten on the next sync of that stash. Use a dedicated branch (or repo) for backups if you also work in the repo manually.
 - **Deletions** are configurable: `remove` (default) commits the file removal — git history still retains the content — or `keep` leaves the mirrored files in place and only stops tracking them.
+- **One stash does not stop the others.** When GitHub refuses the content of a stash (statuses 400, 409, 413 and 422, and the same commit without the stash works), for example because push protection finds a secret in a file, the stash is an error and the others are still committed and pushed. Its files in the repository stay as they were and it stays listed in `INDEX.md`; one that was never synced is not listed yet. Every later run tries again, except one for another stash by hand. Every other failure, such as no access, a rate limit, a missing repository or no answer, ends the run without moving the branch.
 - **Per-stash opt-out:** every stash is included by default; **Exclude from backup** in the menu **…** of a stash (or `PATCH /api/stashes/:id` with `{"backup_enabled": false}`) removes it from the mirror on the next sync.
 
 ## Observability
 
 - **Settings → GitHub backup** lists the stashes that are not backed up yet and why (**Show all** adds the others) with the time and commit of the last sync; a stash shows its own state in the menu **…** and under **Details**.
 - A bounded sync log (last 500 entries) records every run — including skipped no-change runs — with trigger, result, and commit SHA: **Last runs**, or `GET /api/backup/log`.
-- A failed run is shown at the top of the area with GitHub's reason. After 3 failed runs in a row the backup counts as unhealthy, and a dot marks **Settings** in the top bar.
+- A failed run is shown at the top of the area with GitHub's reason. A run that left out a stash counts as failed as well: its message names the stash, **Last runs** lists what was written and what was not. The failure stays at the top until no stash is left that failed. After 3 failed runs in a row the backup counts as unhealthy, and a dot marks **Settings** in the top bar.
 
 ## ZIP export and import
 

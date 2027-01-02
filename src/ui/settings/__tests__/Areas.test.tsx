@@ -270,6 +270,28 @@ describe('backup', () => {
     // It is seen here already.
     expect(getNotices().error).toBeNull();
   });
+
+  it('names the stash that failed while the others were written', async () => {
+    const says = 'GitHub API POST /repos/example/backup/git/trees failed (422): Not valid';
+    const message = `1 of 2 stashes failed. caddy: ${says}`;
+    const entry = {
+      ...{ run_id: 'r', trigger: 'scheduled', action: 'create', commit_sha: null },
+      ...{ started_at: '2027-01-01T12:00:00Z', finished_at: '2027-01-01T12:00:01Z' },
+    };
+    mocked.getBackupLog.mockResolvedValue({
+      entries: [
+        { ...entry, id: '1', stash_id: 'a1', stash_name: 'caddy', status: 'error', message: says },
+        { ...entry, id: '2', stash_id: 'a2', stash_name: 'keycloak', status: 'success' },
+        { ...entry, id: '3', stash_id: null, stash_name: null, status: 'error', message },
+      ],
+    } as never);
+    await open('/settings/backup');
+    const run = await screen.findByRole('button', { name: '1 of 2 failed' });
+    expect(run.title).toBe(message);
+    fireEvent.click(run);
+    const row = (name: string) => screen.getByRole('link', { name }).closest('li')?.textContent;
+    expect([row('caddy'), row('keycloak')]).toEqual(['caddy Not valid (422)', 'keycloak']);
+  });
 });
 
 describe('agents', () => {

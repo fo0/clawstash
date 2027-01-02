@@ -198,8 +198,9 @@ export const AGENT_CONVENTIONS_MD = `- **name**: short and specific, the way a p
 
 /** How failures surface and how to react. */
 export const AGENT_ERRORS_MD = `- MCP tool failures are ordinary results with \`isError: true\` and a text that starts with \`Error:\` — read it, it names the cause (\`… not found\`, a short ID that fits several stashes, a link target that does not exist, a validation message, or the missing scope).
+- \`busy with other searches\` is no fault of the call: wait a few seconds and search again, one search at a time.
 - A scope error means your token lacks \`read\` or \`write\` for that tool; the \`mcp\` scope alone only opens the transport. Ask the operator for a token with \`read\`, \`write\` and \`mcp\` — do not retry the same call.
-- REST: \`400\` carries \`{ "error": "<validation message>" }\`, \`401\` means no token was sent (the \`WWW-Authenticate\` header says how to authenticate), \`403\` means the token was sent but is invalid, expired, revoked or lacks the scope — ask the operator to check the token, \`404\` unknown stash or file, \`413\` more than one request may have (see the limits), \`429\` you hit the auth rate limit (honour \`Retry-After\`), \`503\` other large requests are being read (likewise). Only \`POST /mcp\` answers an invalid token with \`401\`.`;
+- REST: \`400\` carries \`{ "error": "<validation message>" }\`, \`401\` means no token was sent (the \`WWW-Authenticate\` header says how to authenticate), \`403\` means the token was sent but is invalid, expired, revoked or lacks the scope — ask the operator to check the token, \`404\` unknown stash or file, \`413\` more than one request may have (see the limits), \`429\` you hit the auth rate limit (honour \`Retry-After\`), \`503\` other large requests are being read, or too many searches wait (likewise). Only \`POST /mcp\` answers an invalid token with \`401\`.`;
 
 /** Keeping the integration healthy over time. */
 export function getAgentMaintenanceMd(baseUrl: string): string {

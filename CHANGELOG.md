@@ -57,6 +57,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - The page of a stash shows one file that scrolls instead of all files in columns side by side (#864, #873). The other files open from the list, the row of the tabs or the contents; on the phone the tab Page has the same menu of files as Source. **Split** brings the columns back, two at most.
 - The page uses the window (#873): with **Auto** a report goes to the edges of the sheet, a drawing is as high and as wide as the window has room, code and data take the whole width, and Markdown stands in a wide column. An HTML file without a style is as wide as its place, in the editor and the search too.
 - An open stash leaves its text the whole height (#864, #877). What belongs together stands in one slim line over the lower end of the text: it fades in when a stash is opened and out again after three seconds, or as soon as one scrolls down. It comes back when the mouse or the focus goes to the lower edge, on the way up little by little, and at the ends of the text. The bar below the text is gone: **Full window** is the last button in the row of the tabs, on every tab, next to the contents, the page numbers of **Split**, **Wrap**, **Line numbers** and **Edit details**. The full window keeps that row on top, so the same button leads back. The phone keeps its bar for the thumb. The scroll bars show only while one scrolls or points at the text.
+- Searches wait for their turn (#819), and at most 64 of them: those of the list and of the map over REST and those over MCP together. One more is answered with `503` and `Retry-After`, over MCP with an error that says to try again in a few seconds. A search whose caller has closed the connection meanwhile is left out.
 
 ### Removed
 
@@ -76,6 +77,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/), and this
 - Comparing versions shows when only the attachment flag of a file changed (#860).
 - A Mermaid diagram with a syntax error leaves no drawing of its own at the end of the page (#860).
 - Uploading an HTML (or other text) file in the web GUI no longer turns it into a base64 attachment when it is not plain UTF-8 (#805). A UTF-8 or UTF-16 byte-order mark (Windows / PowerShell) now decides the encoding, and a file with a known text extension (`html`, `xml`, `md`, `csv`, `json`, …) that is not valid UTF-8 and holds no NUL byte is read as Windows-1252, so German umlauts survive. The menu of a file in the editor has **Binary** beside **Attachment**: switching it off decodes a base64 file back into text (it renders again; bytes that are not text stay binary with a note), switching it on stores a text file's UTF-8 bytes as base64.
+- A stash that GitHub does not take no longer keeps the others out of the backup (#819). It is shown as failed with GitHub's reason, the others are pushed, and the backup counts as failed until that stash is taken too; a run after a change tries it again. `POST /api/backup/sync` answers such a run with `status: "error"` and the numbers of what was written.
 
 ## [2.0.0] - 2026-11-29
 

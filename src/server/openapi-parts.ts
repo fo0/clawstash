@@ -64,6 +64,9 @@ export const sharedResponses = {
   Busy: error(
     'Other large requests are being read; `Retry-After` says how many seconds to wait. Only for one above 10 MB',
   ),
+  SearchesBusy: error(
+    'Too many searches wait already; `Retry-After` says how many seconds to wait. Only with `search`',
+  ),
   TooManyAttempts: error('Too many attempts; `Retry-After` says how many seconds to wait'),
 };
 const shared = (name: keyof typeof sharedResponses) => ({ $ref: `#/components/responses/${name}` });
@@ -71,6 +74,7 @@ export const UNAUTHORIZED = shared('Unauthorized');
 export const TOO_MANY_ATTEMPTS = shared('TooManyAttempts');
 export const STASH_ERRORS = { 400: shared('BadStashRequest'), 404: shared('StashNotFound') };
 export const BODY_ERRORS = { 413: shared('TooLarge'), 503: shared('Busy') };
+export const SEARCH_ERRORS = { 503: shared('SearchesBusy') };
 
 interface Described {
   tags: string[];

@@ -59,6 +59,7 @@ export async function POST(req: NextRequest) {
   const mcpServer = createMcpServer(db, baseUrl, {
     scopes: auth.scopes,
     client: callerLabel(db, auth),
+    gone: req.signal,
   });
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,

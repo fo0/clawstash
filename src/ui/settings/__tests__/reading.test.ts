@@ -75,6 +75,23 @@ describe('backup runs', () => {
     expect(run!.stashes).toHaveLength(1);
     expect(runBars([run!])[0]).toMatchObject({ value: 300 });
   });
+  it('say how many failed when the others were written, and why for each', () => {
+    const says = 'GitHub API POST /repos/a/b/git/trees failed (422): Not valid';
+    const [run] = runsOf([
+      entry('x', 1, { status: 'error', message: `1 of 300 stashes failed. wiki: ${says}` }),
+      entry('x', 1, { stash_id: 's3', stash_name: 'wiki', status: 'error', message: says }),
+      entry('x', 1, { stash_id: 's4', stash_name: 'router', commit_sha: 'def' }),
+    ]);
+    expect(whatOf(run!)).toBe('1 of 300 failed');
+    expect(run!.stashes.map(({ error }) => error)).toEqual([says, '']);
+    expect(whyOf(run!.error)).toBe('1 of 300 stashes failed. wiki: Not valid (422)');
+    const [alone] = runsOf([
+      entry('w', 1, { status: 'error', message: `wiki: ${says}` }),
+      entry('w', 1, { stash_id: 's3', stash_name: 'wiki', status: 'error', message: says }),
+    ]);
+    expect(whatOf(alone!)).toBe('Failed');
+    expect(whyOf(alone!.error)).toBe('wiki: Not valid (422)');
+  });
   it('become bars with the newest on the right', () => {
     const bars = runBars(runs, 2);
     expect(bars.map(({ key, bad }) => [key, bad])).toEqual([

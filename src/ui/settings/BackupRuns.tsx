@@ -41,7 +41,12 @@ function Row({ run, now, repo }: { run: Run; now: number; repo?: string | null }
       <div className={error ? 'se-run hot' : 'se-run'}>
         <span title={`${full(run.at)}, ${run.by}`}>{whenOf(run.at, now)}</span>
         {stashes.length ? (
-          <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <button
+            type="button"
+            aria-expanded={open}
+            title={error || undefined}
+            onClick={() => setOpen(!open)}
+          >
             {what}
           </button>
         ) : (
@@ -52,10 +57,10 @@ function Row({ run, now, repo }: { run: Run; now: number; repo?: string | null }
       </div>
       {open && (
         <ul className="se-in-run">
-          {stashes.map(({ id, name, removed }, i) => (
+          {stashes.map(({ id, name, removed, error: why }, i) => (
             <li key={`${id} ${i}`}>
               {removed ? (
-                <s dir="auto" title="Removed">
+                <s dir="auto" title={why || 'Removed'}>
                   {name}
                 </s>
               ) : (
@@ -63,6 +68,7 @@ function Row({ run, now, repo }: { run: Run; now: number; repo?: string | null }
                   {name}
                 </Link>
               )}
+              {why && <span className="se-s" title={why}>{` ${whyOf(why)}`}</span>}
             </li>
           ))}
           {run.count > stashes.length && <li>+{count(run.count - stashes.length)}</li>}

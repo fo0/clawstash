@@ -21,6 +21,7 @@ import { contextFields, echoFields, formatOverview, overviewIds } from './mcp-fo
 import { formatChanges, formatList, formatSearch } from './mcp-format-lists';
 import type { Extras } from './mcp-format-lists';
 import { MAX_FOUND_PAGE } from './stores/list-query';
+import type { McpAuthContext } from './mcp-server';
 import type { ToolName } from './tool-defs';
 import { MomentSchema } from './validation';
 
@@ -51,12 +52,12 @@ export function stashNotFoundResult(id: string): CallToolResult {
 /**
  * The tools that read or change stashes. `register` checks the scope and
  * resolves `id` before a handler runs. `client` is the caller's name for the
- * access log.
+ * access log, `gone` aborts when it no longer waits for an answer.
  */
 export function registerStashTools(
   register: RegisterTool,
   db: ClawStashDB,
-  client: string | undefined,
+  { client, gone }: Pick<McpAuthContext, 'client' | 'gone'>,
 ): void {
   const log = (id: string, action: string) =>
     db.logAccess(id, 'mcp', action, undefined, undefined, client);
@@ -71,19 +72,20 @@ export function registerStashTools(
   // === Find ===
 
   /** Ranked search, shared by `search_stashes` and `list_stashes(search=...)`. */
-  const search = (query: string, options: SearchOptions, since?: string): CallToolResult => {
-    const result = db.searchStashes(query, options);
-    const rows = (options.page ?? 1) <= 1 ? answerRows(db, query, options) : [];
-    const ids = result.stashes.map(({ id }) => id);
-    return jsonResult(
-      formatSearch(result, {
-        shortIds: db.shortStashIds([...ids, ...rows.map(({ id }) => id)]),
-        filtered: Boolean(options.tag) || options.archived !== undefined,
-        extras: describeAll(db, ids, since),
-        rows,
-      }),
-    );
-  };
+  const search = (query: string, options: SearchOptions, since?: string) =>
+    db.searches.inTurn((): CallToolResult => {
+      const result = db.searchStashes(query, options);
+      const rows = (options.page ?? 1) <= 1 ? answerRows(db, query, options) : [];
+      const ids = result.stashes.map(({ id }) => id);
+      return jsonResult(
+        formatSearch(result, {
+          shortIds: db.shortStashIds([...ids, ...rows.map(({ id }) => id)]),
+          filtered: Boolean(options.tag) || options.archived !== undefined,
+          extras: describeAll(db, ids, since),
+          rows,
+        }),
+      );
+    }, gone);
 
   register('search_stashes', async ({ query, tag, archived, limit, page }) =>
     search(query, { tag, archived, limit, page }),

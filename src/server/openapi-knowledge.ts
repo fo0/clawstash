@@ -15,6 +15,7 @@ import {
   orNull,
   query,
   ref,
+  SEARCH_ERRORS,
   STASH_ERRORS,
   text,
 } from './openapi-parts';
@@ -428,6 +429,7 @@ export const knowledgePaths: Paths = {
       responses: {
         200: answer('The maps', ref('MapLevels')),
         400: error('`tag` without `search`'),
+        ...SEARCH_ERRORS,
       },
     }),
   },

@@ -9,6 +9,7 @@ import { getOpenApiSpec } from './openapi';
 import { getMcpSpecText, getMcpRefreshText, getMcpOnboardingText } from './mcp-spec';
 import { getAgentSkillText, getMcpInstructionsText } from './agent-guide';
 import { buildServerInfo } from './server-info';
+import { isSearchRefusedError } from './search-queue';
 import { getToolDef } from './tool-defs';
 import type { ToolDef, ToolName } from './tool-defs';
 import { checkVersion } from './version';
@@ -40,6 +41,8 @@ export interface McpAuthContext {
   readonly scopes: readonly TokenScope[];
   /** Name of the caller for the access log (`callerLabel`); the stdio server has none. */
   readonly client?: string;
+  /** Aborts when the caller is gone, so that a search of its own need not be done. */
+  readonly gone?: AbortSignal;
 }
 
 /**
@@ -170,7 +173,8 @@ export function createMcpServer(
    *
    * A stash `id` is resolved here as well, after the scope check: it may be a
    * short one, and handlers get the full ID of a stash that exists. An ID or
-   * link target that does not fit is a tool error that names it.
+   * link target that does not fit is a tool error that names it, a search that
+   * found no room in the queue one that says so.
    */
   const register = (name: ToolName, handler: ToolHandler): void => {
     const def = getToolDef(name);
@@ -187,14 +191,16 @@ export function createMcpServer(
           if (id === null) return stashNotFoundResult(args.id);
           return await handler({ ...args, id });
         } catch (err) {
-          if (isAmbiguousStashIdError(err) || isLinkError(err)) return errorResult(err.message);
+          if (isAmbiguousStashIdError(err) || isLinkError(err) || isSearchRefusedError(err)) {
+            return errorResult(err.message);
+          }
           throw err;
         }
       },
     );
   };
 
-  registerStashTools(register, db, auth.client);
+  registerStashTools(register, db, auth);
 
   // REST API spec (OpenAPI)
   register('get_rest_api_spec', async () => jsonResult(getOpenApiSpec(fallbackBaseUrl)));
