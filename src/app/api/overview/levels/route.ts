@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/server/singleton';
 import { checkScope } from '@/app/api/_helpers';
+import { answerSearch } from '@/app/api/_search';
 
 // GET /api/overview/levels — the map for every time the web GUI zooms through, in one answer;
 // with `search` that of the hits which GET /api/stashes lists for the same `search` and `tag`.
@@ -15,5 +16,6 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "'tag' needs a 'search'." }, { status: 400 });
   }
   const { knowledge } = getDb();
-  return NextResponse.json(await (search ? knowledge.levelsOf(search, tag) : knowledge.levels()));
+  if (search) return answerSearch(knowledge.levelsOf(search, tag, req.signal));
+  return NextResponse.json(await knowledge.levels());
 }

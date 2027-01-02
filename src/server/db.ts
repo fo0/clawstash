@@ -22,6 +22,7 @@ import { SearchStore, tagLikePattern } from './stores/search-store';
 import { BackupStore } from './stores/backup-store';
 import { ListQuery, type FindStashesOptions, type FoundStashes } from './stores/list-query';
 import { readStoreHints, type StoreHints } from './stores/store-hints';
+import { SearchQueue } from './search-queue';
 import { Knowledge } from './knowledge';
 import { agentState, carryState, holdsOwnState, keptMark, withState } from './knowledge/state';
 import {
@@ -225,6 +226,8 @@ function hasContent(input: UpdateStashInput): boolean {
 export class ClawStashDB {
   /** Links, ties, facts, changes and the map (#860). */
   readonly knowledge: Knowledge;
+  /** Every search a caller asks for goes through it, whichever way it came. */
+  readonly searches = new SearchQueue();
   private db: Database.Database;
   private tokens: TokenStore;
   private sessions: SessionStore;

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MapLevel, MapLevels } from '../../../knowledge-types';
 import { AUTO, MAP_TIMES } from '../../../map-days';
+import { ROUNDS_BETWEEN } from '../../search-queue';
 import { fixIds, MapFixture, randomNumbers } from './map-fixture';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -316,7 +317,8 @@ describe('while others ask and write', () => {
     for (const steps of [0, 1, 2, 3]) {
       const [deleted, archived, renamed] = ids.splice(0, 3);
       const asked = levelsOf('tools');
-      for (let i = 0; i < steps; i++) await next();
+      // The first step is the end of the rounds before the search.
+      for (let i = 1; i < steps + ROUNDS_BETWEEN; i++) await next();
       store.db.deleteStash(deleted);
       store.db.archiveStash(archived, true);
       store.db.updateStash(renamed, { name: 'Other', ...text('something') });

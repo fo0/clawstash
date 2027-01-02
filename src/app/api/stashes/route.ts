@@ -7,6 +7,7 @@ import {
   getRequestInfo,
   writeWithLinks,
 } from '@/app/api/_helpers';
+import { answerSearch } from '@/app/api/_search';
 import { answerRows } from '@/server/answer-rows';
 import type { StashListItem } from '@/server/db';
 import { CreateStashSchema, formatZodError } from '@/server/validation';
@@ -32,12 +33,15 @@ export async function GET(req: NextRequest) {
 
   // Use FTS5 ranked search when a search query is present
   if (search) {
-    const result = db.searchStashes(search, plain);
-    const rows = (plain.page ?? 1) === 1 ? answerRows(db, search, plain) : [];
-    return NextResponse.json({
-      ...(find ? withExtras(result) : result),
-      ...(rows.length > 0 && { rows }),
-    });
+    const work = () => {
+      const result = db.searchStashes(search, plain);
+      const rows = (plain.page ?? 1) === 1 ? answerRows(db, search, plain) : [];
+      return {
+        ...(find ? withExtras(result) : result),
+        ...(rows.length > 0 && { rows }),
+      };
+    };
+    return answerSearch(db.searches.inTurn(work, req.signal));
   }
 
   if (find) return NextResponse.json(withExtras(db.findStashes(find)));

@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import type { LinkInput } from '../../knowledge-types';
 import type { BackupLogEntry, BackupTrigger, ClawStashDB, Stash } from '../db';
 import { decryptSecret, encryptSecret, redactSecrets } from './backup-crypto';
+import { writeCommits, type CommitPlan } from './backup-commits';
 import { GitHubApiError, GitHubClient, type TreeEntry } from './github-client';
 import { contentSize } from '../file-encoding';
 
@@ -17,6 +18,10 @@ import { contentSize } from '../file-encoding';
  * Conflict policy: last-writer-wins. On a non-fast-forward ref update the
  * run re-reads the branch head and rebuilds its commits on top — ClawStash
  * is the source of truth for the mirrored paths.
+ *
+ * A stash that GitHub refuses is an error of that stash: the others are still
+ * committed (`backup-commits.ts`). The run counts as failed, and a later one for
+ * other stashes does not clear that.
  *
  * Repo layout (under the configured path prefix, default `stashes`):
  *   <prefix>/INDEX.md                  — human-readable index
@@ -285,6 +290,15 @@ function removalTreeEntries(
   return entries;
 }
 
+/**
+ * A name without control characters, so that none can spoil what all stashes
+ * share. A lone `\r` is a CommonMark line ending as well: it would split the row
+ * of the index just like `\n`.
+ */
+function oneLine(name: string): string {
+  return name.replace(/\r\n|\p{Cc}/gu, ' ');
+}
+
 function buildIndexMarkdown(stashes: { id: string; name: string }[], generatedAt: string): string {
   const sorted = [...stashes].sort(
     (a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
@@ -301,12 +315,9 @@ function buildIndexMarkdown(stashes: { id: string; name: string }[], generatedAt
     // Escape backslashes BEFORE pipes: a name like `A|B\` must not turn
     // into `A\|B\` + table delimiter, where the trailing backslash would
     // re-arm the following pipe (CodeQL js/incomplete-sanitization).
-    // A lone `\r` is a CommonMark line ending as well, so it would split the
-    // row just like `\n`.
-    const name = (s.name || '(unnamed)')
+    const name = oneLine(s.name || '(unnamed)')
       .replace(/\\/g, '\\\\')
-      .replace(/\|/g, '\\|')
-      .replace(/\r\n?|\n/g, ' ');
+      .replace(/\|/g, '\\|');
     lines.push(`| ${name} | [\`${s.id}\`](./${s.id}/stash.json) |`);
   }
   return `${lines.join('\n')}\n`;
@@ -321,6 +332,8 @@ interface PlannedChange {
   hash: string;
   stash: Stash;
   commitSha: string | null;
+  /** Why GitHub refused it. */
+  error?: string;
 }
 
 interface PlannedRemoval {
@@ -328,6 +341,17 @@ interface PlannedRemoval {
   name: string;
   commitSha: string | null;
   filesKept: boolean;
+  error?: string;
+}
+
+/** Names one stash with its reason; the others have theirs in their own state and log row. */
+function refusalMessage(
+  failed: readonly { id: string; name: string; error?: string }[],
+  all: number,
+): string {
+  const [{ id, name, error }] = failed;
+  const share = all > 1 ? `${failed.length} of ${all} stashes failed. ` : '';
+  return `${share}${oneLine(name) || id}: ${error}`;
 }
 
 export async function runBackupSync(
@@ -368,6 +392,10 @@ export async function runBackupSync(
   const candidateById = new Map(candidates.map((c) => [c.id, c]));
   const states = db.listBackupStates();
   const stateById = new Map(states.map((s) => [s.stash_id, s]));
+  if (scope && trigger === 'mutation') {
+    // What failed before is tried again. By hand it stays with the one asked for.
+    for (const { stash_id, error } of states) if (error) scope.add(stash_id);
+  }
 
   const changes: PlannedChange[] = [];
   for (const candidate of candidates) {
@@ -452,8 +480,25 @@ export async function runBackupSync(
     ]);
   };
 
+  const noteFailure = (message: string): void => {
+    writeBackupHealth(db, {
+      consecutiveFailures: readBackupHealth(db).consecutiveFailures + 1,
+      lastRunAt: startedAt,
+      lastRunStatus: 'error',
+      lastError: message,
+    });
+  };
+
+  /** Not while a stash still fails: a run for one by hand says nothing about the others. */
+  const failuresOver = (): Partial<BackupHealth> =>
+    db.listBackupStates().some(({ error }) => error)
+      ? {}
+      : { consecutiveFailures: 0, lastError: null };
+
   if (changes.length === 0 && removals.length === 0) {
-    writeBackupHealth(db, { lastRunAt: startedAt, lastRunStatus: 'skipped' });
+    // All stashes were looked at and none has to be written: nothing fails any more.
+    const over = scope ? {} : failuresOver();
+    writeBackupHealth(db, { lastRunAt: startedAt, lastRunStatus: 'skipped', ...over });
     finishRun('skipped', 'No changes', null, []);
     return { status: 'skipped', message: 'No changes', synced: 0, removed: 0, commitSha: null };
   }
@@ -466,23 +511,26 @@ export async function runBackupSync(
   const author = { name: settings.commitAuthorName, email: settings.commitAuthorEmail };
 
   // INDEX.md reflects the repo content after this run: everything already
-  // synced (minus removals) plus the stashes synced now.
-  const removalIds = new Set(removals.map((r) => r.id));
-  const indexStashes = new Map<string, string>();
-  for (const state of states) {
-    if (state.last_synced_at && !removalIds.has(state.stash_id)) {
-      indexStashes.set(state.stash_id, state.stash_name);
+  // synced (minus removals) plus the stashes synced now. What GitHub refused
+  // stays listed when it was synced before, and is not listed otherwise.
+  const indexEntry = (): TreeEntry => {
+    const removed = new Set(removals.filter((r) => !r.error).map((r) => r.id));
+    const indexStashes = new Map<string, string>();
+    for (const state of states) {
+      if (state.last_synced_at && !removed.has(state.stash_id)) {
+        indexStashes.set(state.stash_id, state.stash_name);
+      }
     }
-  }
-  for (const change of changes) {
-    indexStashes.set(change.id, change.name);
-  }
-  const indexEntry: TreeEntry = {
-    path: joinRepoPath(prefix, 'INDEX.md'),
-    content: buildIndexMarkdown(
-      [...indexStashes].map(([id, name]) => ({ id, name })),
-      startedAt,
-    ),
+    for (const change of changes) {
+      if (!change.error) indexStashes.set(change.id, change.name);
+    }
+    return {
+      path: joinRepoPath(prefix, 'INDEX.md'),
+      content: buildIndexMarkdown(
+        [...indexStashes].map(([id, name]) => ({ id, name })),
+        startedAt,
+      ),
+    };
   };
 
   try {
@@ -490,7 +538,7 @@ export async function runBackupSync(
 
     for (let attempt = 1; ; attempt++) {
       const headSha = await client.getBranchHeadSha(owner, repo, branch);
-      let baseTreeSha = headSha ? await client.getCommitTreeSha(owner, repo, headSha) : undefined;
+      const baseTreeSha = headSha ? await client.getCommitTreeSha(owner, repo, headSha) : undefined;
       let existingPaths = new Set<string>();
       if (baseTreeSha) {
         const tree = await client.getTreePaths(owner, repo, baseTreeSha);
@@ -504,61 +552,42 @@ export async function runBackupSync(
         }
       }
 
-      // Build the commit plan against the current head.
-      const commitPlans: {
-        message: string;
-        entries: TreeEntry[];
-        record: (sha: string) => void;
-      }[] = [];
-      for (const change of changes) {
+      // Build the commit plan against the current head. What was refused before
+      // it moved is not asked again.
+      const commitPlans: CommitPlan[] = [];
+      const plan = (it: PlannedChange | PlannedRemoval, action: string, entries: TreeEntry[]) => {
         commitPlans.push({
-          message: `stash: ${change.action} ${change.name || change.id}`,
-          entries: stashTreeEntries(change.stash, prefix, existingPaths),
-          record: (sha) => {
-            change.commitSha = sha;
-          },
+          message: `stash: ${action} ${it.name || it.id}`,
+          entries,
+          onTaken: (sha) => (it.commitSha = sha),
+          onRefused: (reason) => (it.error = redactSecrets(reason, [token])),
         });
+      };
+      for (const change of changes) {
+        if (change.error) continue;
+        plan(change, change.action, stashTreeEntries(change.stash, prefix, existingPaths));
       }
       for (const removal of removals) {
+        if (removal.error) continue;
         const entries = removalTreeEntries(removal.id, prefix, existingPaths);
         if (settings.deleteMode === 'keep' || entries.length === 0) {
           // Nothing to commit — either by policy or already absent.
           removal.filesKept = settings.deleteMode === 'keep' && entries.length > 0;
           continue;
         }
-        commitPlans.push({
-          message: `stash: delete ${removal.name || removal.id}`,
-          entries,
-          record: (sha) => {
-            removal.commitSha = sha;
-          },
-        });
+        plan(removal, 'delete', entries);
       }
 
-      if (commitPlans.length === 0) break; // state-only cleanup, no commits
-
-      commitPlans[commitPlans.length - 1].entries.push(indexEntry);
-
-      let parentSha = headSha;
-      for (const plan of commitPlans) {
-        const treeSha = await client.createTree(owner, repo, plan.entries, baseTreeSha);
-        const commitSha = await client.createCommit(owner, repo, {
-          message: plan.message,
-          treeSha,
-          parents: parentSha ? [parentSha] : [],
-          author,
-        });
-        plan.record(commitSha);
-        parentSha = commitSha;
-        baseTreeSha = treeSha;
-        lastCommitSha = commitSha;
-      }
+      const start = { commitSha: headSha ?? undefined, treeSha: baseTreeSha };
+      const target = { client, owner, repo, author };
+      lastCommitSha = await writeCommits(target, start, commitPlans, indexEntry);
+      if (!lastCommitSha) break; // state-only cleanup, or nothing was taken
 
       try {
         if (headSha) {
-          await client.updateRef(owner, repo, branch, parentSha as string);
+          await client.updateRef(owner, repo, branch, lastCommitSha);
         } else {
-          await client.createRef(owner, repo, branch, parentSha as string);
+          await client.createRef(owner, repo, branch, lastCommitSha);
         }
         break;
       } catch (err) {
@@ -575,68 +604,74 @@ export async function runBackupSync(
       }
     }
 
-    // --- Persist success ---
+    // --- Persist what became of each stash ---
     const syncedAt = new Date().toISOString();
     const perStashEntries: Omit<
       BackupLogEntry,
       'id' | 'run_id' | 'trigger' | 'started_at' | 'finished_at'
     >[] = [];
     for (const change of changes) {
-      db.recordBackupSuccess(change.id, {
-        stashName: change.name,
-        contentHash: change.hash,
-        commitSha: change.commitSha,
-        syncedAt,
-      });
+      const { id, name, error } = change;
+      if (error) {
+        // Gives a stash that was never synced the row that holds its error.
+        db.markBackupPending(id, name);
+        db.recordBackupErrors([id], error);
+      } else {
+        db.recordBackupSuccess(id, {
+          stashName: name,
+          contentHash: change.hash,
+          commitSha: change.commitSha,
+          syncedAt,
+        });
+      }
       perStashEntries.push({
-        stash_id: change.id,
-        stash_name: change.name,
-        status: 'success',
+        stash_id: id,
+        stash_name: name,
+        status: error ? 'error' : 'success',
         action: change.action,
-        message: '',
-        commit_sha: change.commitSha,
+        message: error ?? '',
+        commit_sha: error ? null : change.commitSha,
       });
     }
     for (const removal of removals) {
-      db.deleteBackupState(removal.id);
+      const { id, name, error } = removal;
+      if (error) db.recordBackupErrors([id], error);
+      else db.deleteBackupState(id);
+      const kept = removal.filesKept ? 'Files kept in repo (delete mode: keep)' : '';
       perStashEntries.push({
-        stash_id: removal.id,
-        stash_name: removal.name,
-        status: 'success',
+        stash_id: id,
+        stash_name: name,
+        status: error ? 'error' : 'success',
         action: 'delete',
-        message: removal.filesKept ? 'Files kept in repo (delete mode: keep)' : '',
-        commit_sha: removal.commitSha,
+        message: error ?? kept,
+        commit_sha: error ? null : removal.commitSha,
       });
     }
 
-    writeBackupHealth(db, {
-      consecutiveFailures: 0,
-      lastRunAt: syncedAt,
-      lastRunStatus: 'success',
-      lastError: null,
-    });
-    const message = `Synced ${changes.length} stash(es), removed ${removals.length}`;
-    finishRun('success', message, lastCommitSha, perStashEntries);
-    return {
-      status: 'success',
-      message,
-      synced: changes.length,
-      removed: removals.length,
+    const counts = {
+      synced: changes.filter((c) => !c.error).length,
+      removed: removals.filter((r) => !r.error).length,
       commitSha: lastCommitSha,
     };
+    const failed = [...changes, ...removals].filter((it) => it.error);
+    if (failed.length > 0) {
+      // Counts as a failed run, or nobody would look for the stash that is missing.
+      const message = redactSecrets(refusalMessage(failed, perStashEntries.length), [token]);
+      noteFailure(message);
+      finishRun('error', message, lastCommitSha, perStashEntries);
+      return { status: 'error', message, ...counts };
+    }
+    writeBackupHealth(db, { lastRunAt: syncedAt, lastRunStatus: 'success', ...failuresOver() });
+    const message = `Synced ${counts.synced} stash(es), removed ${counts.removed}`;
+    finishRun('success', message, lastCommitSha, perStashEntries);
+    return { status: 'success', message, ...counts };
   } catch (err) {
     const message = redactSecrets(err instanceof Error ? err.message : String(err), [token]);
     db.recordBackupErrors(
       changes.map((c) => c.id),
       message,
     );
-    const previous = readBackupHealth(db);
-    writeBackupHealth(db, {
-      consecutiveFailures: previous.consecutiveFailures + 1,
-      lastRunAt: startedAt,
-      lastRunStatus: 'error',
-      lastError: message,
-    });
+    noteFailure(message);
     finishRun('error', message, null, []);
     return { status: 'error', message, synced: 0, removed: 0, commitSha: null };
   }

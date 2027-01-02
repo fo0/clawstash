@@ -25,6 +25,7 @@ import {
   needs,
   open,
   query,
+  SEARCH_ERRORS,
   STASH_ERRORS,
   sharedResponses,
   tokenOptional,
@@ -536,11 +537,20 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
         BackupRunResult: {
           type: 'object',
           properties: {
-            status: { type: 'string', enum: ['success', 'error', 'skipped', 'not_configured'] },
-            message: { type: 'string' },
-            synced: { type: 'integer' },
-            removed: { type: 'integer' },
-            commitSha: { type: 'string', nullable: true },
+            status: {
+              type: 'string',
+              enum: ['success', 'error', 'skipped', 'not_configured'],
+              description:
+                '`error` also when GitHub refused single stashes; the others are written then, as the counts say',
+            },
+            message: { type: 'string', description: 'With `error` the reason' },
+            synced: { type: 'integer', description: 'Stashes written' },
+            removed: { type: 'integer', description: 'Stashes removed' },
+            commitSha: {
+              type: 'string',
+              nullable: true,
+              description: 'Newest commit of the run, `null` when the branch has not moved',
+            },
           },
         },
       },
@@ -611,6 +621,7 @@ export function getOpenApiSpec(baseUrl: string): OpenApiSpec {
               },
             },
             400: error('A parameter that cannot be used; the message names it'),
+            ...SEARCH_ERRORS,
           },
         }),
         post: needs('write', {
